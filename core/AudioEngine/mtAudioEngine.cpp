@@ -504,14 +504,14 @@ void audioEngine::connectMixerToOutput(MixerAndFxs<kVoices>* mixerAndFxs, AudioO
     connections.push_back(
       new AudioConnection(mixerAndFxs->getTracksAndSendsMixer(MixerAndFxChannelType::kLeft),
                           0,
-                          output->getLimiter(AudioOutput::OutputChannels::kLeft),
-                          0));
+                          output->getCassette(),
+                          AudioOutput::OutputChannels::kLeft));
 
     connections.push_back(
       new AudioConnection(mixerAndFxs->getTracksAndSendsMixer(MixerAndFxChannelType::kRight),
                           0,
-                          output->getLimiter(AudioOutput::OutputChannels::kRight),
-                          0));
+                          output->getCassette(),
+                          AudioOutput::OutputChannels::kRight));
 
 #ifdef PLATFORM_IMX
     static constexpr int kPolyverbLeftUsbStreamIdx = 16;

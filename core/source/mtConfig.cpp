@@ -471,6 +471,16 @@ void checkConfig()
     if (mtConfig.common.usbAudioMode >= 4)
         mtConfig.common.usbAudioMode = 0;
 
+    // cassette: out of range means a config from before Cassette, so back to the defaults
+    if (mtConfig.common.cassetteEnable > 1 || mtConfig.common.cassetteDrive > 100 ||
+        mtConfig.common.cassetteWow > 100 || mtConfig.common.cassetteFlutter > 100 ||
+        mtConfig.common.cassetteLowCut > 100 || mtConfig.common.cassetteHighCut > 100 ||
+        mtConfig.common.cassetteHiss > 100 || mtConfig.common.cassetteDropout > 100 ||
+        mtConfig.common.cassetteWet > 100)
+    {
+        resetCassetteConfig();
+    }
+
     // TODO dodac zapis spowrotem do configu jesli np przy sprawdzaniu wazne dane sie nie zgadzały
     // TODO
     // TODO
@@ -581,6 +591,21 @@ void resetConfig()
     // common ----------------------------------------
     mtConfig.common.equalSliceNumber = 8;
     mtConfig.common.usbAudioMode = 0;
+    resetCassetteConfig();
+}
+
+// The LarkOS defaults: off, and when on, a worn but working deck.
+void resetCassetteConfig()
+{
+    mtConfig.common.cassetteEnable = 0;
+    mtConfig.common.cassetteDrive = 30;
+    mtConfig.common.cassetteWow = 30;
+    mtConfig.common.cassetteFlutter = 30;
+    mtConfig.common.cassetteLowCut = 20;
+    mtConfig.common.cassetteHighCut = 40;
+    mtConfig.common.cassetteHiss = 15;
+    mtConfig.common.cassetteDropout = 20;
+    mtConfig.common.cassetteWet = 100;
 }
 
 uint16_t sizes[10];

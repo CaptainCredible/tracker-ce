@@ -1161,6 +1161,18 @@ struct strMtConfig
 
         uint8_t usbAudioMode = 0;
 
+        // Cassette on the master bus, 0-100 each (see effect_cassette.h). A config saved before
+        // these existed does not reach them, so they keep these defaults.
+        uint8_t cassetteEnable = 0;
+        uint8_t cassetteDrive = 30;
+        uint8_t cassetteWow = 30;
+        uint8_t cassetteFlutter = 30;
+        uint8_t cassetteLowCut = 20;
+        uint8_t cassetteHighCut = 40;
+        uint8_t cassetteHiss = 15;
+        uint8_t cassetteDropout = 20;
+        uint8_t cassetteWet = 100;
+
     } common;
 
     // /\ dodawac nowe wartosci do podstruktur powyżej na końcach każdej ze struktur
