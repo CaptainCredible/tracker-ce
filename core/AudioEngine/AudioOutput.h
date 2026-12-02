@@ -35,12 +35,12 @@ class AudioOutput
 
   private:
     AudioMux limiterSidechainMux[OutputChannels::kChannelsCount];
-    UsbOutputStream usbOutput;
     // Declared before the limiter so it updates first in each audio cycle (no added latency).
     AudioEffectCassette cassette;
     AudioEffectLimiter limiter[OutputChannels::kChannelsCount];
-    AudioOutputStream outputStream;
     AudioMixer<FinalMixInputs::kFinalMixerSize> finalMixer[OutputChannels::kChannelsCount];
+    AudioOutputStream outputStream;
+    UsbOutputStream usbOutput;
     std::vector<AudioConnection*> connections;
 };
 

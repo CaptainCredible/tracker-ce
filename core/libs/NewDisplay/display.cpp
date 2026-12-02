@@ -5,6 +5,7 @@
 
 #include "DisplayDriver.h"
 #include "Platform.h"
+#include "SdTextFile.h"
 #include "Themes.h"
 #include "TrackerImpl.h"
 #include "display.h"
@@ -18,12 +19,6 @@
 #include "RobotoMono-Light_17_L4.h"
 #include "RobotoMono-Regular_12_L4.h"
 #include "RobotoMono-Regular_14_L4.h"
-
-#include "LiberationSans-Bold_14_L4.h"
-#include "LiberationSans-Bold_17_L4.h"
-#include "LiberationSans-Regular_12_L4.h"
-#include "LiberationSans-Regular_14_L4.h"
-#include "LiberationSans-Regular_17_L4.h"
 
 // BITMAPS
 #ifndef TRACKER_MINI
@@ -67,30 +62,6 @@ __NOINIT(EXTERNAL_RAM) uint8_t decompressedFontsCommonBuffer[kMaxFontBufferSize]
 const uint8_t displayFontCount = 5;
 
 // clang-format off
-
-const CompressedFontData fontsData2[displayFontCount] =
-{
-    {
-      LiberationSans_Regular_14_L4_compressed,
-      sizeof(LiberationSans_Regular_14_L4_compressed) / sizeof(LiberationSans_Regular_14_L4_compressed[0])
-    },
-    {
-      LiberationSans_Regular_17_L4_compressed,
-      sizeof(LiberationSans_Regular_17_L4_compressed) / sizeof(LiberationSans_Regular_17_L4_compressed[0])
-    },
-    {
-      LiberationSans_Bold_14_L4_compressed,
-      sizeof(LiberationSans_Bold_14_L4_compressed) / sizeof(LiberationSans_Bold_14_L4_compressed[0])
-    },
-    {
-      LiberationSans_Bold_17_L4_compressed,
-      sizeof(LiberationSans_Bold_17_L4_compressed) / sizeof(LiberationSans_Bold_17_L4_compressed[0])
-    },
-    {
-      LiberationSans_Regular_12_L4_compressed,
-      sizeof(LiberationSans_Regular_12_L4_compressed) / sizeof(LiberationSans_Regular_12_L4_compressed[0])
-    },
-};
 
 const CompressedFontData fontsData1[displayFontCount] =
 {
@@ -175,7 +146,7 @@ const strBitmap bitmaps[displayBitmapsCount] = {
 #endif
 };
 
-uint32_t ImageViewerJpegAddress = 350000;
+uint32_t InfoViewerJpegAddress = 350000;
 
 namespace
 {
@@ -1545,12 +1516,7 @@ bool cDisplay::loadCustomFontFromSD(FileSystem* fs, const char* fontFilePath)
     if (!fs || !fontFilePath)
         return false;
 
-    auto [isOpen, file] = fs->openFile(fontFilePath, FileSystem::FileOpenMode::kRead);
-    if (!isOpen || !file)
-    {
-        const char* alt = (fontFilePath[0] == '/') ? fontFilePath + 1 : fontFilePath;
-        std::tie(isOpen, file) = fs->openFile(alt, FileSystem::FileOpenMode::kRead);
-    }
+    auto [isOpen, file] = SdTextFile::openWithFallback(fs, fontFilePath, FileSystem::FileOpenMode::kRead);
     if (!isOpen || !file)
         return false;
 
@@ -1633,12 +1599,8 @@ bool cDisplay::loadCustomFontFromSD(FileSystem* fs, const char* fontFilePath)
 
 void cDisplay::setFont(uint8_t index)
 {
-    switch (index)
-    {
-        case 0: loadFont(fontsData1, displayFontCount); break;
-        case 1: loadFont(fontsData2, displayFontCount); break;
-        default: loadFont(fontsData1, displayFontCount); break;
-    }
+    (void)index;
+    loadFont(fontsData1, displayFontCount);
 }
 
 void cDisplay::showBatteryScreen(bool empty, bool charging, int8_t level, float voltage)

@@ -5,6 +5,7 @@
 
 #include "fileTransfer.h"
 #include "instrumentFileValidation.h"
+#include "util_string.h"
 #include <string.h>
 
 extern uint8_t externalRamFileManagerSrcBuff[READ_WRITE_BUFOR_SIZE];
@@ -154,6 +155,13 @@ uint8_t cFileTransfer::loadFileToMemory(const char* file,
             else if (sourceMemComplited >=
                      memSize) // wczytany wiekszy plik << niebezpieczne przekroczenie pamieci
             {
+                transferStep = 3;
+            }
+            else if (mode == fileWholeOnce)
+            {
+                // Everything was asked for in one read, so a shorter result means
+                // the file ends here. Waiting for more would hand the rest of this
+                // transfer to whoever calls next, with a different buffer.
                 transferStep = 3;
             }
             else
@@ -475,14 +483,9 @@ uint8_t cFileTransfer::copyFile(const char* src, const char* dest)
 
     if (transferStep == 2)
     {
-        uint32_t fileNameLen = strlen(src);
         bool invalidInstrument = false;
 
-        if (fileNameLen >= 4 &&
-            ((src[fileNameLen - 1] == 'i') || (src[fileNameLen - 1] == 'I')) &&
-            ((src[fileNameLen - 2] == 't') || (src[fileNameLen - 2] == 'T')) &&
-            ((src[fileNameLen - 3] == 'p') || (src[fileNameLen - 3] == 'P')) &&
-            (src[fileNameLen - 4] == '.'))
+        if (hasFileExtension(src, "pti"))
         {
             fileSystem->seekFile(0, transferFile);
             strInstrumentFile instrumentFile;
@@ -1337,6 +1340,7 @@ uint8_t cFileTransfer::saveMemoryToWav(int16_t* memoryChannelL,
         {
             if (memoryChannelL == memoryChannelR)
             {
+                conversionInPlace = false;
                 sourceMemTotal = samplesCount * 2;
             }
             else
@@ -1344,6 +1348,9 @@ uint8_t cFileTransfer::saveMemoryToWav(int16_t* memoryChannelL,
                 conversionInPlace = true; // combine two buffers into stereo file
                 sourceMemTotal = samplesCount * 4;
             }
+
+            // the header is written last, in front of the data
+            fileSystem->seekFile(sizeof(sampleHead), transferFile);
 
             memStep = READ_WRITE_BUFOR_SIZE;
             sourceMemComplited = 0;
@@ -1363,7 +1370,7 @@ uint8_t cFileTransfer::saveMemoryToWav(int16_t* memoryChannelL,
         if (conversionInPlace)
         {
             uint32_t offset = sourceMemComplited / 4;
-            for (uint32_t sample = 0; sample < memStep / 2; sample++)
+            for (uint32_t sample = 0; sample < memStep / 4; sample++)
             {
                 ((int16_t*)externalRamFileManagerSrcBuff)[2 * sample] =
                   memoryChannelL[sample + offset];

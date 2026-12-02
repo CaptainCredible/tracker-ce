@@ -57,6 +57,7 @@ uint8_t playerEngine ::noteOn(uint8_t instr_idx, int8_t note, int8_t _velocity)
     }
     else
     {
+        playMemPtr[1]->envelopeSetIdle();
         playMemPtr[1]->stop();
     }
 
@@ -189,6 +190,7 @@ AUDIO_CORE_RAM uint8_t playerEngine ::noteOn(uint8_t instr_idx,
     }
     else
     {
+        playMemPtr[1]->envelopeSetIdle();
         playMemPtr[1]->stop();
     }
 

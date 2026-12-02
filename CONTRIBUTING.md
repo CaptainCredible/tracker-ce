@@ -57,6 +57,8 @@ Before submitting your PR, verify the following:
   * Never allocate/free heap memory (`new`, `delete`, `malloc`, `free`, `std::vector::push_back`, `std::string`), perform SD card I/O, or block inside audio-rate functions (`update()`, `renderVoiceAudio()`, `renderPostProcessAudio()`, `processBlock()`).
 * **Backward Compatibility (`.mt`, `.pti`, `.pts`, `mtConfig`)**:
   * Never change the integer values or ordering of existing serialized enums (such as `InstrumentTypeId` in `synth/include/PolySynth/config.h` or pattern FX IDs) or shift existing fields in project/patch/config structs.
+* **SD Card `/System/` Content Changes**:
+  * If your PR adds or updates required assets under [`sd-card/System/`](sd-card/System/), bump the integer in both [`sd-card/System/version.txt`](sd-card/System/version.txt) and `SdPaths::kExpectedSdContentVersion` ([`core/include/SdPaths.h`](core/include/SdPaths.h)) so users receive the boot update nudge—only bump for notable/breaking `/System/` changes, and ensure firmware still degrades safely when `/System/` is missing or outdated.
 * **Both Desktop & Mini Input ergonomics**:
   * If adding a UI shortcut or screen interaction, verify how it operates on both the **Desktop form factor** (Original Tracker & Tracker+: 48 pads, rotary jog-wheel, dedicated function buttons) and **Tracker Mini** (`#ifdef TRACKER_MINI`: D-pad, `interfaceButtonMiniMiddle`, `[Shift]` combinations).
 * **Code Style**:

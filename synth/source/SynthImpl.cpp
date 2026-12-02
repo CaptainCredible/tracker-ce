@@ -304,4 +304,33 @@ std::vector<int> SynthImpl::getInstrumentTypeIds()
 
     return ids;
 }
+
+Synth::PluginRescanResult SynthImpl::rescanPlugins()
+{
+    PluginRescanResult result{};
+    auto it = fileSystems.find(FileSystemId::kSynths);
+    if (it == fileSystems.end() || !it->second)
+    {
+        return result;
+    }
+    auto res = PsynLoader::rescan(*it->second, *instrumentTypeRegistry, largeBuffersAlloc, false);
+    result.addedTypeIds = std::move(res.addedTypeIds);
+    result.updatedTypeIds = std::move(res.updatedTypeIds);
+    return result;
+}
+
+bool SynthImpl::finishPluginReload(int instrumentTypeId)
+{
+    return PsynLoader::finishPluginReload(*instrumentTypeRegistry, instrumentTypeId);
+}
+
+bool SynthImpl::supportsRandomizePatch(int instrumentTypeId)
+{
+    return PsynLoader::supportsRandomizePatch(instrumentTypeId);
+}
+
+bool SynthImpl::randomizePatch(int instrumentTypeId, Patch& patch, uint32_t seed)
+{
+    return PsynLoader::randomizePatch(instrumentTypeId, patch, seed);
+}
 }

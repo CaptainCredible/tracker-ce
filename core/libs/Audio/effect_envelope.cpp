@@ -268,7 +268,27 @@ AUDIO_CORE_FLASH void AudioPlayMemory::envelopeNoteOn(uint8_t instr_idx, int8_t 
     envelope.wtPhase = 0;
     envelope.wtReleaseStartPhase = 0;
 
-    if (envelope.state == envelopePhaseIdle || envelope.state == envelopePhaseDelay)
+    if (samplePointsSource != nullptr)
+    {
+        if (samplePointsSource->stackedPlay.enable)
+        {
+            envelopeSwitchPhase(envelopePhaseForced);
+            envelope.count = samplePointsSource->envelope.count;
+            envelope.inc_hires =
+              envelope.count ? (-envelope.mult_hires) / envelope.count : (-envelope.mult_hires);
+            stackedPlay.enable = true;
+            stackedPlay.instr_idx = instr_idx;
+            stackedPlay.note = note;
+            stackedPlay.isPrev = false;
+        }
+        else
+        {
+            stackedPlay.enable = false;
+            envelopeSwitchPhase(samplePointsSource->envelope.state);
+            play(instr_idx, note);
+        }
+    }
+    else if (envelope.state == envelopePhaseIdle || envelope.state == envelopePhaseDelay)
     {
         if (envelope.passFlag)
             envelopeSwitchPhase(envelopePhaseSustain);
@@ -305,7 +325,27 @@ AUDIO_CORE_FLASH void AudioPlayMemory::envelopeNoteOnForPrev(uint8_t instr_idx, 
     envelope.wtPhase = 0;
     envelope.wtReleaseStartPhase = 0;
 
-    if (envelope.state == envelopePhaseIdle || envelope.state == envelopePhaseDelay)
+    if (samplePointsSource != nullptr)
+    {
+        if (samplePointsSource->stackedPlay.enable)
+        {
+            envelopeSwitchPhase(envelopePhaseForced);
+            envelope.count = samplePointsSource->envelope.count;
+            envelope.inc_hires =
+              envelope.count ? (-envelope.mult_hires) / envelope.count : (-envelope.mult_hires);
+            stackedPlay.enable = true;
+            stackedPlay.instr_idx = instr_idx;
+            stackedPlay.note = note;
+            stackedPlay.isPrev = true;
+        }
+        else
+        {
+            stackedPlay.enable = false;
+            envelopeSwitchPhase(samplePointsSource->envelope.state);
+            playForPrev(instr_idx, note);
+        }
+    }
+    else if (envelope.state == envelopePhaseIdle || envelope.state == envelopePhaseDelay)
     {
         if (envelope.passFlag)
             envelopeSwitchPhase(envelopePhaseSustain);
@@ -385,6 +425,7 @@ AUDIO_CORE_FLASH void AudioPlayMemory::envelopeNoteOff(void)
     {
         envelopeSwitchPhase(envelopePhaseIdle);
         stop();
+        AudioInterrupts();
         return;
     }
 
@@ -432,6 +473,7 @@ AUDIO_CORE_FLASH void AudioPlayMemory::envelopeSetIdle(void)
     //	__disable_irq();
     AudioNoInterrupts();
     envelope.pressedFlag = 0;
+    stackedPlay.enable = false;
     envelopeSwitchPhase(envelopePhaseIdle);
     AudioInterrupts();
     //	__enable_irq();

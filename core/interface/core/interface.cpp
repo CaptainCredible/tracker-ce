@@ -1,6 +1,7 @@
 #include <string.h>
 
 #include "core/interface.h"
+#include "SdPaths.h"
 #include "ThemeManager.h"
 #include "configEditor/configEditor.h"
 #include "configEditor/configMenuActions.h"
@@ -10,7 +11,8 @@
 #include "core/titleBar.h"
 
 #include "fileBrowser/GlobalFileBrowser.h"
-#include "imageViewer/imageViewer.h"
+#include "fileManager/FileManagerModule.h"
+#include "infoViewer/infoViewer.h"
 #include "instrumentEditor/instrumentEditor.h"
 #include "masterParams/masterParams.h"
 #include "patternEditor/patternEditor.h"
@@ -29,6 +31,7 @@
 #include "mtTest.h"
 
 #include "Platform.h"
+#include "Synth.h"
 #include "VoiceStreamManager.h"
 #include "config.h"
 #include "log.h"
@@ -54,7 +57,7 @@ extern uint8_t isAudioOutMuted();
 //=======================================================================
 //=======================================================================
 
-const uint8_t Interface::modulesCount = 13;
+const uint8_t Interface::modulesCount = 14;
 const hModule Interface::modules[modulesCount] = {
     &projectEditor,    // 0
     &sampleImporter,   // 1
@@ -66,9 +69,10 @@ const hModule Interface::modules[modulesCount] = {
     &configEditor,     // 7
     &sampleRecorder,   // 8
     &performanceMode,  // 9
-    &imageViewer,       // 10
+    &infoViewer,        // 10
     &globalFileBrowser, // 11
     &masterParams,      // 12
+    &fileManagerModule, // 13
 };
 
 const uint8_t Interface::modulesButtonsCount = 11;
@@ -132,6 +136,22 @@ void Interface::begin(Platform* platform, Synth* synth)
 void Interface::update()
 {
     processOperatingMode();
+
+    if (platform != nullptr)
+    {
+        Usb* usb = platform->getUsb();
+        UsbAudio* usbAudio = platform->getUsbAudio();
+        const bool usbAudioInputActive =
+          usb != nullptr && usb->isAttached() && usbAudio != nullptr && usbAudio->isInputActive();
+        if (usbAudioInputActive != lastUsbAudioInputActive)
+        {
+            lastUsbAudioInputActive = usbAudioInputActive;
+            if (!isOnScreenModule(&sampleRecorder))
+            {
+                engine.refreshOutputSourceOutsideTheRecorder();
+            }
+        }
+    }
 
     if (onScreenModule != nullptr && onScreenModule->moduleRefresh)
         onScreenModule->update();
@@ -209,8 +229,7 @@ void Interface::doStartTasks()
                 firmwareVersionLabelFormatBeta,
                 PRODUCT_VER_1,
                 PRODUCT_VER_2,
-                PRODUCT_VER_3,
-                PRODUCT_BETA);
+                PRODUCT_VER_3);
     }
     else
     {
@@ -223,6 +242,7 @@ void Interface::doStartTasks()
     interfaceGlobals.currentFirmwareBuild = platform->getSystemInfo()->buildId;
 
     ThemeManager::init(platform);
+    randomNameGenerator.init(platform->getFileSystem());
     refreshThemeAndFontMenuOptions();
 
     songTimer.initControls();
@@ -267,6 +287,12 @@ void Interface::processStartScreen()
 #endif
             activateModule(&patternEditor, 0);
             unmuteAudioOutByKey();
+
+            if (!SdPaths::isSystemContentCurrent(fileSystem))
+            {
+                mtPopups.show(
+                  0, "SD /System/ content outdated", "Please update from Tracker CE", 5);
+            }
 
 #ifdef TRACKER_MINI
             platform->getBattery()->enableMonitoring();
@@ -317,6 +343,12 @@ void Interface::handleCardSlotAction(bool state)
 
     if (state)
     {
+#ifdef FEATURE_SYNTH
+        if (auto* synth = newFileManager.getSynth())
+        {
+            synth->rescanPlugins();
+        }
+#endif
         activateInterface();
     }
     else
@@ -422,6 +454,12 @@ void Interface::handleFileTransferMode(uint8_t state)
         if (fileSystem->remount())
         {
             voiceStreamManager.rebindAllInstrumentStreamFiles();
+#ifdef FEATURE_SYNTH
+            if (auto* synth = newFileManager.getSynth())
+            {
+                synth->rescanPlugins();
+            }
+#endif
         }
         voiceStreamManager.setSuspended(false);
         newFileManager.setWorkspaceSaveSuspended(false);
@@ -663,10 +701,10 @@ void interfaceEnvents(uint8_t event, void* param1, void* param2, void* param3)
         {
             break;
         }
-        case eventActivateImageViewer:
+        case eventActivateInfoViewer:
         {
             mtInterface.deactivateModule((hModule)param1);
-            mtInterface.activateModule(&imageViewer, param2 == nullptr ? 0 : *((uint8_t*)param2));
+            mtInterface.activateModule(&infoViewer, param2 == nullptr ? 0 : *((uint8_t*)param2));
             break;
         }
         case eventToggleActiveModule:

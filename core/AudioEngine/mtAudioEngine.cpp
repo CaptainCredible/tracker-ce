@@ -175,6 +175,7 @@ void audioEngine::init(Platform* platform, [[maybe_unused]] Synth* synth)
     codec = platform->getCodecAudio();
     radio = platform->getRadio();
     usb = platform->getUsb();
+    usbAudio = platform->getUsbAudio();
 
 #ifdef PLATFORM_IMX
     AudioMemory(80);
@@ -798,7 +799,7 @@ void audioEngine::refreshOutputSourceOutsideTheRecorder()
     bool isUsbOutputAndInput = mtConfig.common.usbAudioMode == 3;
 
     // to handle  usb feedback loop
-    if (isUsbOutputAndInput && usb->isAttached())
+    if (isUsbOutputAndInput && usb->isAttached() && usbAudio != nullptr && usbAudio->isInputActive())
     {
         setOutputSource(audioEngine::OutputSourceType::kUsbInput);
     }
@@ -1812,7 +1813,7 @@ AUDIO_CORE_RAM void playerEngine ::modDelaySend(uint8_t value)
     }
     else if (mtProject.values.sendsMode == sendsModePostFader)
     {
-        bool isMute = (mtProject.values.delayMute || mtProject.values.trackMute[nChannel]);
+        bool isMute = (mtProject.values.delayMute || isSampleTrackMutedOrHidden(nChannel));
         float gainFromDelay =
           sendsAmpLogValues[value] * mixAmpLogValues[mtProject.values.delayVolume];
         float gainFromVolume = getMostSignificantAmount() *
@@ -1853,7 +1854,7 @@ AUDIO_CORE_RAM void playerEngine ::modReverbSend(uint8_t value)
     }
     else if (mtProject.values.sendsMode == sendsModePostFader)
     {
-        bool isMute = (mtProject.values.reverbMute || mtProject.values.trackMute[nChannel]);
+        bool isMute = (mtProject.values.reverbMute || isSampleTrackMutedOrHidden(nChannel));
         float gainFromReverb =
           sendsAmpLogValues[value] * mixAmpLogValues[mtProject.values.reverbVolume];
         float gainFromVolume = getMostSignificantAmount() *
@@ -2092,6 +2093,8 @@ uint8_t playerEngine ::noteOnWithoutInstrument(std::vector<int16_t*> addr,
 
     assert(playMemPtr.size() <= addr.size());
 
+    AudioNoInterrupts();
+
     const bool isStereo = (addr.size() > 1 && addr[1] != nullptr && addr[1] != addr[0]);
     voiceIsStereo = isStereo;
     audioVoice.setStereo(isStereo);
@@ -2120,8 +2123,11 @@ uint8_t playerEngine ::noteOnWithoutInstrument(std::vector<int16_t*> addr,
     }
     else
     {
+        playMemPtr[1]->envelopeSetIdle();
         playMemPtr[1]->stop();
     }
+
+    AudioInterrupts();
 
     return 1;
 }
@@ -2190,14 +2196,14 @@ void audioEngine::soloTrack(uint8_t channel, uint8_t state)
         {
             if (i == channel)
             {
-                if (!mtProject.values.trackMute[i])
+                if (!isSampleTrackMutedOrHidden(i))
                 {
                     muteDelaySend(i, 1);
                     muteReverbSend(i, 1);
                 }
                 continue;
             }
-            if (!mtProject.values.trackMute[i])
+            if (!isSampleTrackMutedOrHidden(i))
                 muteTrack(i, 1);
         }
     }
@@ -2211,7 +2217,7 @@ void audioEngine::soloTrack(uint8_t channel, uint8_t state)
                 muteReverbSend(i, 0);
                 continue;
             }
-            if (!mtProject.values.trackMute[i])
+            if (!isSampleTrackMutedOrHidden(i))
                 muteTrack(i, 0);
         }
     }
@@ -2225,7 +2231,7 @@ void audioEngine::soloDelaySend(uint8_t state)
         forceDelaySend = 1;
         for (uint8_t i = 0; i < 8; i++)
         {
-            if (!mtProject.values.trackMute[i])
+            if (!isSampleTrackMutedOrHidden(i))
                 muteTrack(i, 1);
         }
     }
@@ -2234,7 +2240,7 @@ void audioEngine::soloDelaySend(uint8_t state)
         forceDelaySend = 0;
         for (uint8_t i = 0; i < 8; i++)
         {
-            if (!mtProject.values.trackMute[i])
+            if (!isSampleTrackMutedOrHidden(i))
                 muteTrack(i, 0);
         }
     }
@@ -2247,7 +2253,7 @@ void audioEngine::soloReverbSend(uint8_t state)
         forceReverbSend = 1;
         for (uint8_t i = 0; i < 8; i++)
         {
-            if (!mtProject.values.trackMute[i])
+            if (!isSampleTrackMutedOrHidden(i))
                 muteTrack(i, 1);
         }
     }
@@ -2256,7 +2262,7 @@ void audioEngine::soloReverbSend(uint8_t state)
         forceReverbSend = 0;
         for (uint8_t i = 0; i < 8; i++)
         {
-            if (!mtProject.values.trackMute[i])
+            if (!isSampleTrackMutedOrHidden(i))
                 muteTrack(i, 0);
         }
     }

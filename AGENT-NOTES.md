@@ -87,9 +87,9 @@ The RNG is xorshift32 and gives (state >> 8) / 2^24. `update()` and `processSamp
 
 ### Open items
 
-- **DTCM is at 99.51 %.** The two tape buffers (8 KB) are members in `.bss`, which lives in DTCM. Heap
-  (0x21E00) and stack (0x5000) are fixed linker reservations, so nothing overflows, but only about
-  1.7 KB of DTCM slack is left. OCRAM has about 9 KB free (`OCRAM_BSS_SECTION` in
+- **DTCM is at 98.22 %** (after the 2026-12-02 upstream merge; it was 99.51 % before). The two tape
+  buffers (8 KB) are members in `.bss`, which lives in DTCM. Heap (0x21E00) and stack (0x5000) are
+  fixed linker reservations, so nothing overflows, but only about 6 KB of DTCM slack is left. OCRAM has about 9 KB free (`OCRAM_BSS_SECTION` in
   `core/config/config.h`). The plan is to move the buffers there as static arrays (there is only one
   instance) before adding more features.
 - Not ported from LarkOS:
@@ -100,19 +100,23 @@ The RNG is xorshift32 and gives (state >> 8) / 2^24. `update()` and `processSamp
   can be played live.
 - Test on hardware: CPU load and sound are not checked yet.
 
-## LarkOS synth plugins in build/Synths
+## SD card content and LarkOS synth plugins
 
-`build/Synths/` is gitignored and holds the plugins to copy to the card's `/Synths` (the folder
-`core/synth/Synth.cpp` scans; upstream later moved SD content under `/System/`, so re-check this
-after merging upstream). It has the
-stock plugins (copied by `make psyn`) plus six LarkOS plugins: SOLI, HEXA, ROAD, HAM, JUNE and RINGS.
-Hexa's 40 wavetables are in `Samples/HEXA/Tables`, and the LarkOS licence is in `LICENSE-LarkOS.txt`
-(free, may not be sold). They came unmodified from `LarkOS-1.0.3.zip` (in the lark-os website repo).
-Do not commit them.
+Since the 2026-12-02 upstream merge, all SD content lives under `/System/` on the card (see
+`core/include/SdPaths.h`): synths in `/System/Synths`, their samples in `/System/Synths/Samples`,
+patches in `/System/Synths/Patches`, effects in `/System/Effects`. The firmware warns if
+`/System/version.txt` is missing or older than `kExpectedSdContentVersion`.
+
+`build/sd-card/System/` (gitignored) is the complete folder to copy to the card root. It is assembled
+like the CI step "Assemble SD Card Content" in `.github/workflows/build.yml`: `sd-card/System` from
+the repo + `make ptfx` effects + `make psyn` synths (`build/System/Synths`), plus six LarkOS plugins:
+SOLI, HEXA, ROAD, HAM, JUNE and RINGS. Hexa's 40 wavetables go in `Synths/Samples/HEXA/Tables`, and
+the LarkOS licence is `Synths/LICENSE-LarkOS.txt` (free, may not be sold). They came unmodified from
+`LarkOS-1.0.3.zip` (in the lark-os website repo). `make clean` deletes `build/`, so keep a copy of
+them outside it. Do not commit them.
 
 - They use PSYN API 1, the same as this fork. Their header flag 0x0008 is `PSYN_FLAG_HAS_RANDOMIZE_PATCH`
-  (upstream commit 0c6834b, 2026-11-22, not merged here). This loader ignores it, so they load but the
-  patch randomizer is unavailable.
+  (upstream commit 0c6834b), which is now merged, so the patch randomizer should work for them too.
 - Each declares 1 voice slot (default 1, max 1) and stereo output, and keeps its own internal voice
   pool: June and Hexa have 6, Rings 4. This is why Polyphony only goes to 1. The host has 8 slots shared
   by the three synth parts (`kSynthMaxVoices`, `Synth::getMaxVoiceCount`). Stock plugins declare 4/8
@@ -146,7 +150,9 @@ overruns more likely.
 
 ## Building
 
-`make mini` from the root uses the toolchain in `agt/10.3/` and writes
-`build/TrackerMini_CE-CC_1.1.0.ptf`. Each build overwrites the previous `.ptf`, while timestamped
+`make mini psyn ptfx` from the root uses the toolchain in `agt/10.3/` and writes
+`build/TrackerMini_CE-CC_1.1.0b.ptf` (upstream marks 1.1.0 as beta, hence the `b`) plus the synth and
+effect plugins. After upstream merges that change compile flags (version.mk), run `make clean` first:
+make does not track flag changes. Each build overwrites the previous `.ptf`, while timestamped
 `.axf` files with symbols are kept in `platforms/imx/build-MINI/`. Linking with LTO takes a few
 minutes.

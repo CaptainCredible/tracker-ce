@@ -2853,6 +2853,7 @@ void playerEngine::syncFxAmpLFO()
     }
     if (!voiceIsStereo)
     {
+        playMemPtr[1]->envelopeSetIdle();
         playMemPtr[1]->stop();
     }
 }

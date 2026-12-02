@@ -36,18 +36,14 @@ class Synth
     static constexpr int kPanningDefault = 0;
     static constexpr int kSendMaxValue = 100;
     static constexpr float kSendDefaultValue = 0.0f;
-    static constexpr std::array kSynthTypes = { polysynth::InstrumentTypeId::kSimpleAnalogSynth,
-                                                polysynth::InstrumentTypeId::kFatAnalogSynth,
-                                                polysynth::InstrumentTypeId::kVASynth,
-                                                polysynth::InstrumentTypeId::kFMSynth,
-                                                polysynth::InstrumentTypeId::kDrumSynth,
-                                                polysynth::InstrumentTypeId::kShapingSynth, polysynth::InstrumentTypeId::kChiptuneSynth };
     static constexpr auto kInitPatchName = "Init";
+    static constexpr auto kRandomPatchName = "Random";
 
     Synth();
     ~Synth();
 
     void init(Platform* platform, std::function<tiny::optional<float>()> getTempo);
+    void rescanPlugins();
 
     ::Midi* getVirtualMidiPort();
 
@@ -56,6 +52,8 @@ class Synth
     bool savePatch(int part, const char* name);
     bool savePatch(int part);
     void initPatch(int part);
+    [[nodiscard]] bool supportsRandomizePatch(int part) const;
+    bool randomizePatch(int part);
     bool loadPatchFromWorkspace(int part, std::optional<std::string> overrideName = std::nullopt);
     void savePatchToWorkspace(int part);
     void saveDirtyWorkspacePatches();
@@ -137,10 +135,12 @@ class Synth
     std::shared_ptr<polysynth::PatchStore> patchStoreWorkspace;
     std::unique_ptr<MidiAdapter> midiAdapter;
     FileSystem* filesystem;
+    Platform* platformPtr = nullptr;
     std::vector<polysynth::InstrumentTypeId> synthTypes;
     std::vector<PluginTypeInfo> pluginTypes;
 
     void setPatch(int part, std::shared_ptr<polysynth::Patch> patch, std::string name);
+    void rebuildPluginTypes();
 
     friend class PolySynth;
 };
