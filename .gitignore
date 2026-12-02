@@ -1,6 +1,9 @@
 # Local toolchain
 agt/
 
+# Local SD card extras overlaid by `make sdcard` (e.g. third-party .psyn plugins)
+/sd-card-local/
+
 # Build outputs
 /build/
 core/build-*/

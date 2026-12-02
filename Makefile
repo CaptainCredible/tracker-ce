@@ -23,9 +23,27 @@ MINI_POSTFIX     ?= $(EDITION_NAME)_$(MINI_VER_MAJOR).$(MINI_VER_MINOR).$(MINI_V
 
 .DEFAULT_GOAL := all
 
-.PHONY: all original plus mini ptfx psyn clean version bump-patch bump-minor
+.PHONY: all original plus mini ptfx psyn sdcard clean version bump-patch bump-minor
 
 all: original plus mini psyn
+
+# Ready-to-copy Tracker Mini SD card in build/sd-card/: copy its System/ and Firmware/ folders to
+# the card root. Mirrors the CI "Assemble SD Card Content" step, adds the Mini firmware, then
+# overlays sd-card-local/ (gitignored: your own extras, such as third-party .psyn plugins).
+SD_OUT   := $(OUT_DIR)/sd-card
+SD_LOCAL := $(ROOT_DIR)/sd-card-local
+
+sdcard: mini psyn ptfx
+	@rm -rf "$(SD_OUT)"
+	@mkdir -p "$(SD_OUT)/Firmware"
+	@cp -R "$(ROOT_DIR)/sd-card/System" "$(SD_OUT)/System"
+	@find "$(SD_OUT)" -name .gitkeep -delete
+	@cp "$(ROOT_DIR)"/editor-fx-sdk/build/System/Effects/*.ptfx "$(SD_OUT)/System/Effects/"
+	@cp "$(OUT_DIR)"/System/Synths/*.psyn "$(SD_OUT)/System/Synths/"
+	@cp "$(SYNTH_DIR)/prebuilt/LICENSE-PROPRIETARY.txt" "$(SD_OUT)/System/Synths/"
+	@cp "$(OUT_DIR)/TrackerMini_$(MINI_POSTFIX).ptf" "$(SD_OUT)/Firmware/"
+	@if [ -d "$(SD_LOCAL)" ]; then cp -R "$(SD_LOCAL)"/. "$(SD_OUT)/"; find "$(SD_OUT)" -name .DS_Store -delete; fi
+	@echo "-> SD card: $(SD_OUT) (copy System/ and Firmware/ to the card root)"
 
 psyn:
 	$(MAKE) -C "$(ROOT_DIR)/synth-plugin-sdk" all TOOLCHAIN="$(TOOLCHAIN)"

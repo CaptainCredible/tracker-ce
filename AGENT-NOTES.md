@@ -107,13 +107,16 @@ Since the 2026-12-02 upstream merge, all SD content lives under `/System/` on th
 patches in `/System/Synths/Patches`, effects in `/System/Effects`. The firmware warns if
 `/System/version.txt` is missing or older than `kExpectedSdContentVersion`.
 
-`build/sd-card/System/` (gitignored) is the complete folder to copy to the card root. It is assembled
-like the CI step "Assemble SD Card Content" in `.github/workflows/build.yml`: `sd-card/System` from
-the repo + `make ptfx` effects + `make psyn` synths (`build/System/Synths`), plus six LarkOS plugins:
-SOLI, HEXA, ROAD, HAM, JUNE and RINGS. Hexa's 40 wavetables go in `Synths/Samples/HEXA/Tables`, and
-the LarkOS licence is `Synths/LICENSE-LarkOS.txt` (free, may not be sold). They came unmodified from
-`LarkOS-1.0.3.zip` (in the lark-os website repo). `make clean` deletes `build/`, so keep a copy of
-them outside it. Do not commit them.
+`make sdcard` (a target added in this fork) builds the Mini firmware, synths and effects and writes
+`build/sd-card/` with `System/` and `Firmware/`, ready to copy to the card root. It mirrors the CI step
+"Assemble SD Card Content" in `.github/workflows/build.yml`, adds the `.ptf` to `Firmware/`, then
+overlays everything in `sd-card-local/`.
+
+`sd-card-local/` is gitignored and holds local extras that must never be committed. Today that is six
+LarkOS plugins in `System/Synths`: SOLI, HEXA, ROAD, HAM, JUNE and RINGS. Hexa's 40 wavetables are in
+`System/Synths/Samples/HEXA/Tables`, and the LarkOS licence is `System/Synths/LICENSE-LarkOS.txt` (free,
+may not be sold). They came unmodified from `LarkOS-1.0.3.zip` (in the lark-os website repo). Because
+they live outside `build/`, `make clean` does not delete them.
 
 - They use PSYN API 1, the same as this fork. Their header flag 0x0008 is `PSYN_FLAG_HAS_RANDOMIZE_PATCH`
   (upstream commit 0c6834b), which is now merged, so the patch randomizer should work for them too.
@@ -150,9 +153,9 @@ overruns more likely.
 
 ## Building
 
-`make mini psyn ptfx` from the root uses the toolchain in `agt/10.3/` and writes
-`build/TrackerMini_CE-CC_1.1.0b.ptf` (upstream marks 1.1.0 as beta, hence the `b`) plus the synth and
-effect plugins. After upstream merges that change compile flags (version.mk), run `make clean` first:
+`make sdcard` from the root uses the toolchain in `agt/10.3/` and writes `build/sd-card/` (see above),
+including `Firmware/TrackerMini_CE-CC_1.1.0b.ptf` (upstream marks 1.1.0 as beta, hence the `b`).
+`make mini` alone writes just `build/TrackerMini_CE-CC_1.1.0b.ptf`. After upstream merges that change compile flags (version.mk), run `make clean` first:
 make does not track flag changes. Each build overwrites the previous `.ptf`, while timestamped
 `.axf` files with symbols are kept in `platforms/imx/build-MINI/`. Linking with LTO takes a few
 minutes.
