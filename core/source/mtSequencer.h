@@ -295,7 +295,9 @@ class Sequencer
         float tempoRezerwa; // = 100.0;
         float swingRez;     // = 50.0;
 
-        uint8_t rezerwa1; // = 0;
+        // CE-CC: the step grid, enGrid (stock CE keeps this byte reserved, always 0, and ignores it,
+        // so a triplet pattern plays straight there).
+        uint8_t grid; // = GRID_STRAIGHT;
         uint8_t rezerwa2; // = 0;
         uint8_t rezerwa3; // = 0;
         uint8_t rezerwa4; // = 0;
@@ -740,6 +742,22 @@ class Sequencer
 
     strPattern* getPatternToUI() { return currentPattern; }
 
+    // Step grid of a pattern. Straight: 4 steps per beat (1/16). Triplet: 6 steps per beat (1/16T),
+    // the step clock runs 3/2 as fast; MIDI clock, the metronome and tempo stay on the beat.
+    enum enGrid : uint8_t
+    {
+        GRID_STRAIGHT = 0,
+        GRID_TRIPLET = 1,
+    };
+    static bool isTripletGrid(const strPattern* pattern) { return pattern->grid == GRID_TRIPLET; }
+    bool isTripletGrid() const { return isTripletGrid(currentPattern); }
+    // Rows per beat marker for the pattern view: the user's divider, x 3/2 on a triplet grid
+    // when that comes out whole (4 -> 6), so the markers stay on the beats.
+    static uint8_t beatDivider(uint8_t straightDivider, const strPattern* pattern)
+    {
+        return isTripletGrid(pattern) && straightDivider % 2 == 0 ? straightDivider * 3 / 2 : straightDivider;
+    }
+
     bool copyBufferToBufferPattern(uint8_t* srcBuff);
     bool copyCurrentPatternToBuff(uint8_t* srcBuff);
 
@@ -781,11 +799,17 @@ class Sequencer
     uint8_t isPreRollConfigOn();
     uint8_t getMetronomeNumerator();
     uint8_t getMetronomeDenominator();
+    // getMetronomeDenominator() in steps of the playing pattern's grid.
+    uint8_t getMetronomeStepsPerClick();
     void setMidiInVoiceMode(enMidiInVoiceMode mode);
     uint8_t getMidiInVoiceMode();
 
     float getStepPeriodMs(void);
     float getTimerPeriod_us(void);
+    // Tempo the step clock runs at: the tempo, x 3/2 on a triplet grid.
+    float getStepClockTempo();
+    // Sequencer nano-ticks per incoming MIDI clock pulse (more on a triplet grid).
+    int getNanoTicksInClockPulse();
     void attachToTimer(void);
     void detachFromTimer(void);
 
@@ -931,7 +955,7 @@ class Sequencer
                                  enFxValLabelAlign align);
 
     uint8_t getActualPos() { return player.track[0].actual_pos; }
-    uint8_t getPatternLength() { return getActualPattern()->track[0].length + 1; }
+    int getPatternLength() { return getActualPattern()->track[0].length + 1; }
 
     void alignToGlobalPos(uint8_t);
 

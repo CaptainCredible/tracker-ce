@@ -1411,7 +1411,7 @@ void Sequencer::clearPattern(strPattern* patt)
 {
 
     patt->swingRez = 0.0;
-    patt->rezerwa1 = 0;
+    patt->grid = GRID_STRAIGHT;
     patt->rezerwa2 = 0;
     patt->rezerwa3 = 0;
     patt->rezerwa4 = 0;

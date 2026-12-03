@@ -122,6 +122,7 @@ class cPatternEditor : public ModuleBase
     void showPattern(uint8_t forceShow = 0, uint8_t shiftPressed = 0);
     void showLength(uint8_t forceShow = 0);
     void showStep();
+    void showGrid(); // third button page
 
     void refreshPatternParams();
     void showFxInfo();

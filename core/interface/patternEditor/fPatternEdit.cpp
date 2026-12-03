@@ -49,6 +49,7 @@ static void functPastePattern();
 
 static void functNamePattern();
 static void functNameTrack();
+static void functGrid();
 
 static void functClockWarningPopupButtons(uint8_t button, uint8_t state);
 
@@ -323,7 +324,8 @@ void cPatternEditor::start(uint32_t options)
         PTE->hideFillPopup();
     }
 
-    trackerPattern.stepDevider = (mtProject.values.patternDiv + 1);
+    trackerPattern.stepDevider =
+      Sequencer::beatDivider(mtProject.values.patternDiv + 1, sequencer.getPatternToUI());
     trackerPattern.tracksCount = getProjectMaxTracks();
 
     trackerPattern.showTrackNames = true;
@@ -582,6 +584,8 @@ void cPatternEditor::refreshPattern()
     {
         lastPatternNumber = mtProject.values.actualPattern;
         lastPatternLength = seq->track[0].length;
+        trackerPattern.stepDevider = Sequencer::beatDivider(mtProject.values.patternDiv + 1, seq);
+        showGrid();
 
         if (trackerPattern.selectState == 2) // konczenie i dezaktywacja zaznaczania
         {
@@ -3967,6 +3971,18 @@ static void functNamePattern()
     PTE->setKeyboardNamePatternFunctions(functConfirmNamePattern, true);
 }
 
+// Grid (third button page): the pattern's steps flip between 1/16 and 1/16T.
+static void functGrid()
+{
+    Sequencer::strPattern* pattern = sequencer.getPatternToUI();
+    pattern->grid = Sequencer::isTripletGrid(pattern) ? Sequencer::GRID_STRAIGHT : Sequencer::GRID_TRIPLET;
+    newFileManager.setActualPatternStructChanged();
+
+    PTE->trackerPattern.stepDevider = Sequencer::beatDivider(mtProject.values.patternDiv + 1, pattern);
+    PTE->showGrid();
+    PTE->refreshPattern();
+}
+
 static void functNameTrack()
 {
     if (PTE->trackerPattern.actualTrack >= kAllTracks)
@@ -5234,6 +5250,7 @@ void cPatternEditor::setActionButtonPage3Funct()
 
     ip->setButtonObj(interfaceButton0, buttonPress, functNamePattern);
     ip->setButtonObj(interfaceButton1, buttonPress, functNameTrack);
+    ip->setButtonObj(interfaceButton2, buttonPress, functGrid);
 
     ip->setButtonObj(interfaceButton7, buttonPress, functNextActionButtonPage);
 }

@@ -99,7 +99,7 @@ AUDIO_CORE_RAM void Sequencer::tick(float intervalSeconds)
         // Integer clock, same ticks and offsets as the double accumulator it replaced (internalTickClock.h)
         internalTickClock.advance(
           intervalSeconds,
-          getCurrentTempo(),
+          getStepClockTempo(),
           player.swing.isActive ? player.swing.getTempoCorrection() : 0.0f,
           [this]() { return getTimerPeriod_us(); },
           [this](uint32_t offsetUs)
@@ -111,8 +111,7 @@ AUDIO_CORE_RAM void Sequencer::tick(float intervalSeconds)
     else
     {
         midiSetClockSubBlockOffsetUs(0U);
-        static const int nanoTicksInClockPulse =
-          kStepsPerBeat * kuStepsInStep * kNanoStepsInUStep / kExternalClockPpqn;
+        const int nanoTicksInClockPulse = getNanoTicksInClockPulse();
 
         if (externalClockPulses > 0)
         {
@@ -135,7 +134,7 @@ AUDIO_CORE_RAM void Sequencer::tick(float intervalSeconds)
 /* note: returns "false" if track only has one step */
 bool Sequencer::isFirstPatternStep(void)
 {
-    int8_t trackLength = getPatternLengthWithSel();
+    int trackLength = getPatternLengthWithSel();
 
     if (trackLength == 0)
         return false;
@@ -147,8 +146,8 @@ bool Sequencer::isFirstPatternStep(void)
 
 bool Sequencer::isLastPatternStep(void)
 {
-    int8_t currentPos = 0;
-    int8_t trackLength = getPatternLengthWithSel();
+    int currentPos = 0;
+    int trackLength = getPatternLengthWithSel();
     if (player.selectionMode)
     {
         currentPos = player.globalPos;
@@ -187,20 +186,20 @@ AUDIO_CORE_RAM void Sequencer::tick_uStep(void)
 
                 if ((player.preRecMetronomeActive || isActiveRecordingMetronome) &&
                     player.extRecMetronomeStep %
-                        (getMetronomeDenominator() * getMetronomeNumerator()) ==
+                        (getMetronomeStepsPerClick() * getMetronomeNumerator()) ==
                       0)
                 {
                     engine.makeMetronomeTick(1);
                 }
                 else if ((player.preRecMetronomeActive || isActiveRecordingMetronome) &&
-                         player.extRecMetronomeStep % getMetronomeDenominator() == 0)
+                         player.extRecMetronomeStep % getMetronomeStepsPerClick() == 0)
                 {
                     engine.makeMetronomeTick(0);
                 }
 
                 player.extRecMetronomeStep++;
 
-                int preRollLengthStep = getMetronomeDenominator() * getMetronomeNumerator();
+                int preRollLengthStep = getMetronomeStepsPerClick() * getMetronomeNumerator();
 
                 if (player.extRecMetronomeStep > preRollLengthStep)
                 {
@@ -262,11 +261,11 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
     if (row == 0 && playerRow.uStep == 1 && isRec())
     {
         if (isMetronomeActive() &&
-            playerRow.actual_pos % (getMetronomeDenominator() * getMetronomeNumerator()) == 0)
+            playerRow.actual_pos % (getMetronomeStepsPerClick() * getMetronomeNumerator()) == 0)
         {
             engine.makeMetronomeTick(1);
         }
-        else if (isMetronomeActive() && playerRow.actual_pos % getMetronomeDenominator() == 0)
+        else if (isMetronomeActive() && playerRow.actual_pos % getMetronomeStepsPerClick() == 0)
         {
             engine.makeMetronomeTick(0);
         }
@@ -338,7 +337,8 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
     if ((playerRow.uStep > 0) && player.isPlay && row == 0 &&
         (!player.selectionMode || player.selectionModeLooped))
     {
-        if (((playerRow.uStep - 1) % 8) == 0)
+        // 24 ppqn: every 8 uSteps on 4 steps per beat, every 12 on a triplet grid (6 per beat)
+        if (((playerRow.uStep - 1) % (isTripletGrid() ? 12 : 8)) == 0)
             sendMidiClock();
     }
 
@@ -361,7 +361,7 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
         // stepPeriodMs = 15000 / BPM  =>  200 / stepPeriodMs = BPM * (200 / 15000).
         static constexpr float kPreloadLookaheadMs = 200.0f;
         static constexpr float kStepsPerMsFactor = kPreloadLookaheadMs / 15000.0f;
-        int lookaheadSteps = 1 + static_cast<int>(getCurrentTempo() * kStepsPerMsFactor);
+        int lookaheadSteps = 1 + static_cast<int>(getStepClockTempo() * kStepsPerMsFactor);
 
         int remainingSteps;
         if (player.selectionModeLooped)
@@ -1881,7 +1881,7 @@ void Sequencer::recStart(void)
 void Sequencer::showPreRollPopup()
 {
     uint8_t stepSec = (uint8_t)clamp<>(
-      ((float)getMetronomeNumerator() * (float)getMetronomeDenominator() * getStepPeriodMs()) /
+      ((float)getMetronomeNumerator() * (float)getMetronomeStepsPerClick() * getStepPeriodMs()) /
         1000.0f,
       0.0f,
       (float)std::numeric_limits<uint8_t>::max());
@@ -2519,7 +2519,7 @@ void Sequencer::attachToTimer(void) // make time abstract
 
 AUDIO_CORE_RAM float Sequencer::getStepPeriodMs(void)
 {
-    float timerPeriodUs = (312500.0f / getCurrentTempo()) / 12.0f;
+    float timerPeriodUs = (312500.0f / getStepClockTempo()) / 12.0f;
     float timerPeriodMs = timerPeriodUs / 1000.0f;
 
     float stepPeriodMs = 12 * 48 * timerPeriodMs;
@@ -2531,12 +2531,24 @@ AUDIO_CORE_RAM float Sequencer::getTimerPeriod_us(void)
 {
     if (player.swing.isActive)
     {
-        return ((3125.0 * player.swing.getTempoCorrection()) / getCurrentTempo()) / 12.0;
+        return ((3125.0 * player.swing.getTempoCorrection()) / getStepClockTempo()) / 12.0;
     }
     else
     {
-        return (312500.0 / getCurrentTempo()) / 12.0;
+        return (312500.0 / getStepClockTempo()) / 12.0;
     }
+}
+
+AUDIO_CORE_RAM float Sequencer::getStepClockTempo()
+{
+    const float tempo = getCurrentTempo();
+    return isTripletGrid() ? tempo * 1.5f : tempo;
+}
+
+AUDIO_CORE_RAM int Sequencer::getNanoTicksInClockPulse()
+{
+    constexpr int straight = kStepsPerBeat * kuStepsInStep * kNanoStepsInUStep / kExternalClockPpqn;
+    return isTripletGrid() ? straight * 3 / 2 : straight;
 }
 
 AUDIO_CORE_RAM void Sequencer::inc_uStepGlobal()
@@ -2920,7 +2932,7 @@ AUDIO_CORE_FLASH void Sequencer::handleNoteOn(
             uint8_t threshold = std::min<uint8_t>(mtConfig.general.recThreshold, recThreshold_max) * 4;
             if (threshold > 0)
             {
-                int preRollLengthStep = getMetronomeDenominator() * getMetronomeNumerator();
+                int preRollLengthStep = getMetronomeStepsPerClick() * getMetronomeNumerator();
                 if (player.extRecMetronomeStep == preRollLengthStep)
                 {
                     int stepTick = timerTicks % kTicksInStep;
@@ -3689,6 +3701,11 @@ AUDIO_CORE_RAM uint8_t Sequencer::getMetronomeDenominator()
 {
     return mtConfig.metronome.timeSignatureDenominator + 1;
 }
+AUDIO_CORE_RAM uint8_t Sequencer::getMetronomeStepsPerClick()
+{
+    const uint8_t steps = getMetronomeDenominator();
+    return isTripletGrid() && steps % 2 == 0 ? steps * 3 / 2 : steps;
+}
 
 void Sequencer::setMidiInVoiceMode(enMidiInVoiceMode mode)
 {
@@ -3869,7 +3886,7 @@ void Sequencer::handleMidiInStart(bool continuePlay, bool songMode)
     {
         if (hasPendingSongPosition)
         {
-            uint8_t patLen = currentPattern->track[0].length + 1;
+            int patLen = currentPattern->track[0].length + 1;
             startStep = patLen > 0 ? static_cast<uint8_t>(pendingSongPositionBeats % patLen) : 0;
             hasPendingSongPosition = false;
         }
@@ -3926,8 +3943,7 @@ void Sequencer::handleMidiInStop()
         if (!isSetInternalClock() && !player.selectionMode)
         {
             midiSetClockSubBlockOffsetUs(0U);
-            static const int nanoTicksInClockPulse =
-              kStepsPerBeat * kuStepsInStep * kNanoStepsInUStep / kExternalClockPpqn;
+            const int nanoTicksInClockPulse = getNanoTicksInClockPulse();
 
             if (externalClockPulses > 0)
             {
