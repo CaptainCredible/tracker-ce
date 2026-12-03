@@ -71,6 +71,10 @@ class cPatternEditor : public ModuleBase
 
     void changeActualTempo(int16_t value);
     void changeActualPattern(int16_t value);
+    // CE-CC: the sub-pattern pages SP1 to SP16, below pattern 1
+    void changeSubPatternView(int16_t value);
+    void leaveSubPatternView(); // back to the pattern, when a page is open
+    void refreshAfterPatternViewChange();
     void setActualPattern(int16_t value);
     void changeActualPatternLength(int16_t value);
     void changeActualPatternLengthByDefinedValues(int16_t value);

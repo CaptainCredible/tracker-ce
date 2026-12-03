@@ -2,6 +2,7 @@
 #include "fileManager.h"
 #include "mtAudioEngine.h"
 #include "mtSequencer.h"
+#include "subPatterns.h"
 #include "mtStructs.h"
 #include "patternEditor/patternEditor.h"
 
@@ -1407,6 +1408,58 @@ void Sequencer::setPatternHeader(strPattern* patt)
     patt->header.size = sizeof(strPattern);
 }
 
+// CE-CC sub-pattern pages (see openSubPatternEdit in mtSequencer.h) ------------------------------
+
+void Sequencer::openSubPatternEdit(uint8_t number)
+{
+    storeSubPatternEdit();
+    if (number < 1 || number > subPatterns::kCount)
+    {
+        subPatternEdit = 0;
+        return;
+    }
+    subPatternEdit = number;
+
+    const subPatterns::strSubPattern& sp = subPatterns::data[number - 1];
+    clearPattern(currentPattern);
+    for (strPattern::strTrack& track : currentPattern->track)
+    {
+        track.length = sp.length - 1;
+    }
+    for (int s = 0; s < subPatterns::kSteps && s <= MAXSTEP; s++)
+    {
+        strPattern::strTrack::strStep& step = currentPattern->track[0].step[s];
+        step.note = sp.note[s];
+        if (step.note >= 0)
+        {
+            // not stored: only so that a note entered or previewed here sounds like the last one
+            step.instrument = mtProject.values.lastUsedInstrument;
+        }
+    }
+}
+
+void Sequencer::storeSubPatternEdit()
+{
+    if (subPatternEdit == 0)
+    {
+        return;
+    }
+
+    subPatterns::strSubPattern& sp = subPatterns::data[subPatternEdit - 1];
+    sp.length = clamp<int>(currentPattern->track[0].length + 1, 1, subPatterns::kSteps);
+    for (int s = 0; s < subPatterns::kSteps && s <= MAXSTEP; s++)
+    {
+        const int8_t note = currentPattern->track[0].step[s].note;
+        sp.note[s] = note >= STEP_NOTE_OFF_DEFAULT ? note : STEP_NOTE_EMPTY;
+    }
+}
+
+void Sequencer::closeSubPatternEdit()
+{
+    storeSubPatternEdit();
+    subPatternEdit = 0;
+}
+
 void Sequencer::clearPattern(strPattern* patt)
 {
 
@@ -1776,6 +1829,7 @@ AUDIO_CORE_RAM int16_t Sequencer::getFxMax(uint8_t fxID, bool forRandom)
         case fx.FX_TYPE_CHANCE: return forRandom ? fx.CHANCE_PROB_MAX : fx.CHANCE_MAX;
 
         case fx.FX_TYPE_BREAK_PATTERN: return 1;
+        case fx.FX_TYPE_SUB_PATTERN: return subPatterns::kCount;
 
         case fx.FX_TYPE_MICROMOVE: return 100;
         case fx.FX_TYPE_TEMPO: return MAX_TEMPO_FX;
@@ -1826,6 +1880,7 @@ AUDIO_CORE_RAM int16_t Sequencer::getFxMin(uint8_t fxID, bool forRandom)
         case fx.FX_TYPE_SWING: return 25;
         case fx.FX_TYPE_PANNING: return 0;
         case fx.FX_TYPE_BREAK_PATTERN: return 1;
+        case fx.FX_TYPE_SUB_PATTERN: return 1;
         case fx.FX_TYPE_ROLL: return fx.ROLL_PERIOD_MIN;
         case fx.FX_TYPE_MIDI_CHORD: return MIN_CHORD;
 
@@ -1842,6 +1897,7 @@ int16_t Sequencer::getFxDefault(uint8_t fxID)
         case fx.FX_TYPE_SWING: return 50;
         case fx.FX_TYPE_ROLL: return 1;
         case fx.FX_TYPE_BREAK_PATTERN: return 1;
+        case fx.FX_TYPE_SUB_PATTERN: return 1;
         case fx.FX_TYPE_PANNING: return 50;
         case fx.FX_TYPE_MICROTUNING: return 99;
         case fx.FX_TYPE_MIDI_CHORD: return MIN_CHORD;

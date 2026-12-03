@@ -185,6 +185,9 @@ class Sequencer
             FX_TYPE_R8,
             FX_TYPE_R9,
 
+            // CE-CC (stock CE does not know these and ignores them)
+            FX_TYPE_SUB_PATTERN, // value 1 to 16: plays that sub-pattern (subPatterns.h)
+
         };
 
         enum enRollPeriod
@@ -535,6 +538,26 @@ class Sequencer
                 }
             } arp;
 
+            // CE-CC: the sub-pattern playing on the track (subPatterns.h)
+            struct strSubPatternFx
+            {
+                bool isOn = 0;
+                bool startedNow = 0; // started on this uStep: the next row comes a period later
+                uint8_t index = 0;
+                uint8_t pos = 0;
+                uint8_t length = 0;
+                uint8_t period = 48; // uSteps per row
+                uint16_t timer = 0;
+                int8_t transpose = 0;
+                strSendStep base; // the step that started it: instrument, volume, fx
+
+                void reset()
+                {
+                    isOn = 0;
+                    startedNow = 0;
+                }
+            } subPattern;
+
             struct strTuneMidiFx
             {
                 bool isActive = 0;
@@ -741,6 +764,17 @@ class Sequencer
     void clearAllPatternSlots();
 
     strPattern* getPatternToUI() { return currentPattern; }
+
+    // CE-CC sub-patterns (subPatterns.h). While a sub-pattern page is open in the pattern editor,
+    // the pattern buffer holds that sub-pattern as the notes of track 0 instead of the current
+    // pattern; the editor saves the pattern before and loads it again after. Edits are copied
+    // back to subPatterns::data by storeSubPatternEdit(), which the file manager calls on every
+    // change, so playback and saving always see them.
+    void openSubPatternEdit(uint8_t number); // 1 to subPatterns::kCount
+    void storeSubPatternEdit();              // does nothing when no page is open
+    void closeSubPatternEdit();              // stores it; the pattern buffer is left as it is
+    uint8_t getSubPatternEdit() const { return subPatternEdit; } // 0: none
+    bool isSubPatternEditing() const { return subPatternEdit != 0; }
 
     // Step grid of a pattern. Straight: 4 steps per beat (1/16). Triplet: 6 steps per beat (1/16T),
     // the step clock runs 3/2 as fast; MIDI clock, the metronome and tempo stay on the beat.
@@ -972,6 +1006,11 @@ class Sequencer
     };
 
   private:
+    uint8_t subPatternEdit = 0; // the sub-pattern page open in the pattern editor, 0: none
+    void startSubPattern(uint8_t row, uint8_t index);
+    void tickSubPattern(uint8_t row, bool audible);
+    void playSubPatternStep(uint8_t row);
+
     static constexpr int kTicksInStep = 576;
     static constexpr size_t kExternalTempoCounterSize = 24 * 2;
     static constexpr int kExternalClockPpqn = 24;

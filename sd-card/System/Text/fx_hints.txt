@@ -577,6 +577,16 @@ After 057B, inversions:
 038: Maj/1st  059: Maj/2nd
 049: Min/1st  058: Min/2nd
 
+[SUB_PATTERN]
+Destination: Sample, MIDI, Synth
+
+Plays sub-pattern 1 to 16 on this track, with this step's
+instrument. C5 plays it as written; other notes transpose it.
+It runs at its own division (1/1 to 1/8 of a step) until its
+last row, or until the track plays a note or OFF of its own.
+
+Edit sub-patterns below pattern 1 (SP1 to SP16).
+
 [BREAK_PATTERN]
 Destination: Pattern 
 

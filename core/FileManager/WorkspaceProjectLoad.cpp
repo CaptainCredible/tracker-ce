@@ -1,5 +1,6 @@
 #include "WorkspaceProjectLoad.h"
 #include "InsertsFile.h"
+#include "SubPatternsFile.h"
 #include "mtAudioEngine.h"
 
 #include "fileManager.h"
@@ -190,6 +191,7 @@ void WorkspaceProjectLoad::loadProjectFromWorkspaceFinish()
     newFileManager.loadProjectValues();
 
     insertsFile::loadFromWorkspace(newFileManager.getFileSystem());
+    subPatternsFile::loadFromWorkspace(newFileManager.getFileSystem());
     if (insertsFile::adoptLegacyMasterCassette())
     {
         newFileManager.setProjectStructChanged(); // saves the inserts file with the new slot

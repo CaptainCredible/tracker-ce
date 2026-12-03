@@ -1,5 +1,6 @@
 #include "ProjectSave.h"
 #include "InsertsFile.h"
+#include "SubPatternsFile.h"
 
 #include "VoiceStreamManager.h"
 #include "fileManager.h"
@@ -538,6 +539,13 @@ void ProjectSave::saveProjectFinish()
              newFileManager.getCurrentProjectPath(),
              newFileManager.getCurrentProjectName());
     insertsFile::copy(newFileManager.getFileSystem(), cWorkspaceInsertsFilePath, destFilePath);
+    //------------ sub-patterns (CE-CC: kept beside the project file)
+    snprintf(destFilePath,
+             pathSize,
+             cProjectsSubPatternsFileFormat,
+             newFileManager.getCurrentProjectPath(),
+             newFileManager.getCurrentProjectName());
+    subPatternsFile::copy(newFileManager.getFileSystem(), cWorkspaceSubPatternsFilePath, destFilePath);
     //------------ synth patches
 
 #if FILEMANAGER_HANDLE_SYNTH == 1

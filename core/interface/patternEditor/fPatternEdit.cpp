@@ -1,5 +1,6 @@
 #include "mtStructs.h"
 #include "patternEditor/patternEditor.h"
+#include "subPatterns.h"
 #include <algorithm>
 #include <assert.h>
 #include <limits.h>
@@ -172,6 +173,20 @@ elapsedMillis playheadBlinkTimer;
 
 void cPatternEditor::update()
 {
+    // CE-CC: a sub-pattern page is one note column
+    if (sequencer.isSubPatternEditing())
+    {
+        trackerPattern.actualTrack = 0;
+        trackerPattern.firstVisibleTrack = 0;
+        trackerPattern.selectStartTrack = 0;
+        trackerPattern.selectEndTrack = 0;
+        if (editParam != EditNote)
+        {
+            editParam = EditNote;
+            trackerPattern.selectedParam = 0;
+        }
+    }
+
     // zarzadznie renderowaniem zaznaczenia ---------------------------
     uint8_t managerStatus = newFileManager.getStatus();
 
@@ -361,6 +376,8 @@ void cPatternEditor::start(uint32_t options)
 
 void cPatternEditor::stop()
 {
+    leaveSubPatternView();
+
     if (mtPopups.isNoteKeyboardPopupActive())
     {
         mtPopups.toggleNoteKeyboardPopup();
@@ -507,6 +524,19 @@ void cPatternEditor::refreshPattern()
 {
     seq = sequencer.getPatternToUI();
     trackerPattern.tracksCount = getProjectMaxTracks();
+
+    // CE-CC: a sub-pattern page shows one note column, named after the sub-pattern
+    static char subPatternName[16];
+    if (sequencer.isSubPatternEditing())
+    {
+        trackerPattern.tracksCount = 1;
+        snprintf(subPatternName, sizeof(subPatternName), "Sub-pattern %d", sequencer.getSubPatternEdit());
+        trackerPattern.tracksNames[0] = subPatternName;
+    }
+    else
+    {
+        trackerPattern.tracksNames[0] = &mtProject.values.TrackNames[0][0];
+    }
     trackerPattern.patternLength = seq->track[0].length + 1;
     trackerPattern.selectedParam = editParam;
 
@@ -782,6 +812,14 @@ void cPatternEditor::refreshPattern()
             }
 
             //--------------------------------------------------------------------------------------------
+
+            if (sequencer.isSubPatternEditing()) // CE-CC: notes only
+            {
+                row.instr[0] = 0;
+                row.fx[0][0] = 0;
+                row.fx[1][0] = 0;
+                continue;
+            }
 
             if (isMicVolView)
             {
@@ -1276,6 +1314,15 @@ uint8_t cPatternEditor::refreshPlayheadOnScreen()
 
 void cPatternEditor::changeActualPattern(int16_t value)
 {
+    // CE-CC: below pattern 1 come the sub-pattern pages SP1 to SP16
+    if (value != 0 && (sequencer.isSubPatternEditing() ||
+                       (value < 0 && mtProject.values.actualPattern == PATTERN_INDEX_MIN &&
+                        !sequencer.isPerformanceMode())))
+    {
+        changeSubPatternView(value);
+        return;
+    }
+
     // Uwaga: przy value == 0 nie powinny byc wykonywane zadne zmiany na kontrolkach UI
     // bo ta metoda jest wywolywana rowniez z Song Editora podczas wprowadzania zmian.
     sequencer.sequencialSwitch_Reset();
@@ -1308,6 +1355,13 @@ void cPatternEditor::changeActualPattern(int16_t value)
 
 void cPatternEditor::setActualPattern(int16_t value)
 {
+    if (sequencer.isSubPatternEditing())
+    {
+        // the pattern is loaded below; the page is only closed
+        sequencer.closeSubPatternEdit();
+        newFileManager.clearPatternUndo();
+    }
+
     if (sequencer.getSeqState() != sequencer.SEQ_STATE_PLAY_PERFORMANCE)
     {
         newFileManager.saveWorkspacePatternNow(mtProject.values.actualPattern);
@@ -1327,6 +1381,78 @@ const uint8_t changeLengthVals[changeLengthVals_elements] = { 1,  2,  4,  8,  16
                                                               48, 64, 80, 96, 128 };
 const uint8_t changeStepVals_elements = 7;
 const uint8_t changeStepVals[changeLengthVals_elements] = { 0, 1, 2, 4, 8, 16, 32 };
+// CE-CC: sub-pattern pages. Going down from pattern 1 opens SP1, then SP2 and so on to SP16; going
+// up from SP1 comes back to pattern 1. A page shows the sub-pattern as one note column (see
+// Sequencer::openSubPatternEdit). Playback stops while a page is open.
+void cPatternEditor::changeSubPatternView(int16_t value)
+{
+    const int current = sequencer.getSubPatternEdit();
+    const int target = current - value;
+
+    if (target <= 0)
+    {
+        leaveSubPatternView();
+        refreshAfterPatternViewChange();
+        return;
+    }
+
+    const int number = std::min<int>(target, subPatterns::kCount);
+    if (number == current)
+    {
+        return;
+    }
+
+    if (current == 0)
+    {
+        if (sequencer.getSeqState() != Sequencer::SEQ_STATE_STOP)
+        {
+            sequencer.stop();
+        }
+        sequencer.sequencialSwitch_Reset();
+        sequencer.setOnGlobalStep(nullCallback);
+        newFileManager.saveWorkspacePatternNow(mtProject.values.actualPattern);
+    }
+
+    newFileManager.clearPatternUndo();
+    sequencer.openSubPatternEdit(number);
+    refreshAfterPatternViewChange();
+}
+
+void cPatternEditor::leaveSubPatternView()
+{
+    if (!sequencer.isSubPatternEditing())
+    {
+        return;
+    }
+
+    sequencer.closeSubPatternEdit();
+    newFileManager.clearPatternUndo();
+    newFileManager.loadWorkspacePatternNow(mtProject.values.actualPattern);
+    sequencer.switchRamPatternsNow();
+}
+
+void cPatternEditor::refreshAfterPatternViewChange()
+{
+    trackerPattern.actualTrack = 0;
+    trackerPattern.firstVisibleTrack = 0;
+    if (trackerPattern.actualStep > sequencer.getPatternToUI()->track[0].length)
+    {
+        trackerPattern.actualStep = 0;
+    }
+
+    readPatternState();
+    refreshPatternParams();
+    showPattern(1);
+    showGrid();
+    refreshPattern();
+
+    if (selectedPlace == 0)
+    {
+        loadPatternsStatus();
+        lightUpPadBoard();
+    }
+}
+
 void cPatternEditor::changeActualPatternLength(int16_t value)
 {
     Sequencer::strPattern* pattern = sequencer.getPatternToUI();
@@ -2936,6 +3062,12 @@ static void functPattern(uint8_t state)
 //-----------------------------------------------------------------------------------
 static void functPlayAction()
 {
+    if (sequencer.isSubPatternEditing())
+    {
+        mtPopups.show(0, "Leave the sub-pattern to play");
+        return;
+    }
+
     if (sequencer.getSeqState() == Sequencer::SEQ_STATE_STOP)
     {
         if (PTE->buttons->isButtonPressed(interfaceButtonRec))
@@ -3974,6 +4106,16 @@ static void functNamePattern()
 // Grid (third button page): the pattern's steps flip between 1/16 and 1/16T.
 static void functGrid()
 {
+    // on a sub-pattern page the button sets its division instead
+    if (sequencer.isSubPatternEditing())
+    {
+        subPatterns::strSubPattern& sp = subPatterns::data[sequencer.getSubPatternEdit() - 1];
+        sp.division = (sp.division + 1) % subPatterns::kDivisionCount;
+        newFileManager.setActualPatternStructChanged(); // marks the sub-patterns changed
+        PTE->showGrid();
+        return;
+    }
+
     Sequencer::strPattern* pattern = sequencer.getPatternToUI();
     pattern->grid = Sequencer::isTripletGrid(pattern) ? Sequencer::GRID_STRAIGHT : Sequencer::GRID_TRIPLET;
     newFileManager.setActualPatternStructChanged();

@@ -216,6 +216,13 @@ void cFileManager::undoSongPattern()
 #endif
 }
 
+void cFileManager::clearPatternUndo()
+{
+    undo.currentIndex = 0;
+    undo.storedCount = 0;
+    undo.redoPossibility = 0;
+}
+
 void cFileManager::undoPattern()
 {
     bool doUndo = 0;

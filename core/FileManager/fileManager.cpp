@@ -11,6 +11,8 @@
 #include "fileManager.h"
 #include "fileTransfer.h"
 #include "InsertsFile.h"
+#include "SubPatternsFile.h"
+#include "subPatterns.h"
 #include "instrumentFileValidation.h"
 
 #include "projectEditor/projectEditor.h"
@@ -50,6 +52,7 @@ void cFileManager::init(FileSystem* fileSystem, Synth* synth, bool stereoSampleM
     fileTransfer.init(fileSystem);
     patternsMetadata.init(fileSystem);
     insertsFile::clear();
+    subPatterns::clearAll();
     FileManagerOperation::init(fileSystem);
 
     this->stereoSampleMode = stereoSampleMode;
@@ -552,6 +555,15 @@ bool cFileManager::isPatternStructChanged(uint8_t pattern)
 
 void cFileManager::setPatternStructChanged(uint8_t pattern)
 {
+    // CE-CC: while a sub-pattern page is open, the pattern buffer holds the sub-pattern, not the
+    // pattern: the change belongs to the sub-patterns, saved with the project.
+    if (sequencer.isSubPatternEditing() && pattern == mtProject.values.actualPattern)
+    {
+        sequencer.storeSubPatternEdit();
+        changesFlags.project = 1;
+        mtProject.values.projectNotSavedFlag |= 1;
+        return;
+    }
     changesFlags.pattern[pattern] = 1;
 }
 

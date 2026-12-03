@@ -8,6 +8,7 @@
 #include "log.h"
 #include "mtAudioEngine.h"
 #include "mtSequencer.h"
+#include "subPatterns.h"
 #include "mtStructs.h"
 #include "sampleRecorder/sampleRecorder.h"
 
@@ -416,10 +417,11 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
     //			to reszta sie nie wykonuje
     // ************************************
 
-    if (!playerRow.isActive)
+    if (!playerRow.isActive || isTrackEngineMuted(row))
+    {
+        tickSubPattern(row, false);
         return;
-    if (isTrackEngineMuted(row))
-        return;
+    }
 
     // ************************************
     // 		 PRE EFEKTY i operacje na uStep == 1
@@ -806,6 +808,7 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
                         break;
 
                     case fx.FX_TYPE_ARP: playerRow.arp.reset(); break;
+                    case fx.FX_TYPE_SUB_PATTERN: break; // needs a note
 
                     default: killFxOnSlot(row, fxIndex);
 #ifdef FEATURE_SYNTH
@@ -890,6 +893,10 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
             playerRow.arp.reset();
         }
 
+        // A note, OFF, CUT or FADE of the track ends a sub-pattern playing on it
+        playerRow.subPattern.reset();
+        uint8_t subPatternRequest = 0;
+
         // EFEKTY WŁAŚCIWE
         for (int8_t fxIndex = 1; fxIndex >= 0; fxIndex--)
         {
@@ -928,6 +935,13 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
                         }
                     }
 
+                    break;
+
+                case fx.FX_TYPE_SUB_PATTERN:
+                    // started below, once the other fx have had their say; the fx is not sent on
+                    subPatternRequest = _fx.value;
+                    stepToSend.fx[fxIndex].type = fx.FX_TYPE_NONE;
+                    stepToSend.fx[fxIndex].value = 0;
                     break;
 
                 case fx.FX_TYPE_ARP:
@@ -1009,6 +1023,11 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
 
                 default: break;
             }
+        }
+
+        if (subPatternRequest >= 1 && subPatternRequest <= subPatterns::kCount && stepToSend.note >= 0)
+        {
+            startSubPattern(row, subPatternRequest - 1);
         }
 
         // ustawiamy całego stepa
@@ -1224,6 +1243,8 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
             }
         }
     }
+
+    tickSubPattern(row, true);
 }
 
 AUDIO_CORE_RAM uint8_t Sequencer::getNextArpNote(strPlayer::strPlayerTrack* playerRow)
@@ -1288,6 +1309,98 @@ AUDIO_CORE_RAM uint8_t Sequencer::getNextArpNote(strPlayer::strPlayerTrack* play
     }
 
     return clamp<int>(noteToRet, 0, 127);
+}
+
+// CE-CC sub-patterns (subPatterns.h) ---------------------------------------------------------------
+
+// The step being started (player.track[row].stepToSend, with its note) starts sub-pattern index: its
+// first row replaces the step's note, the rows after it are played by tickSubPattern().
+AUDIO_CORE_RAM void Sequencer::startSubPattern(uint8_t row, uint8_t index)
+{
+    strPlayer::strPlayerTrack& playerRow = player.track[row];
+    strPlayer::strPlayerTrack::strSubPatternFx& sub = playerRow.subPattern;
+    const subPatterns::strSubPattern& sp = subPatterns::data[index];
+
+    sub.isOn = 1;
+    sub.startedNow = 1;
+    sub.index = index;
+    sub.pos = 0;
+    sub.timer = 0;
+    sub.length = sp.length;
+    sub.period = kuStepsInStep / subPatterns::substepsPerStep(sp);
+    sub.transpose = playerRow.stepToSend.note - subPatterns::kRootNote;
+    sub.base = playerRow.stepToSend;
+
+    const int8_t first = sp.note[0];
+    playerRow.stepToSend.note =
+      first >= 0 ? static_cast<int8_t>(clamp<int>(first + sub.transpose, 0, 127)) : first;
+}
+
+// Once per uStep of the track. audible is false while the track is muted or inactive: the
+// sub-pattern keeps its time without sounding.
+AUDIO_CORE_RAM void Sequencer::tickSubPattern(uint8_t row, bool audible)
+{
+    strPlayer::strPlayerTrack::strSubPatternFx& sub = player.track[row].subPattern;
+    if (!sub.isOn)
+    {
+        return;
+    }
+    if (sub.startedNow)
+    {
+        sub.startedNow = 0;
+        return;
+    }
+    if (++sub.timer < sub.period)
+    {
+        return;
+    }
+    sub.timer = 0;
+    if (++sub.pos >= sub.length)
+    {
+        sub.isOn = 0;
+        return;
+    }
+    if (audible)
+    {
+        playSubPatternStep(row);
+    }
+}
+
+AUDIO_CORE_RAM void Sequencer::playSubPatternStep(uint8_t row)
+{
+    strPlayer::strPlayerTrack& playerRow = player.track[row];
+    strPlayer::strPlayerTrack::strSubPatternFx& sub = playerRow.subPattern;
+    const int8_t note = subPatterns::data[sub.index].note[sub.pos];
+
+    if (note == STEP_NOTE_EMPTY)
+    {
+        return;
+    }
+    if (note < 0) // OFF, CUT or FADE
+    {
+        sendNoteOff(row, &playerRow.stepSent, note);
+        playerRow.noteOpen = 0;
+        return;
+    }
+
+    strPlayer::strPlayerTrack::strSendStep step = sub.base;
+    step.note = clamp<int>(note + sub.transpose, 0, 127);
+
+    if ((isMidiInstrument(step.instrument) || isSynthInstrument(step.instrument)) &&
+        playerRow.tuneMidi.isActive)
+    {
+        step.note = clamp<int>(step.note + playerRow.tuneMidi.tune, 0, 127);
+    }
+
+    if (playerRow.noteOpen)
+    {
+        stopOpenNoteOnTrack(row, true);
+    }
+    sendNoteOn(row, &step);
+    playerRow.noteOpen = 1;
+    playerRow.noteTimer = 0;
+    playerRow.stepOpen = 1;
+    playerRow.stepSent = step;
 }
 
 void Sequencer::setStepRepeater(uint8_t track, int8_t stepRepeat)
@@ -1383,6 +1496,12 @@ void Sequencer::play(void)
 }
 AUDIO_CORE_RAM void Sequencer::play(uint8_t fromPos)
 {
+    // CE-CC: the pattern buffer holds a sub-pattern page; nothing plays until it is left
+    if (isSubPatternEditing())
+    {
+        return;
+    }
+
     fromPos = clamp<int>(fromPos, 0, MAXSTEP);
 
     LOGF("sequencer play from step %d (%s mode)\n", fromPos, player.songMode ? "song" : "pattern");
@@ -1423,6 +1542,12 @@ AUDIO_CORE_RAM void Sequencer::play(uint8_t fromPos)
 
 void Sequencer::playSelection(bool looped) // potrzebuje aktualnego zaznaczenia
 {
+    // CE-CC: the pattern buffer holds a sub-pattern page; nothing plays until it is left
+    if (isSubPatternEditing())
+    {
+        return;
+    }
+
     if (player.isPlay && !player.selectionMode)
         return;
 
@@ -1507,6 +1632,12 @@ void Sequencer::playSong(void)
 
 void Sequencer::playSongFromPosition(uint8_t fromPos)
 {
+    // CE-CC: the pattern buffer holds a sub-pattern page; nothing plays until it is left
+    if (isSubPatternEditing())
+    {
+        return;
+    }
+
     uint8_t patternToStart = newFileManager.getSongPattern(fromPos);
     uint8_t currentPatternIdx = mtProject.values.actualPattern;
 
@@ -3403,6 +3534,7 @@ AUDIO_CORE_RAM void Sequencer::cancelFxes()
     {
         player.track[a].roll.reset();
         player.track[a].arp.reset();
+        player.track[a].subPattern.reset();
     }
 }
 void Sequencer::cancelFxes(int8_t track)

@@ -161,6 +161,14 @@ void cFileManager::savePatternToWorkspace()
         return;
     }
 
+    // CE-CC: the pattern buffer holds a sub-pattern page, never write it over the pattern
+    if (sequencer.isSubPatternEditing())
+    {
+        clearPatternChanged(mtProject.values.actualPattern);
+        moveToNextOperationStep();
+        return;
+    }
+
     updateActualPatternBitmask();
 
     if (!sequencer.copyCurrentPatternToBuff((uint8_t*)&fileManagerPatternBuffer))
@@ -263,6 +271,13 @@ bool cFileManager::saveWorkspacePatternNow(uint8_t index)
 {
     char patternToSave[PATCH_SIZE]{ 0 };
     bool status = false;
+
+    // CE-CC: the pattern buffer holds a sub-pattern page, never write it over the pattern
+    if (sequencer.isSubPatternEditing() && index == mtProject.values.actualPattern)
+    {
+        changesFlags.pattern[index] = 0;
+        return false;
+    }
 
     if (changesFlags.pattern[index] == 1)
     {

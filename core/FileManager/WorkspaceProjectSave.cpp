@@ -1,5 +1,7 @@
 #include "WorkspaceProjectSave.h"
 #include "InsertsFile.h"
+#include "SubPatternsFile.h"
+#include "mtSequencer.h"
 
 #include "fileManager.h"
 #include "fileManagerDefs.h"
@@ -120,6 +122,8 @@ void WorkspaceProjectSave::saveProjectToWorkspaceInit()
 void WorkspaceProjectSave::saveProjectToWorkspaceFinish()
 {
     insertsFile::saveToWorkspace(newFileManager.getFileSystem());
+    sequencer.storeSubPatternEdit(); // an open sub-pattern page holds the latest edits
+    subPatternsFile::saveToWorkspace(newFileManager.getFileSystem());
 
 #if FILEMANAGER_HANDLE_SYNTH == 1
     newFileManager.getSynth()->saveDirtyWorkspacePatches();

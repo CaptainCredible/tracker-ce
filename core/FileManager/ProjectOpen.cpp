@@ -1,5 +1,6 @@
 #include "ProjectOpen.h"
 #include "InsertsFile.h"
+#include "SubPatternsFile.h"
 
 #include "fileManager.h"
 #include "fileManagerDefs.h"
@@ -354,6 +355,13 @@ void ProjectOpen::openProjectFinish()
              newFileManager.getCurrentProjectPath(),
              newFileManager.getCurrentProjectName());
     insertsFile::copy(newFileManager.getFileSystem(), srcFilePath, cWorkspaceInsertsFilePath);
+    //------------ sub-patterns (CE-CC: kept beside the project file)
+    snprintf(srcFilePath,
+             pathSize,
+             cProjectsSubPatternsFileFormat,
+             newFileManager.getCurrentProjectPath(),
+             newFileManager.getCurrentProjectName());
+    subPatternsFile::copy(newFileManager.getFileSystem(), srcFilePath, cWorkspaceSubPatternsFilePath);
     //------------ synth patches
 
 #if FILEMANAGER_HANDLE_SYNTH == 1

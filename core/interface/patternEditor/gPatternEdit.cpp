@@ -4,6 +4,7 @@
 #include "mtAudioExport.h"
 #include "mtStructs.h"
 #include "patternEditor/patternEditor.h"
+#include "subPatterns.h"
 #include "performanceMode/performanceMode.h"
 #include "scales.h"
 
@@ -333,8 +334,12 @@ static elapsedMillis lastShownPattern_blinkTimer;
 
 void cPatternEditor::showPattern(uint8_t forceShow, uint8_t shiftPressed)
 {
-    uint16_t patternToShow = sequencer.isPerformanceMode() ? 4444 : mtProject.values.actualPattern;
-    uint16_t nextSequential = sequencer.sequencialSwitch_GetNext();
+    // CE-CC: a sub-pattern page shows as SPn (kept as 1000 + n here)
+    const uint8_t subPattern = sequencer.getSubPatternEdit();
+    uint16_t patternToShow = sequencer.isPerformanceMode() ? 4444
+                             : subPattern           ? 1000 + subPattern
+                                                    : mtProject.values.actualPattern;
+    uint16_t nextSequential = subPattern ? 0 : sequencer.sequencialSwitch_GetNext();
 
     if (lastShownPatternOnTitleBar != patternToShow || forceShow)
     {
@@ -349,7 +354,7 @@ void cPatternEditor::showPattern(uint8_t forceShow, uint8_t shiftPressed)
     if (actualActionButtonsPage != 0)
         return;
 
-    patternToShow = mtProject.values.actualPattern;
+    patternToShow = subPattern ? 1000 + subPattern : mtProject.values.actualPattern;
 
     // blink czy nie?
     if (nextSequential > 0)
@@ -376,7 +381,14 @@ void cPatternEditor::showPattern(uint8_t forceShow, uint8_t shiftPressed)
         const char* numberFormat =
           mtConfig.general.numberingMode == NumberingMode::kHexadecimal ? "%02X" : "%d";
 
-        snprintf(cPattern, 5, numberFormat, patternToShow);
+        if (subPattern)
+        {
+            snprintf(cPattern, sizeof(cPattern), "SP%d", subPattern);
+        }
+        else
+        {
+            snprintf(cPattern, 5, numberFormat, patternToShow);
+        }
         if (lastShownPattern_blinkState == 0)
         {
             display.setControlColors(label[0], display.getTheme().activeLabelsColors);
@@ -440,7 +452,17 @@ void cPatternEditor::showGrid()
     if (fillState || actualActionButtonsPage != 2)
         return;
 
-    display.setControlText2(label[2], sequencer.isTripletGrid(sequencer.getPatternToUI()) ? "1/16T" : "1/16");
+    if (sequencer.isSubPatternEditing())
+    {
+        display.setControlText(label[2], "Division");
+        display.setControlText2(label[2],
+                                subPatterns::divisionLabel(subPatterns::data[sequencer.getSubPatternEdit() - 1]));
+    }
+    else
+    {
+        display.setControlText(label[2], "Grid");
+        display.setControlText2(label[2], sequencer.isTripletGrid(sequencer.getPatternToUI()) ? "1/16T" : "1/16");
+    }
     display.refreshControl(label[2]);
 }
 
@@ -1602,8 +1624,17 @@ void cPatternEditor::showActionButtonPage3Labels()
 
     display.setControlText2(label[0], "Name");
     display.setControlText2(label[1], "Name");
-    display.setControlText2(label[2],
-                            Sequencer::isTripletGrid(sequencer.getPatternToUI()) ? "1/16T" : "1/16");
+    if (sequencer.isSubPatternEditing())
+    {
+        display.setControlText(label[2], "Division");
+        display.setControlText2(label[2],
+                                subPatterns::divisionLabel(subPatterns::data[sequencer.getSubPatternEdit() - 1]));
+    }
+    else
+    {
+        display.setControlText2(label[2],
+                                Sequencer::isTripletGrid(sequencer.getPatternToUI()) ? "1/16T" : "1/16");
+    }
     display.setControlText2(label[3], "");
     display.setControlText2(label[4], "");
     display.setControlText2(label[5], "");
@@ -1666,6 +1697,13 @@ void cPatternEditor::showTitleBarPattern()
 {
     if (mtConfig.general.patternInfo != 0)
     {
+        return;
+    }
+
+    if (sequencer.isSubPatternEditing())
+    {
+        snprintf(cTitlePattern, sizeof(cTitlePattern), "Sub-pattern %d", sequencer.getSubPatternEdit());
+        titleBar->setTitle(cTitlePattern);
         return;
     }
 

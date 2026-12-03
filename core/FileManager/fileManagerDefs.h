@@ -64,6 +64,7 @@ const char cWorkspaceSamplesPath[] = "Workspace/samples";
 const char cWorkspaceSamplesFilesFormat[] = "Workspace/samples/instr%02d.wav";
 const char cWorkspacePatternsMetadataFilePath[] = "Workspace/patterns/patternsMetadata";
 const char cWorkspaceInsertsFilePath[] = "Workspace/inserts"; // CE-CC: insert effect settings
+const char cWorkspaceSubPatternsFilePath[] = "Workspace/subpatterns"; // CE-CC: sub-patterns
 
 const char cDefaultProjectsPath[] = "Projects";
 const char cProjectsPathFormat[] = "%s/%s";
@@ -72,6 +73,7 @@ const char cProjectsPatternsPathFormat[] = "%s/%s/patterns";
 const char cProjectsPatternFileFormat[] = "%s/%s/patterns/pattern_%02d.mtp";
 const char cProjectsPatternsMetadataFileFormat[] = "%s/%s/patterns/patternsMetadata";
 const char cProjectsInsertsFileFormat[] = "%s/%s/inserts";
+const char cProjectsSubPatternsFileFormat[] = "%s/%s/subpatterns";
 const char cProjectsInstrumentsPathFormat[] = "%s/%s/instruments";
 const char cProjectsInstrumentFileFormatOld[] = "%s/%s/instruments/instrument_%02d.mti";
 const char cProjectsInstrumentFileFormatNew[] = "%s/%s/instruments/%d %s.pti";

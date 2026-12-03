@@ -5,6 +5,8 @@
 
 #include "fileManager.h"
 #include "InsertsFile.h"
+#include "SubPatternsFile.h"
+#include "subPatterns.h"
 #include "mtAudioEngine.h"
 
 #include <cstring>
@@ -23,6 +25,7 @@ bool cFileManager::createNewProjectInWorkspace()
 
     getDefaultProject(&mtProject);
     insertsFile::clear(); // clearWorkspace() above removed the inserts file
+    subPatterns::clearAll(); // and the sub-patterns file
     engine.refreshInserts();
     mtProject.values.projectNotSavedFlag = 2; // nie zapiany do folderu Projects
     mtProject.values.actualPattern = 1;
