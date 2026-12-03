@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tracker CE-CC Manual</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* VOICE  everyday reference for musicians: clear, practical, a little proud of the box
+   IDEA   the printed quick-reference card that ships with a pocket groovebox
+   PICTURE the Tracker Mini's song screen, drawn, with the new block images, lengths and Length label
+   COLOUR white paper, near-black ink, the Mini's charcoal screen as a full band, edit red and play green
+   TYPE   Barlow Semi Condensed (panel lettering) + Barlow
+   LAYOUT title across the top, the screen full width beneath with three callouts; then sections in two columns */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121314);--ink:light-dark(#141516,#ecedee);--dim:light-dark(#5c6066,#a4a8ae);--rule:light-dark(#dcdfe3,#2c2f33);--panel:light-dark(#f3f4f6,#1b1d20);--screen:#0b0c0d;--red:#e5322d;--green:#2fbf71;--key:light-dark(#141516,#ecedee)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Semi Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;letter-spacing:-.01em;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5.2vw,52px)}
+h2{font-size:clamp(26px,3.2vw,34px);margin-bottom:14px}
+h3{font-size:20px;margin:26px 0 8px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:inherit}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;align-items:end}
+.lede{font-size:18px;color:var(--dim);margin:12px 0 0}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px}
+.fact{border-top:3px solid var(--ink);padding-top:8px}
+.fact b{display:block;font:700 26px/1.1 "Barlow Semi Condensed",sans-serif;white-space:nowrap}
+.fact span{color:var(--dim);font-size:14px}
+.screenband{background:var(--screen);color:#e8e8e8;padding:clamp(20px,3vw,40px) max(5vw,16px)}
+.device{max-width:1040px;margin:0 auto;border-radius:14px;background:#1d1f22;padding:clamp(10px,1.6vw,18px);box-shadow:inset 0 1px 0 #34373b,0 18px 40px rgba(0,0,0,.45)}
+.device svg{display:block;width:100%;height:auto;border-radius:6px}
+.callouts{max-width:1040px;margin:18px auto 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;font-size:15px;color:#c9cbce}
+.callouts b{color:#fff;font-weight:600}
+.nav{position:relative;z-index:2;background:var(--bg);border-bottom:1px solid var(--rule)}
+.nav .scroll{display:flex;gap:6px;padding:10px max(5vw,16px);max-width:1240px;margin:0 auto}
+.nav a{flex:none;text-decoration:none;font-weight:600;font-size:15px;padding:8px 12px;border-radius:999px;background:var(--panel)}
+.nav a:hover,.nav a:focus-visible{background:var(--ink);color:var(--bg);outline:none}
+@media(min-width:900px){.nav{position:sticky;top:0}}
+section{border-bottom:1px solid var(--rule)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px)}
+.steps{margin:0;padding:0;list-style:none;counter-reset:s}
+.steps li{counter-increment:s;position:relative;padding:0 0 12px 40px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:1px;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--bg);font:700 14px/26px "Barlow Semi Condensed",sans-serif;text-align:center}
+ul.plain{margin:0 0 12px;padding-left:20px}
+ul.plain li{margin-bottom:6px}
+kbd{font:600 14px/1 Barlow,sans-serif;border:1px solid var(--rule);border-bottom-width:2px;border-radius:5px;padding:2px 6px;background:var(--panel);white-space:nowrap}
+.note{background:var(--panel);border-left:4px solid var(--red);padding:12px 16px;border-radius:0 8px 8px 0;margin:14px 0;max-width:68ch}
+.note.go{border-left-color:var(--green)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font:700 15px/1.2 "Barlow Semi Condensed",sans-serif}
+td.n{white-space:nowrap}
+.sw{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.fam{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:8px 18px;margin:8px 0 16px;font-size:15px}
+.mini{font-size:14px;color:var(--dim)}
+.base{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:16px 28px}
+.base div{border-top:1px solid var(--rule);padding-top:10px}
+.base b{display:block;font-family:"Barlow Semi Condensed",sans-serif;font-size:18px}
+footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
+@media(max-width:900px){.top{grid-template-columns:minmax(0,1fr)}.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.callouts{grid-template-columns:minmax(0,1fr);gap:8px}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0 3px 7.5em}.stack td::before{content:attr(data-l);float:left;width:7em;margin-left:-7.5em;color:var(--dim)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+  <div class="wrap top">
+    <div>
+      <h1>Tracker CE-CC for the Tracker Mini</h1>
+      <p class="lede">Captain Credible's edition of Polyend's Tracker Community Edition. It adds sub-patterns, triplet grids, insert effects on every channel, a smarter song page and direct MIDI control of the synths, and keeps your projects openable on stock CE.</p>
+    </div>
+    <div class="facts">
+      <div class="fact"><b>1.1.21b</b><span>firmware version</span></div>
+      <div class="fact"><b>Mini only</b><span>built for the Tracker Mini</span></div>
+      <div class="fact"><b>CE compatible</b><span>projects open on stock CE</span></div>
+    </div>
+  </div>
+</header>
+
+<div class="screenband">
+  <div class="device"><svg id="screen" viewBox="0 0 800 480" role="img" aria-label="The Tracker Mini song screen with coloured pattern blocks, pattern lengths and the Length buttons"></svg></div>
+  <div class="callouts">
+    <div><b>Colour is a fingerprint.</b> Blocks with identical steps share a colour, so copies and repeats stand out at a glance.</div>
+    <div><b>The dark bar is the content.</b> It runs from the first to the last used step; the higher it sits, the higher the notes.</div>
+    <div><b>L64 is the length.</b> Hold <kbd>Shift</kbd> and the Pattern buttons become Length.</div>
+  </div>
+</div>
+
+<nav class="nav" aria-label="Sections"><div class="scroll">
+  <a href="#install">Install</a><a href="#subpatterns">Sub-patterns</a><a href="#triplets">Triplet grid</a><a href="#inserts">Insert effects</a><a href="#song">Song page</a><a href="#midi">Synth MIDI</a><a href="#fixes">Fixes</a><a href="#base">Tracker CE features</a><a href="#credits">Credits</a>
+</div></nav>
+
+<section id="install" class="band"><div class="wrap cols">
+  <div>
+    <h2>Install and compatibility</h2>
+    <ol class="steps">
+      <li>Copy <code>TrackerMini_CE-CC_1.1.21b.ptf</code> to the <code>/Firmware/</code> folder of the Mini's SD card. Keep only one <code>.ptf</code> file there.</li>
+      <li>Copy the <code>/System/</code> folder from the release too. It holds the synth engines, effects and the help text for the new FX.</li>
+      <li>Update the firmware the usual way for Tracker firmware. If a build ever fails to boot, the Tracker's recovery mode can flash a stable <code>.ptf</code> from the card.</li>
+    </ol>
+  </div>
+  <div>
+    <h3 style="margin-top:0">Your projects stay portable</h3>
+    <p>The new settings live in small files beside the project, not inside it:</p>
+    <ul class="plain">
+      <li><code>inserts</code>: the insert effects of every channel.</li>
+      <li><code>subpatterns</code>: the 16 sub-patterns. It is only written when at least one is used.</li>
+    </ul>
+    <p>Stock CE opens CE-CC projects and ignores those files. It also ignores the Q (Sub-pattern) FX and plays triplet patterns on the straight grid.</p>
+    <div class="note">Saving on any CE firmware updates pattern files to CE's format, which older official firmware can't read. Keep a backup or use Save As if you plan to go back.</div>
+  </div>
+</div></section>
+
+<section id="subpatterns" class="band"><div class="wrap">
+  <h2>Sub-patterns: phrases finer than a step</h2>
+  <div class="cols">
+    <div>
+      <p>A sub-pattern is a short run of notes and nothing else: no instrument, no FX. There are 16, SP1 to SP16, shared by the whole project. One step triggers one, and it plays at 1 to 8 rows per pattern step, so you can write rolls, ratchets, arpeggios and grace notes that the pattern grid itself can't hold.</p>
+      <h3>Play one</h3>
+      <ol class="steps">
+        <li>On any track, enter a note and an instrument on a step.</li>
+        <li>Add the <b>Q (Sub-pattern)</b> FX with a value from 1 to 16.</li>
+        <li>The step's instrument plays the sub-pattern. The step's note transposes it: <b>C5</b> plays it as written, D5 plays it two semitones up. Volume and the step's other FX apply too.</li>
+      </ol>
+      <p>It plays until its last row, or until the track plays a note, OFF, CUT or FADE of its own. Muted tracks keep its timing silently.</p>
+    </div>
+    <div>
+      <h3 style="margin-top:0">Edit one</h3>
+      <ul class="plain">
+        <li>In the pattern editor, go <b>down from pattern 1</b> to open SP1, then SP2 and on to SP16. Go back up to return to your patterns.</li>
+        <li>A sub-pattern page has one note column. Notes read as <b>semitones from C5</b>: <code>+0</code>, <code>+7</code>, <code>-12</code>. Pads still enter real pitches, so the C5 pad enters <code>+0</code>.</li>
+        <li><b>Length</b> works as on any pattern, up to 128 rows.</li>
+        <li><b>Division</b> (third button page) sets rows per step: 1/1, 1/2, 1/3, 1/4, 1/6 or 1/8. The default is 1/4.</li>
+        <li><b>Preview</b> (third button page): hold it and turn the encoder, or press up/down, to choose the instrument the page plays with. It isn't saved with the sub-pattern.</li>
+        <li>Notes sound as you enter them. <kbd>Play</kbd> loops the sub-pattern at the current tempo and its division. MIDI clock and the metronome keep the real tempo.</li>
+      </ul>
+      <p class="mini">Middle C (MIDI note 60) is written C4 in most places; the Tracker labels it C5.</p>
+    </div>
+  </div>
+</div></section>
+
+<section id="triplets" class="band"><div class="wrap cols">
+  <div>
+    <h2>Triplet grid per pattern</h2>
+    <p>Each pattern can run on 1/16 or 1/16T. Press <b>Grid</b> on the pattern editor's third button page to flip it. On 1/16T, six steps make a beat instead of four, so triplet feels need no micro-moves.</p>
+  </div>
+  <div>
+    <ul class="plain" style="margin-top:6px">
+      <li>The tempo stays the same; the steps run 1.5 times faster.</li>
+      <li>MIDI clock out, external clock sync and the metronome follow the grid.</li>
+      <li>Stock CE ignores the setting and plays the pattern straight.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section id="inserts" class="band"><div class="wrap">
+  <h2>Insert effects on every channel</h2>
+  <div class="cols">
+    <div>
+      <p>Every sample track, every synth part and the master have <b>three insert slots</b>. Open them from the Master screen's fourth mode, <b>Inserts</b>.</p>
+      <ul class="plain">
+        <li><b>Channel</b> runs Master, Track 1–8, Synth 1–3. The big <kbd>+</kbd> jumps to Synth 3, the big <kbd>−</kbd> back to Master.</li>
+        <li><b>Slot</b> picks slot 1 to 3. <b>Effect</b> picks the effect; big <kbd>+</kbd> jumps to Cassette, big <kbd>−</kbd> to Off.</li>
+        <li><b>Page</b> flips through the effect's parameters, four at a time.</li>
+        <li><kbd>Delete</kbd> on Effect clears the slot; on a parameter it restores the default.</li>
+        <li>The Channel and Slot bars are input and output level meters.</li>
+      </ul>
+      <h3>The overview grid</h3>
+      <p>The middle of the page shows every channel's slots at once, Master at the bottom and Synth 3 at the top, so <kbd>+</kbd> moves up the grid. Each filled slot shows the effect's short name, coloured by family. The orange strip on its right edge shows a compressor's gain reduction.</p>
+      <div class="fam">
+        <span><i class="sw" style="background:#4FA8E8"></i>EQ</span>
+        <span><i class="sw" style="background:#F0A030"></i>Dynamics</span>
+        <span><i class="sw" style="background:#E8505B"></i>Drive</span>
+        <span><i class="sw" style="background:#E0C050"></i>Colour</span>
+        <span><i class="sw" style="background:#A080E8"></i>Motion</span>
+        <span><i class="sw" style="background:#40C8A8"></i>Space</span>
+      </div>
+    </div>
+    <div>
+      <h3 style="margin-top:0">How the signal flows</h3>
+      <ul class="plain">
+        <li>Tracks and synths: source, then slots 1 → 2 → 3, then the fader and sends. Sends take the signal after the inserts.</li>
+        <li>Master: the full mix, then the master inserts, then the limiter.</li>
+        <li>A mono sample turns stereo only when a widening insert is on it (Chorus, Reverb, or Cassette with Stereo above 0).</li>
+      </ul>
+      <h3>CPU</h3>
+      <p>Empty slots cost almost nothing. A synth part with inserts goes idle again once it's silent and its effect tails have died away. Reverb is the heaviest effect, then Cassette, then the motion effects. Up to 4 reverbs can run at once; the CPU box at the top of the screen turns yellow, orange and red as a block nears its time budget.</p>
+      <div class="note go">Cassette is a full tape machine: drive, wow, flutter, hiss, dropouts, a stereo second head, low and high cut. Put it on the master for the old master-bus sound, or on any single track.</div>
+    </div>
+  </div>
+  <h3>Effect reference</h3>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Effect</th><th>Short</th><th>Family</th><th>Parameters</th></tr></thead>
+    <tbody id="fx"></tbody>
+  </table></div>
+</div></section>
+
+<section id="song" class="band"><div class="wrap">
+  <h2>Song page: see what you copy</h2>
+  <div class="cols">
+    <div>
+      <h3 style="margin-top:0">Block images</h3>
+      <p>Every block with data shows a colour taken from a fingerprint of that track's steps (notes, instruments, FX, volumes and length), and a dark bar from its first to its last used step, placed higher for higher notes. FX-only tracks have the bar at the bottom. Muted tracks stay grey.</p>
+      <p>After opening a project, blocks start white and fill in one pattern at a time while the song page is open and nothing plays. Edits update their block straight away.</p>
+      <h3>Lengths and Length</h3>
+      <p>The pattern list shows each pattern's length, such as <code>L64</code>. Hold <kbd>Shift</kbd> and <b>&lt;&lt; Pattern &gt;&gt;</b> becomes <b>&lt;&lt; Length &gt;&gt;</b>. It steps the selected slot's pattern through 1, 2, 4, 8, 16, 32, 48, 64, 80, 96 and 128, with undo. It needs edit mode and the sequencer stopped, and says so when it can't change the length.</p>
+    </div>
+    <div>
+      <h3 style="margin-top:0">Copy and paste you can trust</h3>
+      <p><kbd>Copy</kbd> now takes a snapshot of the copied patterns. Paste reads only that snapshot, so these all work:</p>
+      <ul class="plain">
+        <li>copy, delete the source, paste;</li>
+        <li>pasting onto a block that overlaps the copied one;</li>
+        <li>changing the song order between copy and paste;</li>
+        <li>leaving the song page and coming back to paste.</li>
+      </ul>
+      <p>Pasting a longer track into a shorter pattern makes the pattern long enough. The pattern open in the editor is saved before copy, paste and delete.</p>
+      <div class="note">A song slot holds a pattern number. If the same pattern sits in several slots, editing, pasting or changing the length in one changes them all: they are one pattern.</div>
+    </div>
+  </div>
+</div></section>
+
+<section id="midi" class="band"><div class="wrap cols">
+  <div>
+    <h2>Direct MIDI control of the synths</h2>
+    <p>MIDI channels <b>10, 11 and 12</b> always play <b>Synth 1, 2 and 3</b>, whatever screen you're on and whatever instrument is selected. Your notes-in and CC-in port settings still apply.</p>
+  </div>
+  <div class="scroll"><table>
+    <thead><tr><th>CC</th><th>Controls</th></tr></thead>
+    <tbody>
+      <tr><td class="n">10–15</td><td>Macros 1–6</td></tr>
+      <tr><td class="n">16</td><td>Delay send</td></tr>
+      <tr><td class="n">17</td><td>Reverb send</td></tr>
+      <tr><td class="n">18</td><td>Panning</td></tr>
+      <tr><td class="n">19</td><td>Gain</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section id="fixes" class="band"><div class="wrap cols">
+  <div>
+    <h2>Fixes</h2>
+    <ul class="plain">
+      <li><b>Synths reopening as the wrong engine.</b> RINGS, SOLI, JUNE, HEXA, HAM, X0X and ROAD could come back as another engine, because one engine's Polyend Wave ID matched another's Tracker ID. Tracker IDs now win. This bug is in upstream CE too.</li>
+      <li><b>Synth meters</b> on the Inserts page move with every slot off.</li>
+      <li><b>Idle synth parts with inserts</b> no longer render silence forever.</li>
+    </ul>
+  </div>
+  <div>
+    <h3 style="margin-top:0">Also in CE-CC</h3>
+    <ul class="plain">
+      <li>A Captain Credible boot logo.</li>
+      <li>For builders: <code>make sdcard</code> assembles a ready-to-copy card in <code>build/sd-card/</code>, and <code>tools/png_to_l8.py</code> turns a PNG into a boot logo.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section id="base" class="band"><div class="wrap">
+  <h2>What Tracker CE already gives you</h2>
+  <p>CE-CC is built on Polyend's Tracker Community Edition, so everything in CE is here too. The highlights:</p>
+  <div class="base">
+    <div><b>Synth engines</b>Loadable <code>.psyn</code> engines on three synth parts: Oxide, ACD, FAT, VAP, WTFM, PERC, DIRT, CHIP, RINGS, SOLI, JUNE, HEXA, HAM, X0X and ROAD.</div>
+    <div><b>Sample Editor plugins</b>Effects and generators loaded from <code>/Effects/*.ptfx</code>, up to 12 parameters each.</div>
+    <div><b>Wavetable envelopes and LFOs</b>128 factory and 128 user shapes on seven instrument parameters, plus the <code>w</code> and <code>y</code> step FX.</div>
+    <div><b>Micro-move and volume columns</b>Dedicated <code>m</code> and <code>V</code> per step, so both FX slots stay free. Press <kbd>Note</kbd> on the note column to switch views.</div>
+    <div><b>SD streaming</b>Samples of 256 KB and up keep only their attack in RAM and stream the rest from the card.</div>
+    <div><b>Play Thru slices</b>Slice and Beat Slice instruments can play on through the following slices.</div>
+    <div><b>Granular length</b>Automatable grain length and the <code>z</code> step FX.</div>
+    <div><b>More chance conditions</b>Group, cycle and conditional modes on the <code>C</code> FX.</div>
+    <div><b>Themes and fonts</b>Custom themes from <code>/Themes/*.json</code> and fonts from <code>/Fonts/*.ptfont</code>.</div>
+    <div><b>Performance pages</b>Press <kbd>Perform</kbd> again to switch between sample tracks and MIDI/synth tracks.</div>
+  </div>
+</div></section>
+
+<section id="credits" class="band"><div class="wrap cols">
+  <div>
+    <h2>Credits</h2>
+    <ul class="plain">
+      <li>Tracker Community Edition by Polyend and the CE contributors (MIT licence).</li>
+      <li>Insert effects ported from Tracker Enhanced by llozd (MIT).</li>
+      <li>The Cassette algorithm follows the LarkOS Cassette effect by -Arensi-, rewritten with the author's permission.</li>
+    </ul>
+  </div>
+  <div>
+    <p class="mini" style="margin-top:6px">CE-CC is a community fork. It comes with no warranty, and Polyend does not support it. Back up your projects before trying new builds.</p>
+  </div>
+</div></section>
+
+<footer><div class="wrap">Tracker CE-CC 1.1.21b manual. The song screen above is a drawing, with example patterns.</div></footer>
+
+<script>
+{
+  const fx = [
+    ['EQ 3','EQ3','EQ','LF freq, LF gain, MF freq, MF gain, MF Q, HF freq, HF gain'],
+    ['PEQ 4','PEQ','EQ','Four bands (freq, gain, Q), low cut, high cut, output'],
+    ['Comp','COMP','Dynamics','Threshold, ratio, attack, release, knee, makeup, mix'],
+    ['Limiter','LIM','Dynamics','Ceiling, release, gain'],
+    ['Glue Comp','GLUE','Dynamics','Threshold, ratio, attack, release, makeup, mix'],
+    ['FET Comp','FET','Dynamics','Input, output, attack, release, ratio'],
+    ['Overdrive','OD','Drive','Drive, tone, level, mix'],
+    ['Digiclip','DIG','Drive','Drive, fold, level, mix'],
+    ['Bit Crush','CRSH','Drive','Bits, rate, mix'],
+    ['Soft Clip','SCLP','Drive','Drive, knee, tone, level'],
+    ['Diode','DIOD','Drive','Drive, tone, level, mix'],
+    ['Tape','TAPE','Colour','Amount, tone, level'],
+    ['Tube','TUBE','Colour','Amount, bias, level'],
+    ['Brick','BRCK','Colour','Amount, tone, level'],
+    ['Console','CONS','Colour','Amount, air, level'],
+    ['Saturator','SATU','Colour','Drive, bias, tone, mix'],
+    ['Exciter','EXCT','Colour','Freq, amount, mix'],
+    ['Cassette','CASS','Colour','Drive, wow, flutter, hiss, dropout, stereo, low cut, high cut, mix'],
+    ['Flanger','FLNG','Motion','Rate, depth, feedback, delay, mix'],
+    ['Phaser','PHAS','Motion','Rate, depth, feedback, stages, mix'],
+    ['Chorus','CHOR','Motion','Rate, depth, delay, voices, spread, tone, mix'],
+    ['Reverb','VERB','Space','Size, damping, pre-delay, diffusion, mix']
+  ];
+  const famColor = {EQ:'#4FA8E8',Dynamics:'#F0A030',Drive:'#E8505B',Colour:'#E0C050',Motion:'#A080E8',Space:'#40C8A8'};
+  document.getElementById('fx').innerHTML = fx.map(([n,a,f,p]) =>
+    `<tr><td><b>${n}</b></td><td class="n"><code>${a}</code></td><td class="n"><i class="sw" style="background:${famColor[f]}"></i>${f}</td><td>${p}</td></tr>`).join('');
+
+  // The song screen: same block colours as the firmware (24 hues, two brightnesses).
+  const hue = h => {
+    const deg = (h % 24) * 15, v = (h & 0x100) ? 0.95 : 0.72, s = 0.55, c = v * s;
+    const sec = Math.floor(deg / 60), f = (deg % 60) / 60, x = c * (sec % 2 === 0 ? f : 1 - f);
+    const t = [[c,x,0],[x,c,0],[0,c,x],[0,x,c],[x,0,c],[c,0,x]][sec];
+    const m = v - c;
+    return '#' + t.map(u => Math.round((u + m) * 255).toString(16).padStart(2,'0')).join('');
+  };
+  let seed = 20261203;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const patterns = {};
+  const lengths = {1:64,2:64,3:32,4:64,5:128,6:48,7:64,8:16};
+  const content = () => rnd() < 0.22 ? null : {h: Math.floor(rnd() * 65535) | 1, f: Math.floor(rnd() * 60), l: 140 + Math.floor(rnd() * 115), p: 30 + Math.floor(rnd() * 60)};
+  for (let p = 1; p <= 8; p++) patterns[p] = Array.from({length: 8}, content);
+  patterns[4][2] = patterns[2][2];          // a pasted track: same picture
+  patterns[6][0] = patterns[1][0];
+  const playlist = [1,1,2,3,2,4,5,5,6,7,6,8];
+  const svg = document.getElementById('screen');
+  const bw = 56, sp = 4, bh = 23, x0 = 5, y0 = 64;
+  let out = `<rect width="800" height="480" fill="#0a0a0a"/>`;
+  out += `<rect width="800" height="26" fill="#161718"/><text x="12" y="18" fill="#f2f2f2" font-size="15" font-family="Barlow,sans-serif" font-weight="600">Song</text>`;
+  out += `<text x="788" y="18" fill="#9a9da1" font-size="13" text-anchor="end" font-family="Barlow,sans-serif">CE-CC 1.1.21b</text>`;
+  for (let t = 0; t < 8; t++) out += `<text x="${x0 + t * (bw + sp) + bw / 2}" y="52" fill="#9a9da1" font-size="13" text-anchor="middle" font-family="Barlow,sans-serif">Track ${t + 1}</text>`;
+  playlist.forEach((p, r) => {
+    const y = y0 + r * (bh + sp);
+    patterns[p].forEach((c, t) => {
+      const x = x0 + t * (bw + sp);
+      if (!c) { out += `<rect x="${x}" y="${y}" width="${bw}" height="${bh}" fill="#1f2022"/>`; return; }
+      out += `<rect x="${x}" y="${y + 1}" width="${bw - 1}" height="${bh - 2}" fill="${hue(c.h)}"/>`;
+      const span = bw - 5, x1 = x + 2 + span * c.f / 255, x2 = Math.max(x + 2 + span * c.l / 255, x1 + 2);
+      const travel = bh - 2 - 4 - 4, by = y + 3 + travel * (96 - Math.min(96, Math.max(24, c.p))) / 72;
+      out += `<rect x="${x1.toFixed(1)}" y="${by.toFixed(1)}" width="${(x2 - x1).toFixed(1)}" height="4" fill="#161616"/>`;
+    });
+  });
+  // a red selection around a copied block
+  out += `<rect x="${x0 + 2 * (bw + sp) - 2}" y="${y0 + 2 * (bh + sp) - 2}" width="${bw + 3}" height="${bh + 4}" fill="none" stroke="#e5322d" stroke-width="2.5"/>`;
+  // the pattern list
+  const lx = 590, lw = 204, rh = 27;
+  out += `<text x="${lx + lw / 2}" y="44" fill="#f2f2f2" font-size="15" text-anchor="middle" font-family="Barlow,sans-serif">Pattern</text>`;
+  playlist.forEach((p, r) => {
+    const y = 62 + r * rh + rh / 2 + 5;
+    out += `<text x="${lx + 32}" y="${y}" fill="#f2f2f2" font-size="15" font-family="Barlow,sans-serif">${p}</text>`;
+    out += `<text x="${lx + lw - 14}" y="${y}" fill="#8b8e92" font-size="15" text-anchor="end" font-family="Barlow,sans-serif">L${lengths[p]}</text>`;
+  });
+  out += `<rect x="${lx + 3}" y="${62 + 2 * rh}" width="${lw - 6}" height="${rh}" fill="none" stroke="#e5322d" stroke-width="2.5"/>`;
+  // the buttons, Shift held
+  const labels = [['Play','Pattern'],['Play','Song'],['Undo',''],['Add','Empty Slot'],['Delete','Slot'],null,null,['Tempo','120.0']];
+  out += `<rect y="424" width="800" height="56" fill="#141516"/>`;
+  labels.forEach((l, i) => {
+    if (!l) return;
+    const cx = i * 100 + 50;
+    out += `<text x="${cx}" y="446" fill="#f2f2f2" font-size="14" text-anchor="middle" font-family="Barlow,sans-serif" font-weight="600">${l[0]}</text>`;
+    out += `<text x="${cx}" y="465" fill="#9a9da1" font-size="13" text-anchor="middle" font-family="Barlow,sans-serif">${l[1]}</text>`;
+  });
+  out += `<text x="600" y="456" fill="#e5322d" font-size="15" text-anchor="middle" font-family="Barlow,sans-serif" font-weight="700">&lt;&lt;  Length  &gt;&gt;</text>`;
+  for (let i = 1; i < 8; i++) if (i !== 6) out += `<line x1="${i * 100}" y1="432" x2="${i * 100}" y2="472" stroke="#2c2e31"/>`;
+  svg.innerHTML = out;
+}
+</script>
+</body>
+</html>
