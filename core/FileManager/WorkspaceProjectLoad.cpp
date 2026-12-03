@@ -1,4 +1,6 @@
 #include "WorkspaceProjectLoad.h"
+#include "InsertsFile.h"
+#include "mtAudioEngine.h"
 
 #include "fileManager.h"
 #include "fileManagerDefs.h"
@@ -186,6 +188,9 @@ void WorkspaceProjectLoad::loadProjectFromWorkspaceFinish()
 #endif
 
     newFileManager.loadProjectValues();
+
+    insertsFile::loadFromWorkspace(newFileManager.getFileSystem());
+    engine.refreshInserts();
 
     if (newFileManager.needImportModFileAfterNewProject())
     {

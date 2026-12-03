@@ -1,4 +1,5 @@
 #include "ProjectOpen.h"
+#include "InsertsFile.h"
 
 #include "fileManager.h"
 #include "fileManagerDefs.h"
@@ -346,6 +347,13 @@ void ProjectOpen::openProjectFinish()
 
     newFileManager.getPatternsMetadata()->copyPatternsMetadata(srcFilePath,
                                                                cWorkspacePatternsMetadataFilePath);
+    //------------ insert effects (CE-CC: kept beside the project file)
+    snprintf(srcFilePath,
+             pathSize,
+             cProjectsInsertsFileFormat,
+             newFileManager.getCurrentProjectPath(),
+             newFileManager.getCurrentProjectName());
+    insertsFile::copy(newFileManager.getFileSystem(), srcFilePath, cWorkspaceInsertsFilePath);
     //------------ synth patches
 
 #if FILEMANAGER_HANDLE_SYNTH == 1

@@ -1,4 +1,5 @@
 #include "ProjectSave.h"
+#include "InsertsFile.h"
 
 #include "VoiceStreamManager.h"
 #include "fileManager.h"
@@ -530,6 +531,13 @@ void ProjectSave::saveProjectFinish()
 
     newFileManager.getPatternsMetadata()->copyPatternsMetadata(cWorkspacePatternsMetadataFilePath,
                                                                destFilePath);
+    //------------ insert effects (CE-CC: kept beside the project file)
+    snprintf(destFilePath,
+             pathSize,
+             cProjectsInsertsFileFormat,
+             newFileManager.getCurrentProjectPath(),
+             newFileManager.getCurrentProjectName());
+    insertsFile::copy(newFileManager.getFileSystem(), cWorkspaceInsertsFilePath, destFilePath);
     //------------ synth patches
 
 #if FILEMANAGER_HANDLE_SYNTH == 1

@@ -2,6 +2,7 @@
 
 AUDIO_CORE_RAM void AudioStereoMirror::update()
 {
+    const bool stereo = this->stereo || (insert != nullptr && insert->widensMono());
     audio_block_t* left = receiveReadOnly(0);
     audio_block_t* right = stereo ? receiveReadOnly(1) : nullptr;
     if (!stereo)
@@ -31,11 +32,14 @@ AUDIO_CORE_RAM void AudioStereoMirror::update()
 
 AudioVoice::AudioVoice()
 {
+    stereoMirror.followInsert(&insert);
+    insert.setMonoInput(true);
     for (int channel = 0; channel < VoiceChannels::kChannelsCount; channel++)
     {
         connections.push_back(new AudioConnection(&memoryPlayer[channel], &bitDepth[channel]));
         connections.push_back(new AudioConnection(&bitDepth[channel], &filter[channel]));
-        connections.push_back(new AudioConnection(&filter[channel], &amplifier[channel]));
+        connections.push_back(new AudioConnection(&filter[channel], 0, &insert, channel));
+        connections.push_back(new AudioConnection(&insert, channel, &amplifier[channel], 0));
         connections.push_back(new AudioConnection(&amplifier[channel], 0, &stereoMirror, channel));
         connections.push_back(
           new AudioConnection(&stereoMirror, channel, &panningAmplifier[channel], 0));

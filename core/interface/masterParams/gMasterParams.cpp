@@ -6,6 +6,9 @@
 #include "util_math.h"
 #include <cmath>
 #include <masterParams/masterParams.h>
+#include "eqCurveControl.h"
+
+strEqCurve* insertsEqCurveData();
 
 static const uint16_t framesPlaces[8][4] = {
     { 0 + 1, 31, 800 / 8 - 3, 391 },
@@ -24,6 +27,26 @@ const char* const saturationListTexts[5] = { "Hard Clip",
                                              "Overdrive",
                                              "Drive+"
 
+};
+
+// Defaults match resetCassetteConfig() in mtConfig.cpp.
+const strCassetteSlot cassetteSlots[2][kCassetteColumns] = {
+    {
+      { &strMtConfig::strCommonValues::cassetteEnable, "On/Off", 0, true },
+      { &strMtConfig::strCommonValues::cassetteDrive, "Drive", 30, false },
+      { &strMtConfig::strCommonValues::cassetteWow, "Wow", 30, false },
+      { &strMtConfig::strCommonValues::cassetteFlutter, "Flutter", 30, false },
+      { &strMtConfig::strCommonValues::cassetteHiss, "Hiss", 15, false },
+      { &strMtConfig::strCommonValues::cassetteDropout, "Dropout", 20, false },
+    },
+    {
+      { &strMtConfig::strCommonValues::cassetteWet, "Wet", 100, false },
+      { &strMtConfig::strCommonValues::cassetteStereo, "Stereo", 0, false },
+      { &strMtConfig::strCommonValues::cassetteLowCut, "Low cut", 20, false },
+      { &strMtConfig::strCommonValues::cassetteHighCut, "High cut", 40, false },
+      { nullptr, " ", 0, false },
+      { nullptr, " ", 0, false },
+    },
 };
 
 void cMasterParams::initDisplayControls()
@@ -240,6 +263,26 @@ void cMasterParams::initDisplayControls()
     saturationListProperties.data = &saturationListData;
     saturationListProperties.colors = nullptr;
     saturationList = display.createControl<cList>(&saturationListProperties);
+
+    // The Inserts page draws an EQ's response here, over the parameter columns.
+    strControlProperties eqCurveProperties;
+    eqCurveProperties.x = (800 / 8) * 3 + 2;
+    eqCurveProperties.y = 29;
+    eqCurveProperties.w = (800 / 8) * 5 - 5;
+    eqCurveProperties.h = 300;
+    eqCurveProperties.data = insertsEqCurveData();
+    eqCurveControl = display.createControl<cEqCurve>(&eqCurveProperties);
+    display.setControlHide(eqCurveControl);
+}
+
+void cMasterParams::setFramePlaces(uint8_t count, uint8_t start)
+{
+    frameData.placesCount = count;
+    frameData.startPlace = start;
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        frameData.places[i] = &framesPlaces[i][0];
+    }
 }
 
 void cMasterParams::showMasterScreen()
@@ -264,7 +307,8 @@ void cMasterParams::showMasterScreen()
     display.setControlText(label[0], "Volume");
     display.setControlText(label[1], "Reverb");
     display.setControlText2(label[1], " ");
-    display.setControlText(label[2], "Delay");
+    display.setControlText(label[2],
+                           buttons->isButtonPressed(interfaceButtonShift) ? "Cassette" : "Delay");
     display.setControlText2(label[2], " ");
     display.setControlText(label[3], "Limiter");
     display.setControlText2(label[3], "");
@@ -941,6 +985,157 @@ void cMasterParams::showEqualizerScreen()
 
     lightUpPadBoard();
 }
+//==============================================================================================================
+// cassette
+void cMasterParams::showCassetteScreen()
+{
+    display.setControlHide(delayPingpongEnableList);
+    display.setControlHide(delaySyncEnableList);
+    display.setControlHide(delaySyncRateList);
+    display.setControlHide(limiterSidechainList);
+    display.setControlHide(saturationList);
+
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        barData[i].value = display.getTheme().white;
+    }
+
+    titleBar->show();
+
+    display.setControlText(label[7], "Back");
+    display.setControlText2(label[7], " ");
+
+    resizeToDefaultMaster();
+    resizeBarControl(displayMode::masterValues);
+
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        display.setControlValue(label[i], 1);
+        display.setControlStyle2(label[i],
+                                 controlStyleCenterX | controlStyleCenterY | controlStyleFont2);
+        display.setControlShow(label[i]);
+    }
+    display.refreshControl(label[7]);
+
+    display.refreshControl(bgLabel);
+    display.setControlValue(bgLabel, 255);
+
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        frameData.places[i] = &framesPlaces[i][0];
+        display.setControlHide(trackNameLabel[i]);
+        display.refreshControl(trackNameLabel[i]);
+        display.setControlHide(trackVolumeBar[i]);
+        display.refreshControl(trackVolumeBar[i]);
+    }
+
+    display.setControlHide(blankSpaceCover[1]);
+    display.setControlHide(blankSpaceCover[2]);
+
+    showCassetteLayer(); // title, columns, Page button, cover and frame of the current page
+
+    lightUpPadBoard();
+}
+
+uint8_t cMasterParams::getCassetteColumnCount() const
+{
+    uint8_t count = 0;
+    while (count < kCassetteColumns && cassetteSlots[cassettePage][count].field != nullptr)
+    {
+        count++;
+    }
+    return count;
+}
+
+void cMasterParams::showCassetteLayer()
+{
+    titleBar->setTitle(cassettePage ? "Master Cassette 2/2" : "Master Cassette 1/2");
+
+    const uint8_t used = getCassetteColumnCount();
+    for (uint8_t col = 0; col < kCassetteColumns; col++)
+    {
+        display.setControlText(label[col], cassetteSlots[cassettePage][col].name);
+        if (col < used)
+        {
+            display.setControlShow(barControl[col]);
+            showCassetteValue(col);
+        }
+        else
+        {
+            display.setControlText2(label[col], " ");
+            display.refreshControl(label[col]);
+            display.setControlHide(barControl[col]);
+            display.refreshControl(barControl[col]);
+        }
+    }
+
+    display.setControlText(label[kCassettePageButton], cassettePage ? "Page 1" : "Page 2");
+    display.setControlText2(label[kCassettePageButton], " ");
+    display.refreshControl(label[kCassettePageButton]);
+    for (uint8_t i = kCassetteColumns; i < 8; i++)
+    {
+        display.setControlHide(barControl[i]);
+        display.refreshControl(barControl[i]);
+    }
+
+    // empty space cover from the first unused column to the end
+    display.setControlPosition(blankSpaceCover[0], (800 / 8) * used + 2, -1);
+    display.setControlSize(blankSpaceCover[0], (800 / 8) * (8 - used) - 3, -1);
+    display.setControlShow(blankSpaceCover[0]);
+    display.refreshControl(blankSpaceCover[0]);
+
+    frameData.placesCount = used;
+    if (selectedPlaceCassette >= used)
+    {
+        selectedPlaceCassette = used - 1;
+    }
+    frameData.startPlace = selectedPlaceCassette;
+    refreshCassetteFrame();
+
+    display.synchronizeRefresh();
+}
+
+void cMasterParams::showCassetteValue(uint8_t col)
+{
+    if (col >= kCassetteColumns || cassetteSlots[cassettePage][col].field == nullptr)
+        return;
+
+    const strCassetteSlot& slot = cassetteSlots[cassettePage][col];
+    const uint8_t value = mtConfig.common.*(slot.field);
+
+    uint8_t barValue;
+    if (slot.isSwitch)
+    {
+        strcpy(cassetteVal[col], value ? "On" : "Off");
+        barValue = value ? 100 : 0;
+    }
+    else
+    {
+        sprintf(cassetteVal[col], "%d", value);
+        barValue = value;
+    }
+
+    display.setControlValue(barControl[col], barValue);
+    display.refreshControl(barControl[col]);
+
+    display.setControlText2(label[col], cassetteVal[col]);
+    display.refreshControl(label[col]);
+}
+
+// Master page: the Delay button opens Cassette while Shift is held, and its label says so.
+void cMasterParams::showDelayCassetteLabel()
+{
+    if (displayType != displayMode::masterValues || isDelayScreen || isReverbScreen ||
+        isLimiterScreen || isEqualizerScreen || isCassetteScreen)
+    {
+        return;
+    }
+
+    display.setControlText(label[2],
+                           buttons->isButtonPressed(interfaceButtonShift) ? "Cassette" : "Delay");
+    display.refreshControl(label[2]);
+}
+
 void cMasterParams::showEqualizerBand(uint8_t n)
 {
     float BAND_ADJUSTMENT_MIN_IN_DB = -12.0f;
@@ -1005,6 +1200,16 @@ void cMasterParams::refreshLimiterFrame()
         return;
 
     display.setControlValue(frameControl, selectedPlaceLimiter);
+    display.setControlShow(frameControl);
+    display.refreshControl(frameControl);
+}
+
+void cMasterParams::refreshCassetteFrame()
+{
+    if (selectedPlaceCassette > frameData.placesCount - 1)
+        return;
+
+    display.setControlValue(frameControl, selectedPlaceCassette);
     display.setControlShow(frameControl);
     display.refreshControl(frameControl);
 }
@@ -1214,7 +1419,7 @@ void cMasterParams::showVolume()
         return;
     }
 
-    if (isDelayScreen || isReverbScreen || isLimiterScreen || isEqualizerScreen)
+    if (isDelayScreen || isReverbScreen || isLimiterScreen || isEqualizerScreen || isCassetteScreen)
     {
         return;
     }

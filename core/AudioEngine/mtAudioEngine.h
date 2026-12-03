@@ -62,6 +62,11 @@ class audioEngine
     void connectOutputToExportQueue(AudioOutput* output, ExportQueues* exportQueues);
     void refreshOutputSourceOutsideTheRecorder();
     void forceUsbGainOutsideTheRecorder();
+    // Insert effects. channel: 0-7 tracks, 8-10 synth parts, 11 master. Sets the slot in the engine
+    // and in mtInsertSlots; false (nothing changed) if a reverb is asked for and none is free.
+    bool setInsertSlot(int channel, int slot, const strInsertSlot& settings);
+    // Loads every slot of mtInsertSlots into the engine (after a project load).
+    void refreshInserts();
     void refreshTrackVolume();
     void refreshReverbVolume();
     void refreshDelayVolume();

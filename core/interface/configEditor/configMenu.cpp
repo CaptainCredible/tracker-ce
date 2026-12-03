@@ -215,6 +215,7 @@ const strItemTypeListValues setupCassetteHighCut{ &mtConfig.common.cassetteHighC
 const strItemTypeListValues setupCassetteHiss{ &mtConfig.common.cassetteHiss, 0, 100, 1, 0 };
 const strItemTypeListValues setupCassetteDropout{ &mtConfig.common.cassetteDropout, 0, 100, 1, 0 };
 const strItemTypeListValues setupCassetteWet{ &mtConfig.common.cassetteWet, 0, 100, 1, 0 };
+const strItemTypeListValues setupCassetteStereo{ &mtConfig.common.cassetteStereo, 0, 100, 1, 0 };
 
 cMenuItem melCassetteEnable(menuCassette, "Enable", nullptr, menuTypeItemListText, &setupCassetteEnable);
 cMenuItem melCassetteDrive(menuCassette, "Drive", nullptr, menuTypeItemListValues, &setupCassetteDrive);
@@ -225,6 +226,7 @@ cMenuItem melCassetteHighCut(menuCassette, "High cut", nullptr, menuTypeItemList
 cMenuItem melCassetteHiss(menuCassette, "Hiss", nullptr, menuTypeItemListValues, &setupCassetteHiss);
 cMenuItem melCassetteDropout(menuCassette, "Dropout", nullptr, menuTypeItemListValues, &setupCassetteDropout);
 cMenuItem melCassetteWet(menuCassette, "Wet", nullptr, menuTypeItemListValues, &setupCassetteWet);
+cMenuItem melCassetteStereo(menuCassette, "Stereo", nullptr, menuTypeItemListValues, &setupCassetteStereo);
 
 //==================================================================================================================================================================
 // MIDI

@@ -492,7 +492,7 @@ void checkConfig()
         mtConfig.common.cassetteWow > 100 || mtConfig.common.cassetteFlutter > 100 ||
         mtConfig.common.cassetteLowCut > 100 || mtConfig.common.cassetteHighCut > 100 ||
         mtConfig.common.cassetteHiss > 100 || mtConfig.common.cassetteDropout > 100 ||
-        mtConfig.common.cassetteWet > 100)
+        mtConfig.common.cassetteWet > 100 || mtConfig.common.cassetteStereo > 100)
     {
         resetCassetteConfig();
     }
@@ -626,6 +626,7 @@ void resetCassetteConfig()
     mtConfig.common.cassetteHiss = 15;
     mtConfig.common.cassetteDropout = 20;
     mtConfig.common.cassetteWet = 100;
+    mtConfig.common.cassetteStereo = 0;
 }
 
 uint16_t sizes[10];

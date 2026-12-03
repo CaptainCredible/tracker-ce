@@ -4,6 +4,8 @@
 #include "mtSequencer.h"
 
 #include "fileManager.h"
+#include "InsertsFile.h"
+#include "mtAudioEngine.h"
 
 #include <cstring>
 
@@ -20,6 +22,8 @@ bool cFileManager::createNewProjectInWorkspace()
     currentProjectPatch[0] = 0;
 
     getDefaultProject(&mtProject);
+    insertsFile::clear(); // clearWorkspace() above removed the inserts file
+    engine.refreshInserts();
     mtProject.values.projectNotSavedFlag = 2; // nie zapiany do folderu Projects
     mtProject.values.actualPattern = 1;
 

@@ -11,6 +11,7 @@
 #include "mtMidi.h"
 #include "mtMasterEnhancer.h"
 #include "mtStructs.h"
+#include "fx/insertChannels.h"
 #include "sampleRecorder/sampleRecorder.h"
 #include "tempoSyncRateValues.h"
 #include "util.h"
@@ -172,6 +173,16 @@ audioEngine::audioEngine()
 
 void audioEngine::init(Platform* platform, [[maybe_unused]] Synth* synth)
 {
+    // Before AudioMemory(), which starts the audio interrupt: the inserts read this state every block
+    // and it lives in uninitialised EXTERNAL_RAM until now.
+    insertfx::initChannels();
+    output.getMasterInsert()->attach(insertfx::kMaster);
+    for (int i = 0; i < 8; i++)
+    {
+        instrumentPlayer[i].getAudioVoice()->getInsert()->attach(
+          static_cast<insertfx::ChannelId>(insertfx::kTrack0 + i));
+    }
+
     codec = platform->getCodecAudio();
     radio = platform->getRadio();
     usb = platform->getUsb();
@@ -334,6 +345,7 @@ AUDIO_CORE_RAM void audioEngine::updateInputAudioBuffers(void* i2sData,
 
 void audioEngine::connectVoiceToMixer(AudioVoice* voice, MixerAndFxs<kVoices>* mixerAndFxs, int idx)
 {
+    // The sends tap the track after its insert effects (straight after the filter when none is on).
     constexpr int kInputsChannels = 2;
     connections.push_back(
       new AudioConnection(voice->getPanningAmplifier(AudioVoice::VoiceChannels::kLeft),
@@ -347,24 +359,24 @@ void audioEngine::connectVoiceToMixer(AudioVoice* voice, MixerAndFxs<kVoices>* m
                           idx));
 
     connections.push_back(
-      new AudioConnection(voice->getFilter(AudioVoice::VoiceChannels::kLeft),
-                          0,
+      new AudioConnection(voice->getInsert(),
+                          AudioVoice::VoiceChannels::kLeft,
                           mixerAndFxs->getPreFxMixer(MixerAndFxs<kVoices>::FxType::kReverb),
                           idx));
     connections.push_back(
-      new AudioConnection(voice->getFilter(AudioVoice::VoiceChannels::kRight),
-                          0,
+      new AudioConnection(voice->getInsert(),
+                          AudioVoice::VoiceChannels::kRight,
                           mixerAndFxs->getPreFxMixer(MixerAndFxs<kVoices>::FxType::kReverb),
                           kVoices + kInputsChannels + idx));
 
     connections.push_back(
-      new AudioConnection(voice->getFilter(AudioVoice::VoiceChannels::kLeft),
-                          0,
+      new AudioConnection(voice->getInsert(),
+                          AudioVoice::VoiceChannels::kLeft,
                           mixerAndFxs->getPreFxMixer(MixerAndFxs<kVoices>::FxType::kDelay),
                           idx));
     connections.push_back(
-      new AudioConnection(voice->getFilter(AudioVoice::VoiceChannels::kRight),
-                          0,
+      new AudioConnection(voice->getInsert(),
+                          AudioVoice::VoiceChannels::kRight,
                           mixerAndFxs->getPreFxMixer(MixerAndFxs<kVoices>::FxType::kDelay),
                           kVoices + kInputsChannels + idx));
 }
@@ -505,13 +517,13 @@ void audioEngine::connectMixerToOutput(MixerAndFxs<kVoices>* mixerAndFxs, AudioO
     connections.push_back(
       new AudioConnection(mixerAndFxs->getTracksAndSendsMixer(MixerAndFxChannelType::kLeft),
                           0,
-                          output->getCassette(),
+                          output->getMasterInsert(),
                           AudioOutput::OutputChannels::kLeft));
 
     connections.push_back(
       new AudioConnection(mixerAndFxs->getTracksAndSendsMixer(MixerAndFxChannelType::kRight),
                           0,
-                          output->getCassette(),
+                          output->getMasterInsert(),
                           AudioOutput::OutputChannels::kRight));
 
 #ifdef PLATFORM_IMX
@@ -813,6 +825,52 @@ void audioEngine::forceUsbGainOutsideTheRecorder()
 {
     input.getUsbRecordingAmplifier(AudioInput::InputChannels::kLeft)->gain(1.0f);
     input.getUsbRecordingAmplifier(AudioInput::InputChannels::kRight)->gain(1.0f);
+}
+
+bool audioEngine::setInsertSlot(int channel, int slot, const strInsertSlot& settings)
+{
+    if (channel < 0 || channel >= kInsertChannels || slot < 0 || slot >= kInsertSlots)
+    {
+        return false;
+    }
+    static_assert(kInsertParams == insertfx::kParams && kInsertSlots == insertfx::kSlots &&
+                  kInsertChannels == insertfx::kChannelCount);
+    insertfx::Slot fx;
+    fx.type = settings.type < insertfx::kTypeCount ? static_cast<insertfx::Type>(settings.type)
+                                                   : insertfx::kOff;
+    memcpy(fx.params, settings.params, sizeof(fx.params));
+    if (!insertfx::setSlot(static_cast<insertfx::ChannelId>(channel), slot, fx))
+    {
+        return false;
+    }
+    mtInsertSlots[channel][slot] = settings;
+    return true;
+}
+
+void audioEngine::refreshInserts()
+{
+    // Free every reverb first, so the order of the slots does not matter.
+    insertfx::Slot off;
+    insertfx::setDefaults(off, insertfx::kOff);
+    for (int channel = 0; channel < kInsertChannels; channel++)
+    {
+        for (int slot = 0; slot < kInsertSlots; slot++)
+        {
+            insertfx::setSlot(static_cast<insertfx::ChannelId>(channel), slot, off);
+        }
+    }
+    for (int channel = 0; channel < kInsertChannels; channel++)
+    {
+        for (int slot = 0; slot < kInsertSlots; slot++)
+        {
+            strInsertSlot& stored = mtInsertSlots[channel][slot];
+            if (!setInsertSlot(channel, slot, stored))
+            {
+                stored = strInsertSlot{}; // no free reverb: the slot loads empty
+                setInsertSlot(channel, slot, stored);
+            }
+        }
+    }
 }
 
 void audioEngine::refreshTrackVolume()

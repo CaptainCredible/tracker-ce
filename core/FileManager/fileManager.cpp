@@ -10,6 +10,7 @@
 
 #include "fileManager.h"
 #include "fileTransfer.h"
+#include "InsertsFile.h"
 #include "instrumentFileValidation.h"
 
 #include "projectEditor/projectEditor.h"
@@ -48,6 +49,7 @@ void cFileManager::init(FileSystem* fileSystem, Synth* synth, bool stereoSampleM
 
     fileTransfer.init(fileSystem);
     patternsMetadata.init(fileSystem);
+    insertsFile::clear();
     FileManagerOperation::init(fileSystem);
 
     this->stereoSampleMode = stereoSampleMode;

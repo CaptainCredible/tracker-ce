@@ -10,6 +10,7 @@
 #include "Tracker.h"
 #include "config.h"
 #include "synth_part_clip.h"
+#include "fx/insertChannels.h"
 #include <span>
 //#include "Audio.h"
 //#include "dspinst.h'
@@ -74,8 +75,13 @@ AUDIO_CORE_RAM void PolySynth::update(void)
             continue;
         }
 
+        insertfx::Channel& inserts =
+          insertfx::channel(static_cast<insertfx::ChannelId>(insertfx::kSynth0 + partIdx));
+        const bool hasInserts = insertfx::hasActiveSlot(inserts);
+
 #ifdef AUDIO_NULL_IS_SILENCE
-        if (!AudioStream::renderMode && trackerSynth->synth != nullptr &&
+        // A part with inserts keeps rendering, so their tails (reverb, delay) ring out.
+        if (!AudioStream::renderMode && !hasInserts && trackerSynth->synth != nullptr &&
             trackerSynth->synth->prepareSilentInstrument(partIdx))
         {
             continue;
@@ -91,6 +97,10 @@ AUDIO_CORE_RAM void PolySynth::update(void)
         bool isStereo =
           part.patch != nullptr && part.patch->getMetadata().outputChannels ==
                                      polysynth::Patch::Metadata::OutputChannels::kStereo;
+
+        const bool rendersStereo = isStereo;
+        // A widening insert (chorus, reverb) turns a mono part into a stereo one.
+        isStereo = isStereo || (hasInserts && insertfx::widensStereo(inserts));
 
         bool hasSends = part.patch != nullptr && part.patch->getMetadata().rendersAuxSends;
         const bool reuseUnmodifiedMono = (!hasSends && !isStereo && gainDB[partIdx] == 0.0f);
@@ -133,6 +143,18 @@ AUDIO_CORE_RAM void PolySynth::update(void)
           { tempBufSendsCommonLeft, tempBufSendsCommonRight },
           std::span<polysynth::AudioBufferRef>(tempSendsBufArray),
           partIdx);
+
+        if (hasInserts)
+        {
+            if (isStereo && !rendersStereo)
+            {
+                tempBufSendsCommonRight = tempBufSendsCommonLeft;
+            }
+            insertfx::processChannel(inserts,
+                                     tempBufSendsCommonLeft.data(),
+                                     isStereo ? tempBufSendsCommonRight.data() : nullptr,
+                                     polysynth::kAudioBufferSize);
+        }
 
         bool budgetExceeded =
           (timer != nullptr && (timer->clockCycles() - startCycles) > maxCycles);

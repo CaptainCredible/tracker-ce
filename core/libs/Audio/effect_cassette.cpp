@@ -18,6 +18,9 @@ constexpr float kWowHz1 = 0.9f, kWowHz2 = 1.37f;
 constexpr float kFlutterHz1 = 7.3f, kFlutterHz2 = 12.9f;
 constexpr float kDriftAmount = 6.0f; // slow random drift, in units of the wow depth
 constexpr float kDriftSmooth = 0.00032f;
+// Stereo 100: phase offset of head B's four LFOs (wow 1, wow 2, flutter 1, flutter 2), in cycles
+constexpr float kStereoPhase[4] = { 0.5f, 0.37f, 0.5f, 0.29f };
+constexpr float kStereoSpread = 1.0f; // Stereo 100 widens the A/B difference by 1 + this (2x)
 
 constexpr float kBias = 0.12f;          // asymmetric saturation: even harmonics
 constexpr float kBiasOut = 0.11949044f; // padeTanh(kBias), removed so silence stays silent
@@ -55,6 +58,11 @@ inline float lfoSine(float phase)
     return -t * (1.5707963f + t2 * (-0.64596409f + t2 * (0.07969262f - t2 * 0.0046818f)));
 }
 
+inline float wrapPhase(float x)
+{
+    return x >= 1.0f ? x - 1.0f : x;
+}
+
 inline int16_t toInt16(float x)
 {
     if (x >= 1.0f)
@@ -69,7 +77,8 @@ inline int16_t toInt16(float x)
 bool AudioEffectCassette::Params::operator==(const Params& o) const
 {
     return drive == o.drive && wow == o.wow && flutter == o.flutter && lowCut == o.lowCut &&
-           highCut == o.highCut && hiss == o.hiss && dropout == o.dropout && wet == o.wet;
+           highCut == o.highCut && hiss == o.hiss && dropout == o.dropout && wet == o.wet &&
+           stereo == o.stereo;
 }
 
 AUDIO_CORE_FLASH void AudioEffectCassette::recalc(const Params& p)
@@ -100,6 +109,9 @@ AUDIO_CORE_FLASH void AudioEffectCassette::reset()
     memset(tapeL, 0, sizeof(tapeL));
     memset(tapeR, 0, sizeof(tapeR));
     highCutL = highCutR = lowCutL = lowCutR = 0.0f;
+    delayB = delay;
+    delayStepB = delayStep;
+    driftB = drift;
     needsReset = false;
 }
 
@@ -109,6 +121,20 @@ AUDIO_CORE_RAM float AudioEffectCassette::nextRandom()
     rng ^= rng >> 17;
     rng ^= rng << 5;
     return (float)(rng >> 8) * (1.0f / 16777216.0f);
+}
+
+// The read head: 4-point Hermite interpolation between tape samples, readDelay behind writeIdx.
+AUDIO_CORE_RAM float AudioEffectCassette::readTape(const float* tape, float readDelay) const
+{
+    const float pos = (float)(writeIdx + kTapeLength) - readDelay;
+    const uint32_t i = (uint32_t)pos;
+    const float f = pos - (float)i;
+    const float ym1 = tape[(i - 1) & (kTapeLength - 1)], y0 = tape[i & (kTapeLength - 1)],
+                y1 = tape[(i + 1) & (kTapeLength - 1)], y2 = tape[(i + 2) & (kTapeLength - 1)];
+    const float c1 = 0.5f * (y1 - ym1);
+    const float c3 = 1.5f * (y0 - y1) + 0.5f * (y2 - ym1);
+    const float c2 = ym1 - y0 + c1 - c3;
+    return ((c3 * f + c2) * f + c1) * f + y0;
 }
 
 AUDIO_CORE_RAM void AudioEffectCassette::processSample(float inL, float inR, float& outL, float& outR)
@@ -145,6 +171,38 @@ AUDIO_CORE_RAM void AudioEffectCassette::processSample(float inL, float inR, flo
                        drift * wowDepth * kDriftAmount;
         target = fminf(fmaxf(target, kMinDelay), kMaxDelay);
         delayStep = (target - delay) * (1.0f / kControlInterval);
+
+        const float s = current.stereo;
+        if (s > 0.0f)
+        {
+            // Head B: the same LFOs shifted in phase, and its own drift, both growing with Stereo.
+            driftB += ((nextRandom() * 2.0f - 1.0f) * 0.25f - driftB) * kDriftSmooth;
+            const float driftMix = drift + (driftB - drift) * s;
+            float targetB =
+              kNominalDelay +
+              (lfoSine(wrapPhase(phase[0] + s * kStereoPhase[0])) * 0.7f +
+               lfoSine(wrapPhase(phase[1] + s * kStereoPhase[1])) * 0.3f) *
+                wowDepth +
+              (lfoSine(wrapPhase(phase[2] + s * kStereoPhase[2])) * 0.6f +
+               lfoSine(wrapPhase(phase[3] + s * kStereoPhase[3])) * 0.4f) *
+                flutterDepth +
+              driftMix * wowDepth * kDriftAmount;
+            // Push the two heads apart around their middle: the pitch difference between the
+            // sides grows to 2x at Stereo 100, while their average motion stays the same.
+            const float mid = 0.5f * (target + targetB);
+            const float side = 0.5f * (target - targetB) * (1.0f + kStereoSpread * s);
+            target = fminf(fmaxf(mid + side, kMinDelay), kMaxDelay);
+            targetB = fminf(fmaxf(mid - side, kMinDelay), kMaxDelay);
+            delayStep = (target - delay) * (1.0f / kControlInterval);
+            delayStepB = (targetB - delayB) * (1.0f / kControlInterval);
+        }
+        else
+        {
+            // Stereo 0: head B shadows head A, so turning Stereo up starts from the same place.
+            driftB = drift;
+            delayB = delay;
+            delayStepB = delayStep;
+        }
         controlCountdown = kControlInterval - 1;
     }
     else
@@ -152,21 +210,12 @@ AUDIO_CORE_RAM void AudioEffectCassette::processSample(float inL, float inR, flo
         controlCountdown--;
     }
     delay += delayStep;
+    delayB += delayStepB;
 
-    // The read head: 4-point Hermite interpolation between tape samples.
-    const float pos = (float)(writeIdx + kTapeLength) - delay;
-    const uint32_t i = (uint32_t)pos;
-    const float f = pos - (float)i;
-    const uint32_t im1 = (i - 1) & (kTapeLength - 1), i0 = i & (kTapeLength - 1),
-                   i1 = (i + 1) & (kTapeLength - 1), i2 = (i + 2) & (kTapeLength - 1);
-    auto hermite = [f](float ym1, float y0, float y1, float y2) {
-        const float c1 = 0.5f * (y1 - ym1);
-        const float c3 = 1.5f * (y0 - y1) + 0.5f * (y2 - ym1);
-        const float c2 = ym1 - y0 + c1 - c3;
-        return ((c3 * f + c2) * f + c1) * f + y0;
-    };
-    float l = hermite(tapeL[im1], tapeL[i0], tapeL[i1], tapeL[i2]);
-    float r = hermite(tapeR[im1], tapeR[i0], tapeR[i1], tapeR[i2]);
+    // Left is read by head A, right by head B. Head B moves away from head A as Stereo goes up,
+    // so the two sides wobble apart without mixing two copies (no comb filtering, no level change).
+    float l = readTape(tapeL, delay);
+    float r = readTape(tapeR, delayB);
     writeIdx = (writeIdx + 1) & (kTapeLength - 1);
 
     // High cut, then low cut.
@@ -177,14 +226,24 @@ AUDIO_CORE_RAM void AudioEffectCassette::processSample(float inL, float inR, flo
     l = highCutL - lowCutL;
     r = highCutR - lowCutR;
 
-    // Hiss: tilted noise, the same on both sides.
+    // Hiss: tilted noise, the same on both sides at Stereo 0, independent at Stereo 100.
     if (hissLevel > 0.0f)
     {
         const float n = nextRandom() * 2.0f - 1.0f;
         hissState += (n - hissState) * 0.4f;
         const float h = (n - hissState * 0.6f) * hissLevel;
         l += h;
-        r += h;
+        if (current.stereo > 0.0f)
+        {
+            const float nB = nextRandom() * 2.0f - 1.0f;
+            hissStateB += (nB - hissStateB) * 0.4f;
+            const float hB = (nB - hissStateB * 0.6f) * hissLevel;
+            r += h + (hB - h) * current.stereo;
+        }
+        else
+        {
+            r += h;
+        }
     }
 
     // Dropouts: worn oxide, dips of 25 to 95 % (at Dropout 100) lasting 5 to 50 ms.
@@ -215,7 +274,8 @@ AUDIO_CORE_RAM void AudioEffectCassette::update(void)
     const Params p{ cfg.cassetteDrive / 100.0f,   cfg.cassetteWow / 100.0f,
                     cfg.cassetteFlutter / 100.0f, cfg.cassetteLowCut / 100.0f,
                     cfg.cassetteHighCut / 100.0f, cfg.cassetteHiss / 100.0f,
-                    cfg.cassetteDropout / 100.0f, cfg.cassetteWet / 100.0f };
+                    cfg.cassetteDropout / 100.0f, cfg.cassetteWet / 100.0f,
+                    cfg.cassetteStereo / 100.0f };
 
     // Off: the mix goes straight through, bit for bit.
     if (!cfg.cassetteEnable || p.wet <= 0.0f)

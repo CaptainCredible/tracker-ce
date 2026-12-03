@@ -68,8 +68,9 @@ const uint32_t SAMPLE_MEMORY_SIZE = (45 * 256 * 1024);     // 11,25 MB = 133.746
 const uint32_t EXTERAL_MEMORY_ADDRESS = 0x80000000;
 const uint32_t TOTAL_EXTERNAL_MEMORY = (64 * 1024 * 1024); // 64 MB
 const uint32_t PSYN_RAM_POOL_SIZE = (6 * 1024 * 1024);      // 6 MB for .psyn plugins & synth SamplePool
-// ~54 MB: 60 MB minus 64 KB for pattern buffers, 96 KB for the display lists, 32 KB for USB audio TX buffer, and the pool above
-const uint32_t SAMPLE_MEMORY_SIZE = ((60 * 1024 - 64 - 96 - 32) * 1024) - PSYN_RAM_POOL_SIZE;
+// ~53 MB: 60 MB minus 64 KB for pattern buffers, 96 KB for the display lists, 32 KB for USB audio TX buffer,
+// 768 KB for the insert effects (delay lines, reverb pool and state, CE-CC fork), and the pool above
+const uint32_t SAMPLE_MEMORY_SIZE = ((60 * 1024 - 64 - 96 - 32 - 768) * 1024) - PSYN_RAM_POOL_SIZE;
 #endif
 
 const uint32_t DELAY_MEMORY_SIZE = (3 * 512 * 1024);               // 1,5 MB
@@ -118,6 +119,24 @@ static constexpr int kSynthMacrosCount = 6;
 static constexpr int kCCMinValue = 0;
 static constexpr int kCCMidValue = 63;
 static constexpr int kCCMaxValue = 127;
+
+// Insert effect slots (from Tracker Enhanced's realtime-effects): 8 sample tracks, 3 synth parts and
+// the master. type is an insertfx::Type (append-only). Not part of the project file: they live in
+// mtInsertSlots and the "inserts" file beside it (FileManager/InsertsFile), so projects stay
+// readable by stock CE.
+static constexpr int kInsertChannels = 12;
+static constexpr int kInsertSlots = 3;
+static constexpr int kInsertParams = 16;
+// No member defaults on purpose: instances live in EXTERNAL_RAM, and a default would give them a
+// global initialiser that writes the SDRAM before main() has set the SDRAM controller up (the firmware
+// then hangs at boot). Use strInsertSlot{} for an empty slot; insertsFile::clear() empties them all.
+struct strInsertSlot
+{
+    uint8_t type;
+    uint8_t reserved;
+    int16_t params[kInsertParams];
+};
+extern strInsertSlot mtInsertSlots[kInsertChannels][kInsertSlots];
 
 const uint8_t MIDI_INSTRUMENTS_START_IDX = kSampleInstrumentsCount;
 const uint8_t SYNTH_INSTRUMENTS_START_IDX = MIDI_INSTRUMENTS_START_IDX + kMidiInstrumentsCount;
@@ -1198,6 +1217,7 @@ struct strMtConfig
         uint8_t cassetteHiss = 15;
         uint8_t cassetteDropout = 20;
         uint8_t cassetteWet = 100;
+        uint8_t cassetteStereo = 0; // added after the others: older configs keep 0, one tape head
 
     } common;
 

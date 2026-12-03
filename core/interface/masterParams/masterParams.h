@@ -9,6 +9,19 @@
 #undef MAX_SELECT_NODES
 #define MAX_SELECT_NODES 7
 
+// One column of the Cassette page: the config value it edits (nullptr: empty column), its label, the
+// value Delete restores, and whether it is an on/off switch (shown as On/Off with a full or empty bar).
+struct strCassetteSlot
+{
+    uint8_t strMtConfig::strCommonValues::*field;
+    const char* name;
+    uint8_t defaultValue;
+    bool isSwitch;
+};
+static constexpr uint8_t kCassetteColumns = 6; // per page; button 7 switches page, button 8 is Back
+static constexpr uint8_t kCassettePageButton = 6;
+extern const strCassetteSlot cassetteSlots[2][kCassetteColumns]; // [page][column]
+
 class cMasterParams : public ModuleBase
 {
 
@@ -77,12 +90,41 @@ class cMasterParams : public ModuleBase
     // EQ
     void showEqualizerScreen();
     void showEqualizerBand(uint8_t n);
+    // Inserts (masterInserts.cpp, from Tracker Enhanced): label 0 channel, 1 slot, 2 effect, 3 page,
+    // 4-7 parameters
+    void switchToInserts();
+    void setFramePlaces(uint8_t count, uint8_t start);
+    void showInsertsScreen();
+    void showInsertsValues();
+    void insertsSelect(uint8_t place);
+    void insertsMove(int8_t direction);
+    void insertsChange(int16_t value);
+    void insertsClear();
+    uint8_t insertsChannel = 0;
+    uint8_t insertsSlot = 0;
+    uint8_t insertsPage = 0;
+    uint8_t selectedPlaceInserts = 2;
+    hControl eqCurveControl = -1;
+    void insertsRefreshMeters(); // from update(): levels and gain reduction on the bars
+    void hideInsertsControls();  // when leaving the page
+
+    // Cassette (Shift + Delay on the master page). Two pages of six columns, a Page button and Back.
+    void showCassetteScreen();
+    void showCassetteLayer(); // the current page: title, columns, Page button, frame
+    uint8_t getCassetteColumnCount() const; // used columns on the current page
+    void showCassetteValue(uint8_t col);
+    void showDelayCassetteLabel();
+    void changeCassetteValue(uint8_t col, int16_t delta);
+    void setDefaultCassetteValue(uint8_t col);
+    void refreshCassetteFrame();
+    void switchToCassetteScreen();
 
     enum displayMode
     {
         masterValues,
         mixer,
-        mixerDelayReverb
+        mixerDelayReverb,
+        inserts,
     };
 
     displayMode displayType = displayMode::masterValues;
@@ -115,6 +157,7 @@ class cMasterParams : public ModuleBase
     uint8_t selectedPlaceReverb;
     uint8_t selectedPlaceLimiter;
     uint8_t selectedPlaceEqualizer;
+    uint8_t selectedPlaceCassette;
 
     bool isDelayScreen;
     bool isDelayScreenBeforeMasterPress;
@@ -124,6 +167,9 @@ class cMasterParams : public ModuleBase
     bool isLimiterScreenBeforeMasterPress;
     bool isEqualizerScreen;
     bool isEqualizerScreenBeforeMasterPress;
+    bool isCassetteScreen;
+    bool isCassetteScreenBeforeMasterPress;
+    uint8_t cassettePage = 0; // Cassette page shown: 0 or 1
     uint8_t selectedPlaceBeforeMasterPress;
     bool showMasterVolumeOnHold;
     // mixer
@@ -423,6 +469,7 @@ class cMasterParams : public ModuleBase
     char gainReduceVal[12];
 
     char eqBandAdjustment[5][12];
+    char cassetteVal[7][4];
 
     //----------------------------------
 
