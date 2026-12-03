@@ -18,10 +18,12 @@ struct strInsertsOverview
     const char* cell[kRows][kCols];
     uint8_t family[kRows][kCols];
     uint8_t selRow, selCol;
+    int8_t meter; // 0..100 down the strip on the right (gain reduction), -1: none
 };
 
 // colors: 0 background, 1 empty slot, 2 channel name, 3 selected channel name and slot frame,
-// 4 text on a filled slot, 5.. one per family from 1 (kFamilies - 1 of them)
+// 4 text on a filled slot, 5.. one per family from 1 (kFamilies - 1 of them). The rows fill the
+// height; a strip on the right shows meter.
 class cInsertsOverview : public cDisplayControl
 {
   public:

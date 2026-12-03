@@ -261,7 +261,7 @@ void cMasterParams::initDisplayControls()
     overviewProperties.x = (800 / 8) * 2 + 2;
     overviewProperties.y = 29;
     overviewProperties.w = (800 / 8) * 2 - 3;
-    overviewProperties.h = 12 * 24;
+    overviewProperties.h = 394;
     overviewProperties.data = insertsOverviewData();
     insertsOverviewControl = display.createControl<cInsertsOverview>(&overviewProperties);
     display.setControlHide(insertsOverviewControl);

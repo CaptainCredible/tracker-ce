@@ -1,4 +1,5 @@
 #include "Platform.h"
+#include "patternImages.h"
 #include "fileManagerDefs.h"
 #include "log.h"
 #include "mtAudioEngine.h"
@@ -53,6 +54,7 @@ void cFileManager::init(FileSystem* fileSystem, Synth* synth, bool stereoSampleM
     patternsMetadata.init(fileSystem);
     insertsFile::clear();
     subPatterns::clearAll();
+    patternImages::clearAll(); // CE-CC: the song grid's images, read again
     FileManagerOperation::init(fileSystem);
 
     this->stereoSampleMode = stereoSampleMode;

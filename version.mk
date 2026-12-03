@@ -19,7 +19,7 @@ PLUS_VER_BETA      := true
 # Tracker Mini (IMX)
 MINI_VER_MAJOR     := 1
 MINI_VER_MINOR     := 1
-MINI_VER_PATCH     := 17
+MINI_VER_PATCH     := 21
 MINI_VER_BETA      := true
 
 ORIGINAL_BETA_SUFFIX := $(if $(filter true,$(ORIGINAL_VER_BETA)),b,)

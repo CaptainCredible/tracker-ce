@@ -143,6 +143,10 @@ void cSongEditor::refreshAddSlotLabel(bool isButtonPressed)
         display.setControlText2(label[3], "Slot");
     }
     display.refreshControl(label[3]);
+
+    // CE-CC: with Shift the << Pattern >> buttons set the pattern's length
+    display.setControlText(label[5], isButtonPressed ? "Length" : "Pattern");
+    display.refreshControl(label[5]);
 }
 
 void cSongEditor::showDefaultScreen()

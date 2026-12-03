@@ -65,6 +65,7 @@ const char cWorkspaceSamplesFilesFormat[] = "Workspace/samples/instr%02d.wav";
 const char cWorkspacePatternsMetadataFilePath[] = "Workspace/patterns/patternsMetadata";
 const char cWorkspaceInsertsFilePath[] = "Workspace/inserts"; // CE-CC: insert effect settings
 const char cWorkspaceSubPatternsFilePath[] = "Workspace/subpatterns"; // CE-CC: sub-patterns
+const char cWorkspaceClipboardPath[] = "Workspace/clipboard"; // CE-CC: song editor copy/paste
 
 const char cDefaultProjectsPath[] = "Projects";
 const char cProjectsPathFormat[] = "%s/%s";

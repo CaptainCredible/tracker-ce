@@ -48,8 +48,24 @@ uint8_t channelAtPickerPos(int pos)
     return pos == 0 ? kMasterChannel : static_cast<uint8_t>(pos - 1);
 }
 
-// The gain reduction bar sits in the Effect column under the overview.
-constexpr int16_t kOverviewBottom = 29 + 12 * 24;
+// The overview's rows run the other way: Master at the bottom, the last synth at the top, so the
+// big + key goes up the grid.
+uint8_t overviewRowOfPickerPos(int pos)
+{
+    return static_cast<uint8_t>(kInsertChannels - 1 - pos);
+}
+
+// The frame: around a column, but only around the label under the overview (Effect and Page).
+const uint16_t kFramePlaces[8][4] = {
+    { 0 + 1, 31, 800 / 8 - 3, 391 },
+    { (800 / 8) * 1 + 1, 31, 800 / 8 - 3, 391 },
+    { (800 / 8) * 2 + 1, 424, 800 / 8 - 3, 54 },
+    { (800 / 8) * 3 + 1, 424, 800 / 8 - 3, 54 },
+    { (800 / 8) * 4 + 1, 31, 800 / 8 - 3, 391 },
+    { (800 / 8) * 5 + 1, 31, 800 / 8 - 3, 391 },
+    { (800 / 8) * 6 + 1, 31, 800 / 8 - 3, 391 },
+    { (800 / 8) * 7 + 1, 31, 800 / 8 - 3, 391 },
+};
 
 constexpr float kMeterFloorDb = -48.0f;
 constexpr float kMaxReductionDb = 24.0f;
@@ -190,9 +206,6 @@ void cMasterParams::showInsertsScreen()
     display.setControlValue(bgLabel, 255);
     display.refreshControl(bgLabel);
 
-    display.setControlPosition(barControl[kPlaceEffect], (800 / 8) * kPlaceEffect + 2, kOverviewBottom + 6);
-    display.setControlSize(barControl[kPlaceEffect], 800 / 8 - 3, 29 + 394 - (kOverviewBottom + 6));
-
     if (insertsOverviewControl >= 0)
     {
         const auto& theme = display.getTheme();
@@ -212,6 +225,10 @@ void cMasterParams::showInsertsScreen()
     }
 
     setFramePlaces(kPlaces, selectedPlaceInserts);
+    for (uint8_t i = 0; i < kPlaces; i++)
+    {
+        frameData.places[i] = &kFramePlaces[i][0];
+    }
 
     showInsertsValues();
     display.synchronizeRefresh();
@@ -270,7 +287,7 @@ void cMasterParams::showInsertsValues()
     {
         bool show = i <= kPlaceSlot;
         if (i == kPlaceEffect)
-            show = dynamics;
+            show = false; // the overview is there; gain reduction is its meter strip
         else if (i >= kPlaceFirstParam)
             show = !eq && insertsPage * kParamsPerPage + (i - kPlaceFirstParam) < d.count;
         display.setControlStyle(barControl[i],
@@ -324,8 +341,9 @@ void cMasterParams::showInsertsValues()
     {
         for (int row = 0; row < kInsertChannels; row++)
         {
-            const uint8_t ch = channelAtPickerPos(row);
-            overview.rowName[row] = kRowNames[row];
+            const int pos = kInsertChannels - 1 - row; // see overviewRowOfPickerPos
+            const uint8_t ch = channelAtPickerPos(pos);
+            overview.rowName[row] = kRowNames[pos];
             for (int s = 0; s < strInsertsOverview::kCols; s++)
             {
                 const uint8_t type = mtInsertSlots[ch][s].type;
@@ -335,8 +353,9 @@ void cMasterParams::showInsertsValues()
                 overview.family[row][s] = on ? static_cast<uint8_t>(od.family) : 0;
             }
         }
-        overview.selRow = static_cast<uint8_t>(pickerPosOfChannel(insertsChannel));
+        overview.selRow = overviewRowOfPickerPos(pickerPosOfChannel(insertsChannel));
         overview.selCol = insertsSlot;
+        overview.meter = dynamics ? 0 : -1;
         display.refreshControl(insertsOverviewControl);
     }
 
@@ -366,12 +385,15 @@ void cMasterParams::insertsRefreshMeters()
     display.refreshControl(barControl[kPlaceSlot]);
 
     const strInsertSlot& slot = mtInsertSlots[insertsChannel][insertsSlot];
-    if (insertfx::isDynamics(static_cast<insertfx::Type>(slot.type)))
+    if (insertfx::isDynamics(static_cast<insertfx::Type>(slot.type)) && insertsOverviewControl >= 0)
     {
         const float gr = insertfx::gainReductionDb(id, insertsSlot);
-        display.setControlValue(barControl[kPlaceEffect],
-                                static_cast<int>(std::min(gr / kMaxReductionDb, 1.0f) * 100.0f));
-        display.refreshControl(barControl[kPlaceEffect]);
+        const int8_t meter = static_cast<int8_t>(std::min(gr / kMaxReductionDb, 1.0f) * 100.0f);
+        if (meter != overview.meter)
+        {
+            overview.meter = meter;
+            display.refreshControl(insertsOverviewControl);
+        }
     }
 }
 

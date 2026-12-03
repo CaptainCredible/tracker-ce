@@ -1662,6 +1662,12 @@ void cPatternEditor::showActionButtonPage3Labels()
     const uint8_t usedButtons = sequencer.isSubPatternEditing() ? 4 : 3;
     if (usedButtons == 4)
     {
+        // no pattern or track name to edit here
+        for (uint8_t i = 0; i < 2; i++)
+        {
+            display.setControlText(label[i], "");
+            display.setControlText2(label[i], "");
+        }
         display.setControlText(label[3], "Preview");
         display.setControlColors(label[3], display.getTheme().activeButtonLabelsColors);
         display.setControlData(label[3], &labelDataGreen);
@@ -1674,7 +1680,8 @@ void cPatternEditor::showActionButtonPage3Labels()
           label[i],
           controlStyleCenterX | controlStyleCenterY | controlStyleFont3 | controlStyleShow |
             (i == 7 ? controlStyleSpecialFx2
-                    : (i < usedButtons ? (display.getTheme().patternEditorBottomButtonsLines
+                    : (i < usedButtons && (usedButtons == 3 || i >= 2)
+                         ? (display.getTheme().patternEditorBottomButtonsLines
                                   ? controlStyleSpecialFx
                                   : 0)
                              : 0)));

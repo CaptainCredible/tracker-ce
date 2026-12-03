@@ -5437,8 +5437,12 @@ void cPatternEditor::setActionButtonPage3Funct()
 {
     ip->clearButtonsRange(interfaceButton0, interfaceButton6);
 
-    ip->setButtonObj(interfaceButton0, buttonPress, functNamePattern);
-    ip->setButtonObj(interfaceButton1, buttonPress, functNameTrack);
+    // CE-CC: a sub-pattern page has no pattern or track name to edit
+    if (!sequencer.isSubPatternEditing())
+    {
+        ip->setButtonObj(interfaceButton0, buttonPress, functNamePattern);
+        ip->setButtonObj(interfaceButton1, buttonPress, functNameTrack);
+    }
     ip->setButtonObj(interfaceButton2, buttonPress, functGrid);
     if (sequencer.isSubPatternEditing())
     {

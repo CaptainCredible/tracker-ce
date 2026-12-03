@@ -309,7 +309,15 @@ class cFileManager
                         uint8_t destPatternIdx,
                         uint8_t trackStartSrc,
                         uint8_t trackStartDest,
-                        uint8_t tracksNum);
+                        uint8_t tracksNum,
+                        const char* srcPatternsFolder = nullptr);
+    // CE-CC: the song editor's clipboard: copy saves the copied patterns here (as they are then),
+    // paste reads them from here, so neither deleting nor overlapping the source loses them.
+    void snapshotSongPattern(uint8_t patternIdx);
+    // CE-CC: reads a pattern file only to work out its song grid images (patternImages.h).
+    bool readPatternImages(uint8_t patternIdx);
+    // CE-CC: the song editor's Length: a pattern's length in steps (1 to 128), with undo.
+    void setPatternLength(uint8_t patternIdx, uint8_t steps);
     void deleteTracks(char* currentProjectPath,
                       uint8_t srcPatternIdx,
                       uint8_t trackStartSrc,

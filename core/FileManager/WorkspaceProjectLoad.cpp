@@ -1,4 +1,5 @@
 #include "WorkspaceProjectLoad.h"
+#include "patternImages.h"
 #include "InsertsFile.h"
 #include "SubPatternsFile.h"
 #include "mtAudioEngine.h"
@@ -192,6 +193,7 @@ void WorkspaceProjectLoad::loadProjectFromWorkspaceFinish()
 
     insertsFile::loadFromWorkspace(newFileManager.getFileSystem());
     subPatternsFile::loadFromWorkspace(newFileManager.getFileSystem());
+    patternImages::clearAll(); // CE-CC: the song grid's images, read again
     if (insertsFile::adoptLegacyMasterCassette())
     {
         newFileManager.setProjectStructChanged(); // saves the inserts file with the new slot

@@ -3,6 +3,7 @@
 #include "displayControls.h"
 #include "songPlayerControl.h"
 #include <algorithm>
+#include <stdio.h>
 #include <string.h>
 
 #define TOTAL_BLOCKS_WIDTH 486
@@ -12,6 +13,32 @@
 
 #define MAX_BLOCKS_VISIBLE   32
 #define MAX_PATTERNS_VISIBLE 12
+
+// CE-CC: a block's colour from its fingerprint: 24 hues at two brightnesses, soft enough to read
+// the bar on.
+static uint32_t blockImageColor(uint16_t hash)
+{
+    const int hue = (hash % 24) * 15;         // degrees
+    const float v = (hash & 0x100) ? 0.95f : 0.72f;
+    const float s = 0.55f;
+    const float c = v * s;
+    const int sector = hue / 60;
+    const float f = (hue % 60) / 60.0f;
+    const float x = c * (sector % 2 == 0 ? f : 1.0f - f);
+    float r = 0, g = 0, b = 0;
+    switch (sector)
+    {
+        case 0: r = c; g = x; break;
+        case 1: r = x; g = c; break;
+        case 2: g = c; b = x; break;
+        case 3: g = x; b = c; break;
+        case 4: r = x; b = c; break;
+        default: r = c; b = x; break;
+    }
+    const float m = v - c;
+    auto to8 = [m](float u) { return static_cast<uint32_t>((u + m) * 255.0f + 0.5f); };
+    return (to8(r) << 16) | (to8(g) << 8) | to8(b);
+}
 
 static uint16_t calcBlockWidth(int allTracksCount)
 {
@@ -221,6 +248,22 @@ void cSongPlayer::update3()
     drawProgressLine();
 }
 
+// CE-CC: a pattern's length, dimmer, at the right of its row in the list (every way the list is
+// drawn, still or moving, so it does not flicker).
+void cSongPlayer::drawPatternLength(int16_t xRight, int16_t y, uint8_t patternNum)
+{
+    if (controlData->patternLengths == nullptr || patternNum == 0 ||
+        controlData->patternLengths[patternNum - 1] == 0)
+    {
+        return;
+    }
+    char lengthText[6];
+    snprintf(lengthText, sizeof(lengthText), "L%d", controlData->patternLengths[patternNum - 1]);
+    API_COLOR(colors[2]);
+    API_CMD_TEXT(xRight, y, font->handle, OPT_CENTERY | OPT_RIGHTX, lengthText);
+    API_COLOR(colors[0]);
+}
+
 void cSongPlayer::showList()
 {
     if (list == nullptr)
@@ -313,6 +356,7 @@ void cSongPlayer::showList()
                            font->handle,
                            textStyle | OPT_CENTERY,
                            *(list->data + (i + textListPos)));
+            drawPatternLength(x_pos + w_bar - 12, y_pos + (i * h_row), *(list->data + (i + textListPos)));
 
             if (list->names != nullptr)
             {
@@ -486,6 +530,7 @@ void cSongPlayer::showList()
                                    font->handle,
                                    textStyle | OPT_CENTERY,
                                    *(list->data + (i + textListPos)));
+                    drawPatternLength(x_pos + w_bar - 12, y_pos + (i * h_row), *(list->data + (i + textListPos)));
 
                     if (list->names != nullptr)
                     {
@@ -522,6 +567,7 @@ void cSongPlayer::showList()
                                    font->handle,
                                    textStyle | OPT_CENTERY,
                                    *(list->data + (i + table_offset)));
+                    drawPatternLength(x_pos + w_bar - 12, y_pos + (i * h_row), *(list->data + (i + table_offset)));
 
                     if (list->names != nullptr)
                     {
@@ -554,6 +600,7 @@ void cSongPlayer::showList()
                                font->handle,
                                textStyle | OPT_CENTERY,
                                *(list->data + (i + textListPos)));
+                drawPatternLength(x_pos + w_bar - 12, y_pos + (i * h_row), *(list->data + (i + textListPos)));
 
                 if (list->names != nullptr)
                 {
@@ -750,11 +797,25 @@ void cSongPlayer::fillBlocks()
             }
             else
             {
-                if (track < controlData->normalTracksCount
-                      ? controlData->normalTracksMute[track]
-                      : controlData->midiTracksMute[track - controlData->normalTracksCount])
+                const bool muted =
+                  track < controlData->normalTracksCount
+                    ? controlData->normalTracksMute[track]
+                    : controlData->midiTracksMute[track - controlData->normalTracksCount];
+                const strBlockImage* img =
+                  controlData->blockImages != nullptr
+                    ? &controlData->blockImages[(controlData->songData[textListPos + pattern] - 1) *
+                                                  controlData->blockImagesStride +
+                                                track]
+                    : nullptr;
+                const bool hasImage = img != nullptr && img->hash != 0;
+
+                if (muted)
                 {
                     API_COLOR(colors[7]);
+                }
+                else if (hasImage)
+                {
+                    API_COLOR(blockImageColor(img->hash));
                 }
                 else
                 {
@@ -762,6 +823,27 @@ void cSongPlayer::fillBlocks()
                 }
                 API_VERTEX2F((localX), (localY + 1));
                 API_VERTEX2F((localX + blockWidth - 1), (localY + BLOCK_HEIGHT - 1));
+
+                // CE-CC: the content bar: first to last used step, as high as the average pitch
+                if (hasImage)
+                {
+                    constexpr int kBarH = 4, kInset = 2;
+                    const int span = blockWidth - 1 - 2 * kInset;
+                    const int x1 = localX + kInset + span * img->first / 255;
+                    int x2 = localX + kInset + span * img->last / 255;
+                    if (x2 < x1 + 2)
+                    {
+                        x2 = x1 + 2;
+                    }
+                    const int travel = BLOCK_HEIGHT - 2 - 2 * kInset - kBarH;
+                    const int y1 = img->pitch == strBlockImage::kNoPitch
+                                     ? localY + BLOCK_HEIGHT - 1 - kInset - kBarH
+                                     : localY + 1 + kInset +
+                                         travel * (96 - std::clamp<int>(img->pitch, 24, 96)) / 72;
+                    API_COLOR(0x161616);
+                    API_VERTEX2F(x1, y1);
+                    API_VERTEX2F(x2, y1 + kBarH);
+                }
             }
 
             calculateSelection(

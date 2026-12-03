@@ -130,6 +130,10 @@ class cSongEditor : public ModuleBase
     elapsedMillis songPlayerRefreshTimer;
 
     song_selection_t copyCurrentData;
+    uint8_t copiedPatterns[SONG_MAX]; // CE-CC: the pattern at each copied position, when copied
+    void snapshotCopiedPatterns();
+    void changeSelectedPatternLength(int direction);
+    void readNextPatternImages();
     uint8_t isSomethingCopied = 0;
     uint8_t isCopyingInProgress = 0;
     bool clearSelectionAfterCopying = false;

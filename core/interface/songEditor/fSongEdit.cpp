@@ -1,5 +1,7 @@
 #include "core/interfaceMenuPopup.h"
 #include "fileManager.h"
+#include "fileManagerDefs.h"
+#include "patternImages.h"
 #include "songEditor/songEditor.h"
 
 #include "core/interfacePopups.h"
@@ -137,13 +139,36 @@ void cSongEditor::update()
     tapTempo_update();
     refreshCopyPasting();
     refreshDeleting();
+    readNextPatternImages();
+}
+
+// CE-CC: the song grid's block images of patterns not read since the project was opened, one
+// pattern file per update while nothing else is going on; the grid is redrawn after each.
+void cSongEditor::readNextPatternImages()
+{
+    if (isBusy || isCopyingInProgress || sequencer.isPlay())
+    {
+        return;
+    }
+    const uint8_t songLength = songPlayerData.songLength;
+    for (int pos = 0; pos < songLength && pos < SONG_MAX; pos++)
+    {
+        const uint8_t pattern = mtProject.song.playlist[pos];
+        if (pattern == 0 || patternImages::isKnown(pattern))
+        {
+            continue;
+        }
+        newFileManager.readPatternImages(pattern); // its images and its length
+        refreshSongPlayerControl();
+        return;
+    }
 }
 
 void cSongEditor::start(uint32_t options)
 {
     moduleRefresh = 1;
     lastSongListPos = -1;
-    isSomethingCopied = 0;
+    // CE-CC: the copied block is a snapshot (Workspace/clipboard), so it stays copied
 
     pressedSongButton = false;
     exitOnButtonRelease = 0;
@@ -372,6 +397,15 @@ static void functIncPattern(uint8_t state)
     {
         return;
     }
+    // CE-CC: with Shift, << Length >>: the selected slot's pattern length (it says why it cannot)
+    if (SE->buttons->isButtonPressed(interfaceButtonShift))
+    {
+        if (state == buttonPress)
+        {
+            SE->changeSelectedPatternLength(1);
+        }
+        return;
+    }
     if (!SE->editMode)
     {
         return;
@@ -381,14 +415,7 @@ static void functIncPattern(uint8_t state)
         return;
     }
 
-    if (SE->buttons->isButtonPressed(interfaceButtonShift))
-    {
-        SE->changeSelectedPlayListPattern(10);
-    }
-    else
-    {
-        SE->changeSelectedPlayListPattern(1);
-    }
+    SE->changeSelectedPlayListPattern(1);
 
     SE->selectedPlace = 1;
     SE->activateLabelsBorder();
@@ -404,6 +431,15 @@ static void functDecPattern(uint8_t state)
     {
         return;
     }
+    // CE-CC: with Shift, << Length >>: the selected slot's pattern length (it says why it cannot)
+    if (SE->buttons->isButtonPressed(interfaceButtonShift))
+    {
+        if (state == buttonPress)
+        {
+            SE->changeSelectedPatternLength(-1);
+        }
+        return;
+    }
     if (!SE->editMode)
     {
         return;
@@ -413,14 +449,7 @@ static void functDecPattern(uint8_t state)
         return;
     }
 
-    if (SE->buttons->isButtonPressed(interfaceButtonShift))
-    {
-        SE->changeSelectedPlayListPattern(-10);
-    }
-    else
-    {
-        SE->changeSelectedPlayListPattern(-1);
-    }
+    SE->changeSelectedPlayListPattern(-1);
 
     SE->selectedPlace = 1;
     SE->activateLabelsBorder();
@@ -1037,6 +1066,9 @@ void cSongEditor::readSong()
     songPlayerData.midiTracksNamesBuffLen = TRACK_NAME_LENGTH + 1;
     songPlayerData.list = &patternsList;
     songPlayerData.songData = mtProject.song.playlist;
+    songPlayerData.blockImages = &patternImages::table[0][0];
+    songPlayerData.blockImagesStride = kAllTracks;
+    songPlayerData.patternLengths = patternImages::lengths;
     songPlayerData.normalPatternsBitmask = mtProject.values.allPatternsBitmask;
     songPlayerData.midiPatternsBitmask = mtProject.values.allPatternsBitmaskMidi;
     songPlayerData.normalTracksMute = mtProject.values.trackMute;
@@ -1174,6 +1206,69 @@ void cSongEditor::setDefaultGlobalTempo()
     // TODO: podpiąć afektowanie aktulanego odtwarzania
 
     showTempoValue();
+}
+
+// CE-CC: the length of the pattern in the selected slot, to the next of the pattern editor's lengths
+// (1, 2, 4, 8, 16, 32, 48, 64, 80, 96, 128). Every slot with that pattern changes with it.
+void cSongEditor::changeSelectedPatternLength(int direction)
+{
+    if (!editMode)
+    {
+        mtPopups.show(0, "Length: turn on edit mode first");
+        return;
+    }
+    if (isBusy || sequencer.getSeqState() != Sequencer::SEQ_STATE_STOP)
+    {
+        mtPopups.show(0, "Length: stop playback first");
+        return;
+    }
+    static constexpr uint8_t kLengths[] = { 1, 2, 4, 8, 16, 32, 48, 64, 80, 96, 128 };
+    const uint8_t pattern = mtProject.song.playlist[selectedSongPosition];
+    if (pattern == 0)
+    {
+        return;
+    }
+    if (!patternImages::isKnown(pattern) || patternImages::lengths[pattern - 1] == 0)
+    {
+        newFileManager.readPatternImages(pattern);
+    }
+    const int current = patternImages::lengths[pattern - 1];
+    int next = current;
+    if (direction > 0)
+    {
+        for (uint8_t l : kLengths)
+        {
+            if (l > current)
+            {
+                next = l;
+                break;
+            }
+        }
+    }
+    else
+    {
+        for (int i = static_cast<int>(sizeof(kLengths)) - 1; i >= 0; i--)
+        {
+            if (kLengths[i] < current)
+            {
+                next = kLengths[i];
+                break;
+            }
+        }
+    }
+    if (next == current || next == 0)
+    {
+        mtPopups.show(0, direction > 0 ? "Length: 128 steps at most" : "Length: 1 step at least");
+        return;
+    }
+
+    newFileManager.setPatternLength(pattern, static_cast<uint8_t>(next));
+    if (pattern == mtProject.values.actualPattern)
+    {
+        patternEditor.changeActualPattern(0); // reload it in RAM
+    }
+    refreshPatternsList();
+    refreshSongPlayerControl();
 }
 
 void cSongEditor::changeSelectedPlayListPattern(int value)
@@ -1570,8 +1665,8 @@ static void refreshCopyPasting()
         mtPopups.changePopupProgress(SE->currentCopyElement * 100 / SE->copyElementMax);
         display.processDisplayUpdateImmediate();
 
-        uint8_t source =
-          mtProject.song.playlist[SE->copyCurrentData.startSongPosition + SE->currentCopyElement];
+        // CE-CC: the pattern copied at that position, read from its snapshot
+        uint8_t source = SE->copiedPatterns[SE->currentCopyElement];
         uint8_t destination =
           mtProject.song
             .playlist[SE->songPlayerData.selection.startSongPosition + SE->currentCopyElement];
@@ -1583,7 +1678,8 @@ static void refreshCopyPasting()
                                           destination,
                                           SE->copyCurrentData.startTrack,
                                           SE->songPlayerData.selection.startTrack,
-                                          SE->copyCurrentData.trackSelectionLength);
+                                          SE->copyCurrentData.trackSelectionLength,
+                                          cWorkspaceClipboardPath);
         }
 
         SE->currentCopyElement++;
@@ -1618,14 +1714,57 @@ static void functCopy()
     {
         SE->isSomethingCopied = 1;
         memcpy(&SE->copyCurrentData, &SE->songPlayerData.selection, sizeof(song_selection_t));
+        SE->snapshotCopiedPatterns();
     }
     else if (SE->selectedPlace == 1)
     {
         SE->isSomethingCopied = 1;
         SE->selectSongPosition(SE->selectedSongPosition);
         memcpy(&SE->copyCurrentData, &SE->songPlayerData.selection, sizeof(song_selection_t));
+        SE->snapshotCopiedPatterns();
 
         SE->songPlayerData.selection.isActive = 0;
+    }
+}
+
+// CE-CC: copy keeps the copied patterns as they are now (Workspace/clipboard) and which pattern sat
+// at each copied position, so a paste after deleting or overwriting the source, or onto a block
+// overlapping it, still pastes what was copied.
+void cSongEditor::snapshotCopiedPatterns()
+{
+    newFileManager.saveWorkspacePatternNow(mtProject.values.actualPattern); // the edits in RAM first
+
+    const uint8_t count = copyCurrentData.patternSelectionLength;
+    for (int i = 0; i < count; i++)
+    {
+        const int pos = copyCurrentData.startSongPosition + i;
+        copiedPatterns[i] = pos < SONG_MAX ? mtProject.song.playlist[pos] : 0;
+    }
+
+    for (int i = 0; i < count; i++)
+    {
+        const uint8_t pattern = copiedPatterns[i];
+        bool seen = false;
+        for (int k = 0; k < i && !seen; k++)
+        {
+            seen = copiedPatterns[k] == pattern;
+        }
+        if (pattern == 0 || seen)
+        {
+            continue;
+        }
+        if (count > 4)
+        {
+            mtPopups.showProgressPopup("Copying");
+            mtPopups.changePopupProgress(i * 100 / count);
+            display.processDisplayUpdateImmediate();
+        }
+        newFileManager.snapshotSongPattern(pattern);
+    }
+    if (count > 4)
+    {
+        mtPopups.hideProgressPopup();
+        refreshSongPlayerControl();
     }
 }
 
@@ -1643,6 +1782,7 @@ static void functPaste()
             SE->currentCopyElement = 0;
 
             SE->isBusy = 1;
+            newFileManager.saveWorkspacePatternNow(mtProject.values.actualPattern); // CE-CC: RAM edits first
             SE->isCopyingInProgress = 1;
             SE->copyElementMax = SE->copyCurrentData.patternSelectionLength;
 
@@ -1666,6 +1806,7 @@ static void functPaste()
         SE->currentCopyElement = 0;
 
         SE->isBusy = 1;
+        newFileManager.saveWorkspacePatternNow(mtProject.values.actualPattern); // CE-CC: RAM edits first
         SE->isCopyingInProgress = 1;
         SE->copyElementMax = SE->copyCurrentData.patternSelectionLength;
 
@@ -1738,6 +1879,7 @@ static void functDelete()
         SE->currentDeleteElement = 0;
 
         SE->isBusy = 1;
+        newFileManager.saveWorkspacePatternNow(mtProject.values.actualPattern); // CE-CC: RAM edits first
         SE->isDeletingInProgress = 1;
         SE->deleteElementMax = SE->songPlayerData.selection.patternSelectionLength;
     }

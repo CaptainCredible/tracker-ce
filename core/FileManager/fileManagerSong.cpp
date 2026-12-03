@@ -4,6 +4,7 @@
 #include "core/interfacePopups.h"
 
 #include "fileManager.h"
+#include "patternImages.h"
 
 // uint8_t patternToLoad = 0;
 
@@ -74,18 +75,26 @@ void cFileManager::copySongTracks(char* currentProjectPath,
                                   uint8_t destPaternIdx,
                                   uint8_t trackStartSrc,
                                   uint8_t trackStartDest,
-                                  uint8_t tracksNum)
+                                  uint8_t tracksNum,
+                                  const char* srcPatternsFolder)
 {
     bool status = false;
     char currentPath[PATCH_SIZE];
     Sequencer::strPattern* srcPattern = &songTrackCopy[0];
     Sequencer::strPattern* destPattern = &songTrackCopy[1];
 
-    snprintf(currentPath,
-             sizeof(currentPath),
-             "%s/patterns/pattern_%02d.mtp",
-             currentProjectPath,
-             srcPatternIdx);
+    if (srcPatternsFolder != nullptr)
+    {
+        snprintf(currentPath, sizeof(currentPath), "%s/pattern_%02d.mtp", srcPatternsFolder, srcPatternIdx);
+    }
+    else
+    {
+        snprintf(currentPath,
+                 sizeof(currentPath),
+                 "%s/patterns/pattern_%02d.mtp",
+                 currentProjectPath,
+                 srcPatternIdx);
+    }
     status = readPatternFile(currentPath, srcPattern);
 
     if (!status)
@@ -162,6 +171,69 @@ void cFileManager::copySongTracks(char* currentProjectPath,
     writePatternFile(currentPath, destPattern);
 }
 
+void cFileManager::snapshotSongPattern(uint8_t patternIdx)
+{
+    if (patternIdx == 0)
+    {
+        return;
+    }
+    if (!fileSystem->exists(cWorkspaceClipboardPath))
+    {
+        fileSystem->mkdir(0, cWorkspaceClipboardPath);
+    }
+
+    char srcPath[PATCH_SIZE];
+    char destPath[PATCH_SIZE];
+    snprintf(srcPath, sizeof(srcPath), cWorkspacePatternFileFormat, patternIdx);
+    snprintf(destPath, sizeof(destPath), "%s/pattern_%02d.mtp", cWorkspaceClipboardPath, patternIdx);
+
+    if (readPatternFile(srcPath, &songTrackCopy[0]))
+    {
+        writePatternFile(destPath, &songTrackCopy[0]);
+    }
+    else if (fileSystem->exists(destPath))
+    {
+        // an empty (never saved) pattern: nothing to paste from it
+        fileSystem->remove(destPath);
+    }
+}
+
+bool cFileManager::readPatternImages(uint8_t patternIdx)
+{
+    char path[PATCH_SIZE];
+    snprintf(path, sizeof(path), cWorkspacePatternFileFormat, patternIdx);
+    if (!readPatternFile(path, &songTrackCopy[0]))
+    {
+        sequencer.clearPattern(&songTrackCopy[0]);
+    }
+    patternImages::update(patternIdx, &songTrackCopy[0]);
+    return true;
+}
+
+void cFileManager::setPatternLength(uint8_t patternIdx, uint8_t steps)
+{
+    if (patternIdx == 0 || steps == 0 || steps > Sequencer::MAXSTEP + 1)
+    {
+        return;
+    }
+    saveWorkspacePatternNow(mtProject.values.actualPattern); // the edits in RAM first
+
+    char path[PATCH_SIZE];
+    snprintf(path, sizeof(path), cWorkspacePatternFileFormat, patternIdx);
+    storeSongUndoRevision(patternIdx);
+
+    Sequencer::strPattern* pattern = &songTrackCopy[0];
+    if (!readPatternFile(path, pattern))
+    {
+        sequencer.clearPattern(pattern);
+    }
+    pattern->track[0].length = steps - 1;
+    sequencer.updateTrackLengths(pattern);
+    updatePatternBitmask(patternIdx, pattern);
+    setProjectStructChanged();
+    writePatternFile(path, pattern);
+}
+
 void cFileManager::deleteTracks(char* currentProjectPath,
                                 uint8_t srcPatternIdx,
                                 uint8_t trackStartSrc,
@@ -221,6 +293,8 @@ bool cFileManager::updatePatternBitmask(uint8_t patternIdx, Sequencer::strPatter
                           (mtProject.values.allPatternsBitmaskMidi[bitmaskIdx] << 8);
 
     uint8_t length = sourcePattern->track[0].length;
+
+    patternImages::update(patternIdx, sourcePattern); // CE-CC: the song grid's images
 
     for (uint8_t trackNum = 0; trackNum < kAllTracks; trackNum++)
     {

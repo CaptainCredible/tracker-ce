@@ -1,4 +1,5 @@
 #include "fileManagerDefs.h"
+#include "patternImages.h"
 #include "mtStructs.h"
 
 #include "mtSequencer.h"
@@ -26,6 +27,7 @@ bool cFileManager::createNewProjectInWorkspace()
     getDefaultProject(&mtProject);
     insertsFile::clear(); // clearWorkspace() above removed the inserts file
     subPatterns::clearAll(); // and the sub-patterns file
+    patternImages::clearAll(); // CE-CC: the song grid's images, read again
     engine.refreshInserts();
     mtProject.values.projectNotSavedFlag = 2; // nie zapiany do folderu Projects
     mtProject.values.actualPattern = 1;

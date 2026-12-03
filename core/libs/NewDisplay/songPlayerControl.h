@@ -1,6 +1,7 @@
 #ifndef LIBS_NEWDISPLAY_SONGPLAYER_H_
 #define LIBS_NEWDISPLAY_SONGPLAYER_H_
 
+#include "blockImage.h"
 #include "displayControls.h"
 
 typedef struct
@@ -70,6 +71,12 @@ typedef struct
     uint8_t normalTracksNamesBuffLen;
     uint8_t midiTracksNamesBuffLen;
 
+    // CE-CC: [(pattern - 1) * blockImagesStride + track], the track as the bitmask bit; null: plain
+    const strBlockImage* blockImages;
+    uint8_t blockImagesStride;
+    // CE-CC: [pattern - 1], its length in steps (0: not known), shown as L<length> in the list
+    const uint8_t* patternLengths;
+
 } player_data_t;
 
 //--------------------------------------------------------------------
@@ -98,6 +105,7 @@ class cSongPlayer : public cDisplayControl
 
   private:
     void showList();
+    void drawPatternLength(int16_t xRight, int16_t y, uint8_t patternNum);
     void drawTrackNames();
     void drawIcon(int pos, int row, int x, int y, int h);
     void fillBlocks();
