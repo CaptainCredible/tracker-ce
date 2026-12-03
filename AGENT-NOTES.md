@@ -13,11 +13,10 @@ This is Captain Credible's fork of Polyend's tracker-ce (`origin` = CaptainCredi
    macros 1-6. CC 16-19 set delay send, reverb send, panning and gain.
 2. **Captain Credible boot logo** (commit 5dd8884). `CCLOGO*.png` in the root are its untracked
    source images.
-3. **Cassette, a tape machine on the master bus.** See below.
-4. **Insert effects, ported from Tracker Enhanced** (not committed yet, built, not tested on
-   hardware). See below.
+3. **Cassette, a tape machine** (from LarkOS), now an insert effect. See below.
+4. **Insert effects, ported from Tracker Enhanced.** See below.
 
-## Cassette (committed, built, not yet tested on hardware)
+## Cassette (an insert effect since 1.1.8)
 
 A port of the Cassette effect from LarkOS, a closed-source community firmware for the Tracker Mini
 (https://lark-tracker.github.io/lark-os/). LarkOS's source is not published. Its author, u/-Arensi-,
@@ -27,30 +26,30 @@ gave permission on Reddit when Captain Credible asked for the source to get the 
 > out of there.
 
 That is what was done: the algorithm was reverse-engineered from `TrackerMini_LarkOS_1.0.3.ptf` and
-rewritten as clean C++. No LarkOS machine code was copied. `effect_cassette.h` credits LarkOS.
+rewritten as clean C++. No LarkOS machine code was copied. `fx/cassette.h` credits LarkOS.
 
 ### Files
 
-| File | Change |
+| File | What |
 | :--- | :--- |
-| `core/libs/Audio/effect_cassette.{h,cpp}` | New. `AudioEffectCassette`, a stereo `AudioStream` (2 in, 2 out). |
-| `core/AudioEngine/AudioOutput.{h,cpp}` | Owns `cassette`, declared before `limiter` so it updates first (no added latency). Connects cassette out 0/1 to limiter L/R input 0. Adds `getCassette()`. |
-| `core/AudioEngine/mtAudioEngine.cpp` | `connectMixerToOutput`: the tracks-and-sends mixer now feeds the cassette instead of the limiter. |
-| `core/source/mtStructs.h` | Ten `uint8_t` fields appended to the end of `mtConfig.common`: `cassetteEnable`, `cassetteDrive` through `cassetteWet`, then `cassetteStereo` (added 2026-12-03, last so older configs keep 0). They are 0-100 with in-class defaults. |
-| `core/source/mtConfig.{h,cpp}` | `resetCassetteConfig()`, called from `resetConfig()`. `checkConfig()` resets all ten if any is out of range. |
-| `core/interface/configEditor/configMenu.cpp` | New **Config > Cassette** group (10 items), after Metronome. `baseMenuGroupCount` is +1 on every platform. |
-| `core/interface/masterParams/*` | **Master Cassette page** (see below). |
+| `core/libs/Audio/fx/cassette.{h,cpp}` | The tape machine: `cassette::Machine` (plain data, see the boot trap below), `init`, `setParams`, `process(machine, tape, l, r, n)`. `r` may be null (mono). |
+| `core/libs/Audio/fx/insertFx.{h,cpp}` | Insert type `kCassette` (appended after `kReverb`), 9 parameters in `CassetteParam` order: Drive, Wow, Flutter, Hiss / Dropout, Stereo, Low cut, High cut / Mix (0-127). `State::tape` holds the machine; the slot's delay line (2 x 1024 floats) is its tape. |
+| `core/libs/Audio/fx/insertChannels.cpp` | `widensStereo()`: a Cassette with Stereo above 0 makes a mono channel stereo. |
+| `core/FileManager/InsertsFile.cpp` | `adoptLegacyMasterCassette()`, see below. |
 
-Signal path: tracks-and-sends mix -> **Cassette** -> limiter -> final mixer -> codec / USB / master
-stem. Individual stems are taken before the tape; master.wav has it.
-
-Settings are global (config), not per project, and every config-menu change is saved at once. The
-fields were appended to the end of the last config section. Older configs load: the per-section
-size prefixes mean they never reach the new bytes, so the defaults stay.
+History: 1.1.0-1.1.7 had Cassette as a global master effect (`AudioEffectCassette` between the master
+mix and the limiter, set in Config > Cassette and on a Shift + Delay master page). In 1.1.8 it became
+an insert effect, usable on any track, synth part or the master, saved per project. The global
+version, its config menu and its master page were removed. The ten `cassette*` fields stay at the end
+of `mtConfig.common` so configs keep their layout. On the first workspace load, if `cassetteEnable`
+is on, `insertsFile::adoptLegacyMasterCassette()` puts a Cassette with the same settings into the
+first free master slot, turns `cassetteEnable` off and saves the config (so it happens once). The
+rewrite was checked on the host: bit-identical output to the old master effect at Stereo 0, 60, 100.
 
 ### The algorithm (constants are from the LarkOS binary)
 
-All parameters are 0..1 (the menu value / 100). fs = `AUDIO_SAMPLE_RATE_EXACT`.
+All parameters are 0..1 (the insert value / 127). fs = 44117.65 (`AUDIO_SAMPLE_RATE_EXACT`, kept for
+identical sound; the Mini really runs at 44100, a 0.04 % difference).
 
 - **Drive:** gain g = 1 + 11*drive. Saturation is `padeTanh(0.12 + g*x) - 0.11949`, a biased
   (asymmetric) curve clamped at |u| > 3.2. Makeup = 0.154171 / (padeTanh(0.12 + 0.16*g) - 0.11949),
@@ -82,56 +81,17 @@ All parameters are 0..1 (the menu value / 100). fs = `AUDIO_SAMPLE_RATE_EXACT`.
   output, and the tape and filter state are wiped before the next sound. LarkOS behaves the same way.
 
 The RNG is xorshift32 and gives (state >> 8) / 2^24. `update()` and `processSample()` are
-`AUDIO_CORE_RAM` (ITCM). `recalc()` is flash and runs only when a parameter changes.
-
-### Master Cassette page
-
-On the master page (Master 1/3), holding Shift renames the Delay button to "Cassette"; Shift + that
-button opens "Master Cassette". Shift is only needed to open it. The page has two pages of six columns
-(`cassetteSlots[2][6]` in `gMasterParams.cpp`); button 6 says "Page 2" / "Page 1" and flips between
-them, button 7 is Back. The title says "Master Cassette 1/2" or "2/2", and unused columns are blank.
-An earlier version used Shift as a layer switch (held, then latched); it clashed with Shift + the
-Mini's +/- master-volume shortcut and felt flaky, so it was replaced by the Page button.
-
-| Page | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | On/Off | Drive | Wow | Flutter | Hiss | Dropout | Page 2 | Back |
-| 2 | Wet | Stereo | Low cut | High cut | | | Page 1 | Back |
-
-The encoder, Up/Down and Delete act on the selected column. On/Off toggles by pressing its button
-again, or with the encoder/Up/Down. Values are the same config fields as Config > Cassette and are
-saved with `saveConfig()`.
-
-### Verified so far
-
-- A host build of `effect_cassette.cpp` with stub `AudioStream.h` / `mtStructs.h` passed six checks:
-  - Off is bit-identical to the input.
-  - Level drifts at most ~2 dB across Drive 0-100.
-  - Wow 100 gives ~58 cents of pitch swing.
-  - Null input gives no output.
-  - Audio after silence is fine.
-  - Every control at 100 stays finite.
-
-  The harness lived in the session scratchpad and may be gone. To rebuild it, copy
-  `effect_cassette.{h,cpp}` next to stub headers so the real `AudioStream.h` is not picked up.
-- `make mini` succeeds. Not yet flashed or heard on hardware. CPU load on the device is not measured.
+`cassette::process()` runs per insert block from flash (not ITCM). `setParams()` runs only when a
+parameter changes.
 
 ### Open items
 
-- **DTCM is at 98.22 %** (after the 2026-12-02 upstream merge; it was 99.51 % before). The two tape
-  buffers (8 KB) are members in `.bss`, which lives in DTCM. Heap (0x21E00) and stack (0x5000) are
-  fixed linker reservations, so nothing overflows, but only about 6 KB of DTCM slack is left. OCRAM has about 9 KB free (`OCRAM_BSS_SECTION` in
-  `core/config/config.h`). The plan is to move the buffers there as static arrays (there is only one
-  instance) before adding more features.
-- Not ported from LarkOS:
-  - The `W` step FX (Cassette Wet, latched globally like Swing).
-  - The Master FX page (live bars for Tape Mix, Drive and so on).
-  - Per-project storage (LarkOS uses an `effectsSettings` file beside the project).
-- Idea: control Cassette over MIDI CC in the same style as the synth macro feature, so wet and drive
-  can be played live.
-- Test on hardware: CPU load and sound are not checked yet.
+- Not ported from LarkOS: the `W` step FX (Cassette Wet, latched globally like Swing).
+- Idea: control Cassette over MIDI CC in the same style as the synth macro feature.
+- CPU: every Cassette slot costs about as much as the old master one; several at once on the Mini
+  are not measured yet.
 
-## Insert effects (from Tracker Enhanced; built, not committed, not tested on hardware)
+## Insert effects (from Tracker Enhanced; works on hardware since 1.1.7)
 
 Ported from Tracker Enhanced (https://github.com/llozd/tracker-enhanced, MIT, like CE). Three
 insert slots on each of 12 channels: 8 sample tracks, 3 synth parts, master. The DSP (`fx/`),
@@ -145,8 +105,8 @@ headers credit it.
 | `core/include/platformFeatures.h` | Copied. `FEATURE_REALTIME_FX` is 1 on `PLATFORM_IMX`. |
 | `core/libs/NewDisplay/eqCurve.cpp`, `eqCurveControl.h` | Copied. `controlIdEqCurve` added to `displayStructs.h`. |
 | `core/AudioEngine/AudioVoice.{h,cpp}` | `insert` between `filter[ch]` and `amplifier[ch]`. The delay/reverb sends (`connectVoiceToMixer`) tap the insert's outputs instead of the filter, so sends carry the inserted sound, as on the synth parts. |
-| `core/AudioEngine/AudioOutput.{h,cpp}` | `masterInsert`, declared before `cassette`. |
-| `core/AudioEngine/mtAudioEngine.{h,cpp}` | `init` attaches each insert to its channel; `setInsertSlot()`, `refreshInserts()`. Master path: mix -> **inserts** -> Cassette -> limiter. |
+| `core/AudioEngine/AudioOutput.{h,cpp}` | `masterInsert`, declared before the limiter. |
+| `core/AudioEngine/mtAudioEngine.{h,cpp}` | `init` attaches each insert to its channel; `setInsertSlot()`, `refreshInserts()`. Master path: mix -> **inserts** -> limiter. |
 | `core/libs/Audio/synth_PolySynth.cpp` | Runs the part's inserts on the rendered buffer; a part with inserts is not skipped as silent, so tails ring out. |
 | `core/interface/masterParams/masterInserts.cpp` + hooks in `f/gMasterParams.cpp` | The **Inserts** page, fourth master mode (Master button cycles Master -> Mixer -> Mixer FX -> Inserts; Mini menu lists 4 modes). |
 | `core/FileManager/InsertsFile.{h,cpp}` + open/save/load hooks | Storage, below. |

@@ -1206,8 +1206,9 @@ struct strMtConfig
 
         uint8_t usbAudioMode = 0;
 
-        // Cassette on the master bus, 0-100 each (see effect_cassette.h). A config saved before
-        // these existed does not reach them, so they keep these defaults.
+        // Legacy: the global master Cassette of 1.1.0-1.1.7, 0-100 each. Cassette is now an insert
+        // effect (fx/cassette); these are kept so configs keep their layout, and are read once by
+        // insertsFile::adoptLegacyMasterCassette(), which moves an enabled one into a master slot.
         uint8_t cassetteEnable = 0;
         uint8_t cassetteDrive = 30;
         uint8_t cassetteWow = 30;

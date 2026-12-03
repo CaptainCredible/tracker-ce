@@ -34,7 +34,6 @@ cMenuGroup menuMidi(menuBase, "MIDI");
 cMenuGroup menuUsb(menuBase, "USB");
 
 cMenuGroup menuMetro(menuBase, "Metronome");
-cMenuGroup menuCassette(menuBase, "Cassette");
 cMenuGroup menuFirmware(menuBase, "Firmware");
 
 #ifdef TRACKER_MINI
@@ -203,30 +202,6 @@ cMenuItem melMetroTimeSigDenum(menuMetro,
                                menuTypeItemListTextWithAction,
                                &setupMetroTimeSigDenum);
 cMenuItem melMetroVolume(menuMetro, "Volume", nullptr, menuTypeItemListValues, &setupMetroVolume);
-
-//==================================================================================================================================================================
-// Cassette: tape on the master bus, between the mix and the limiter. Read by AudioEffectCassette every block.
-const strItemTypeListText setupCassetteEnable{ &mtConfig.common.cassetteEnable, 2, onOffStateTexts };
-const strItemTypeListValues setupCassetteDrive{ &mtConfig.common.cassetteDrive, 0, 100, 1, 0 };
-const strItemTypeListValues setupCassetteWow{ &mtConfig.common.cassetteWow, 0, 100, 1, 0 };
-const strItemTypeListValues setupCassetteFlutter{ &mtConfig.common.cassetteFlutter, 0, 100, 1, 0 };
-const strItemTypeListValues setupCassetteLowCut{ &mtConfig.common.cassetteLowCut, 0, 100, 1, 0 };
-const strItemTypeListValues setupCassetteHighCut{ &mtConfig.common.cassetteHighCut, 0, 100, 1, 0 };
-const strItemTypeListValues setupCassetteHiss{ &mtConfig.common.cassetteHiss, 0, 100, 1, 0 };
-const strItemTypeListValues setupCassetteDropout{ &mtConfig.common.cassetteDropout, 0, 100, 1, 0 };
-const strItemTypeListValues setupCassetteWet{ &mtConfig.common.cassetteWet, 0, 100, 1, 0 };
-const strItemTypeListValues setupCassetteStereo{ &mtConfig.common.cassetteStereo, 0, 100, 1, 0 };
-
-cMenuItem melCassetteEnable(menuCassette, "Enable", nullptr, menuTypeItemListText, &setupCassetteEnable);
-cMenuItem melCassetteDrive(menuCassette, "Drive", nullptr, menuTypeItemListValues, &setupCassetteDrive);
-cMenuItem melCassetteWow(menuCassette, "Wow", nullptr, menuTypeItemListValues, &setupCassetteWow);
-cMenuItem melCassetteFlutter(menuCassette, "Flutter", nullptr, menuTypeItemListValues, &setupCassetteFlutter);
-cMenuItem melCassetteLowCut(menuCassette, "Low cut", nullptr, menuTypeItemListValues, &setupCassetteLowCut);
-cMenuItem melCassetteHighCut(menuCassette, "High cut", nullptr, menuTypeItemListValues, &setupCassetteHighCut);
-cMenuItem melCassetteHiss(menuCassette, "Hiss", nullptr, menuTypeItemListValues, &setupCassetteHiss);
-cMenuItem melCassetteDropout(menuCassette, "Dropout", nullptr, menuTypeItemListValues, &setupCassetteDropout);
-cMenuItem melCassetteWet(menuCassette, "Wet", nullptr, menuTypeItemListValues, &setupCassetteWet);
-cMenuItem melCassetteStereo(menuCassette, "Stereo", nullptr, menuTypeItemListValues, &setupCassetteStereo);
 
 //==================================================================================================================================================================
 // MIDI

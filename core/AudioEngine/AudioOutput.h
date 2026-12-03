@@ -2,7 +2,6 @@
 #define AUDIOENGINE_AUDIOOUTPUT_H_
 
 #include "Audio.h"
-#include "effect_cassette.h"
 #include "effect_insert.h"
 
 class AudioOutput
@@ -29,18 +28,14 @@ class AudioOutput
     UsbOutputStream* getUsbStream();
     AudioMux* getLimiterSidechainMux(OutputChannels channel);
     AudioEffectLimiter* getLimiter(OutputChannels channel);
-    // Stereo tape insert ahead of the limiter: input/output 0 is left, 1 is right.
-    AudioEffectCassette* getCassette();
-    // Master insert effects, ahead of the cassette: input/output 0 is left, 1 is right.
+    // Master insert effects, ahead of the limiter: input/output 0 is left, 1 is right.
     AudioEffectInsert* getMasterInsert();
     AudioMixer<FinalMixInputs::kFinalMixerSize>* getFinalMixer(OutputChannels channel);
     AudioOutputStream* getStream();
 
   private:
     AudioMux limiterSidechainMux[OutputChannels::kChannelsCount];
-    AudioEffectInsert masterInsert; // declared first: mix -> inserts -> cassette -> limiter
-    // Declared before the limiter so it updates first in each audio cycle (no added latency).
-    AudioEffectCassette cassette;
+    AudioEffectInsert masterInsert; // declared before the limiter so it updates first
     AudioEffectLimiter limiter[OutputChannels::kChannelsCount];
     AudioMixer<FinalMixInputs::kFinalMixerSize> finalMixer[OutputChannels::kChannelsCount];
     AudioOutputStream outputStream;

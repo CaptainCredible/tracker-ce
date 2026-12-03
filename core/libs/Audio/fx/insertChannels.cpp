@@ -173,6 +173,9 @@ bool widensStereo(const Channel& ch)
     {
         if (s.type == kChorus || s.type == kReverb)
             return true;
+        // Cassette widens when its second tape head is on (Stereo above 0).
+        if (s.type == kCassette && s.params[kCassetteStereo] > 0)
+            return true;
     }
     return false;
 }

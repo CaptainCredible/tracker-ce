@@ -71,10 +71,6 @@ static void functLimiterCancel();
 // equalizer
 static void functSelectEqualizerBand(uint8_t n, uint8_t state);
 static void functEqualizerCancel();
-// cassette
-static void functSelectCassette(uint8_t n, uint8_t state);
-static void functCassettePage();
-static void functCassetteCancel();
 
 static void functEncoder(int16_t value);
 static void functSwitchModule(uint8_t button);
@@ -343,8 +339,6 @@ void cMasterParams::start(uint32_t options)
             switchToLimiterScreen();
         else if (isEqualizerScreen)
             switchToEqualizerScreen();
-        else if (isCassetteScreen)
-            switchToCassetteScreen();
         else
             switchToMaster();
     }
@@ -362,7 +356,6 @@ void cMasterParams::start(uint32_t options)
     isReverbScreenBeforeMasterPress = isReverbScreen;
     isLimiterScreenBeforeMasterPress = isLimiterScreen;
     isEqualizerScreenBeforeMasterPress = isEqualizerScreen;
-    isCassetteScreenBeforeMasterPress = isCassetteScreen;
     selectedPlaceBeforeMasterPress = selectedPlace;
     showMasterVolumeOnHold = true;
     resetMixerLevels();
@@ -465,10 +458,6 @@ void cMasterParams::shiftHandler()
         {
             showLineInReverbSend();
         }
-        else if (!isCassetteScreen)
-        {
-            showDelayCassetteLabel();
-        }
 
         previousState = buttons->isButtonPressed(interfaceButtonShift);
     }
@@ -503,6 +492,7 @@ static void functEncoder(int16_t value)
         return;
     }
 #endif
+
     if (MP->displayType == cMasterParams::displayMode::inserts)
     {
         MP->insertsChange(value);
@@ -605,10 +595,6 @@ static void functEncoder(int16_t value)
     {
         MP->changeEqualizerBandAdjust(MP->selectedPlaceEqualizer, value);
     }
-    else if (MP->isCassetteScreen)
-    {
-        MP->changeCassetteValue(MP->selectedPlaceCassette, value);
-    }
     else
     {
         switch (MP->selectedPlace)
@@ -669,12 +655,6 @@ static void functLeft()
         if (MP->selectedPlaceEqualizer > 0)
             MP->selectedPlaceEqualizer--;
         MP->refreshEqualizerFrame();
-    }
-    else if (MP->isCassetteScreen)
-    {
-        if (MP->selectedPlaceCassette > 0)
-            MP->selectedPlaceCassette--;
-        MP->refreshCassetteFrame();
     }
     else
     {
@@ -744,12 +724,6 @@ static void functRight()
         if (MP->selectedPlaceEqualizer < MP->frameData.placesCount - 1)
             MP->selectedPlaceEqualizer++;
         MP->refreshEqualizerFrame();
-    }
-    else if (MP->isCassetteScreen)
-    {
-        if (MP->selectedPlaceCassette < MP->frameData.placesCount - 1)
-            MP->selectedPlaceCassette++;
-        MP->refreshCassetteFrame();
     }
     else
     {
@@ -870,10 +844,6 @@ static void functUp()
     {
         MP->changeEqualizerBandAdjust(MP->selectedPlaceEqualizer, 1);
     }
-    else if (MP->isCassetteScreen)
-    {
-        MP->changeCassetteValue(MP->selectedPlaceCassette, 1);
-    }
     else
     {
         switch (MP->selectedPlace)
@@ -983,10 +953,6 @@ static void functDown()
     else if (MP->isEqualizerScreen)
     {
         MP->changeEqualizerBandAdjust(MP->selectedPlaceEqualizer, -1);
-    }
-    else if (MP->isCassetteScreen)
-    {
-        MP->changeCassetteValue(MP->selectedPlaceCassette, -1);
     }
     else
     {
@@ -1098,10 +1064,6 @@ static void functDelete()
     else if (MP->isEqualizerScreen)
     {
         MP->setDefaultEqualizerBandAdjust(MP->selectedPlaceEqualizer);
-    }
-    else if (MP->isCassetteScreen)
-    {
-        MP->setDefaultCassetteValue(MP->selectedPlaceCassette);
     }
     else
     {
@@ -1250,8 +1212,6 @@ void cMasterParams::switchScreen()
             switchToLimiterScreen();
         else if (isEqualizerScreen)
             switchToEqualizerScreen();
-        else if (isCassetteScreen)
-            switchToCassetteScreen();
         else
             switchToMaster();
     }
@@ -1280,8 +1240,6 @@ void cMasterParams::returnToScreen()
             MP->switchToLimiterScreen();
         else if (isEqualizerScreenBeforeMasterPress)
             MP->switchToEqualizerScreen();
-        else if (isCassetteScreenBeforeMasterPress)
-            MP->switchToCassetteScreen();
         else
             switchToMaster();
     }
@@ -1315,7 +1273,6 @@ void cMasterParams::switchToMaster()
     isReverbScreen = false;
     isLimiterScreen = false;
     isEqualizerScreen = false;
-    isCassetteScreen = false;
 
     showMasterScreen();
 }
@@ -1458,38 +1415,10 @@ void cMasterParams::switchToEqualizerScreen()
     isEqualizerScreen = true;
 }
 
-void cMasterParams::switchToCassetteScreen()
-{
-    ip->clearButtonsRange(interfaceButton0, interfaceButton7);
-    ip->clearButton(interfaceButtonShift);
-
-    for (uint8_t button = interfaceButton0; button < interfaceButton0 + kCassetteColumns; button++)
-    {
-        ip->setButtonObj(button, functSelectCassette);
-    }
-    ip->setButtonObj(interfaceButton0 + kCassettePageButton, buttonPress, functCassettePage);
-    ip->setButtonObj(interfaceButton7, buttonPress, functCassetteCancel);
-
-    keyboardManager.deactivateKeyboard();
-
-    displayType = displayMode::masterValues;
-    isCassetteScreen = true;
-
-    showCassetteScreen();
-}
-
 // delay
 static void functSwitchToDelayWindow()
 {
-    if (MP->buttons->isButtonPressed(interfaceButtonShift))
-    {
-        MP->cassettePage = 0; // opened from the master page: start on page 1
-        MP->switchToCassetteScreen();
-    }
-    else
-    {
-        MP->switchToDelayScreen();
-    }
+    MP->switchToDelayScreen();
 }
 
 static void functSelectDelayPingpongEnable()
@@ -1681,79 +1610,6 @@ static void functSelectEqualizerBand(uint8_t n, uint8_t state)
 static void functEqualizerCancel()
 {
     MP->switchToMaster();
-}
-
-// cassette: a column button selects it; pressed again on the On/Off column, it switches the tape.
-static void functSelectCassette(uint8_t n, uint8_t state)
-{
-    if (state != buttonPress || n >= MP->getCassetteColumnCount())
-    {
-        return;
-    }
-
-    const strCassetteSlot& slot = cassetteSlots[MP->cassettePage][n];
-    if (MP->selectedPlaceCassette == n && slot.isSwitch)
-    {
-        uint8_t& value = mtConfig.common.*(slot.field);
-        value = value ? 0 : 1;
-        saveConfig();
-        MP->showCassetteValue(n);
-    }
-
-    MP->selectedPlaceCassette = n;
-    MP->refreshCassetteFrame();
-}
-
-static void functCassettePage()
-{
-    MP->cassettePage = MP->cassettePage ? 0 : 1;
-    MP->showCassetteLayer();
-}
-
-static void functCassetteCancel()
-{
-    MP->switchToMaster();
-}
-
-void cMasterParams::changeCassetteValue(uint8_t col, int16_t delta)
-{
-    if (col >= getCassetteColumnCount())
-    {
-        return;
-    }
-
-    const strCassetteSlot& slot = cassetteSlots[cassettePage][col];
-    uint8_t& value = mtConfig.common.*(slot.field);
-
-    if (slot.isSwitch)
-    {
-        if (delta > 0)
-            value = 1;
-        else if (delta < 0)
-            value = 0;
-    }
-    else
-    {
-        int16_t newValue = value + delta;
-        value = newValue < 0 ? 0 : (newValue > 100 ? 100 : newValue);
-    }
-
-    saveConfig(); // the Cassette settings live in the device config, read by the effect each block
-    showCassetteValue(col);
-}
-
-void cMasterParams::setDefaultCassetteValue(uint8_t col)
-{
-    if (col >= getCassetteColumnCount())
-    {
-        return;
-    }
-
-    const strCassetteSlot& slot = cassetteSlots[cassettePage][col];
-    mtConfig.common.*(slot.field) = slot.defaultValue;
-
-    saveConfig();
-    showCassetteValue(col);
 }
 
 void cMasterParams::calcTrackLevel(uint8_t n)
@@ -2382,7 +2238,6 @@ static void functSwitchModeMaster(uint8_t state)
         MP->isReverbScreenBeforeMasterPress = MP->isReverbScreen;
         MP->isLimiterScreenBeforeMasterPress = MP->isLimiterScreen;
         MP->isEqualizerScreenBeforeMasterPress = MP->isEqualizerScreen;
-        MP->isCassetteScreenBeforeMasterPress = MP->isCassetteScreen;
         MP->selectedPlaceBeforeMasterPress = MP->selectedPlace;
 
         MP->sourceModuleButton = interfaceButtonMaster;
@@ -2421,7 +2276,6 @@ static void functSwitchModeMaster(uint8_t state)
                 MP->isReverbScreen = MP->isReverbScreenBeforeMasterPress;
                 MP->isLimiterScreen = MP->isLimiterScreenBeforeMasterPress;
                 MP->isEqualizerScreen = MP->isEqualizerScreenBeforeMasterPress;
-                MP->isCassetteScreen = MP->isCassetteScreenBeforeMasterPress;
                 MP->selectedPlace = MP->selectedPlaceBeforeMasterPress;
 
                 if (MP->sourceModuleButton == interfaceButtonSampleRec)

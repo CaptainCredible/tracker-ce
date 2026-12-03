@@ -19,6 +19,11 @@ void loadFromWorkspace(FileSystem* fileSystem);
 // Writes mtInsertSlots to the workspace file.
 void saveToWorkspace(FileSystem* fileSystem);
 
+// Until 1.1.7 Cassette was a global master effect set in Config. If it is still switched on there,
+// it becomes a Cassette insert in the first free master slot of the loaded project, with the same
+// settings, and the old setting is switched off (so this happens once). True if a slot was filled.
+bool adoptLegacyMasterCassette();
+
 // Copies the file from src to dest; when src does not exist, dest is removed, so a project
 // without inserts does not pick up stale ones.
 void copy(FileSystem* fileSystem, const char* src, const char* dest);

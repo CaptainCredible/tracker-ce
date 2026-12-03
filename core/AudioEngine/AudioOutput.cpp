@@ -13,16 +13,12 @@ AudioOutput::AudioOutput()
                                               &limiter[OutputChannels::kRight],
                                               kLimiterSidechainChannelIdx));
 
-    // The master inserts take the tracks-and-sends mix (connected by the audio engine); the cassette
-    // follows them, then the limiter.
+    // The master inserts take the tracks-and-sends mix (connected by the audio engine) and feed the
+    // limiter.
     connections.push_back(new AudioConnection(
-      &masterInsert, OutputChannels::kLeft, &cassette, OutputChannels::kLeft));
+      &masterInsert, OutputChannels::kLeft, &limiter[OutputChannels::kLeft], 0));
     connections.push_back(new AudioConnection(
-      &masterInsert, OutputChannels::kRight, &cassette, OutputChannels::kRight));
-    connections.push_back(new AudioConnection(
-      &cassette, OutputChannels::kLeft, &limiter[OutputChannels::kLeft], 0));
-    connections.push_back(new AudioConnection(
-      &cassette, OutputChannels::kRight, &limiter[OutputChannels::kRight], 0));
+      &masterInsert, OutputChannels::kRight, &limiter[OutputChannels::kRight], 0));
 
     constexpr int kStreamInputIdx = 0;
     connections.push_back(new AudioConnection(
@@ -89,11 +85,6 @@ AudioEffectLimiter* AudioOutput::getLimiter(OutputChannels channel)
 AudioEffectInsert* AudioOutput::getMasterInsert()
 {
     return &masterInsert;
-}
-
-AudioEffectCassette* AudioOutput::getCassette()
-{
-    return &cassette;
 }
 
 AudioMixer<AudioOutput::FinalMixInputs::kFinalMixerSize>* AudioOutput::getFinalMixer(

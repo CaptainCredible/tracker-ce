@@ -3,10 +3,12 @@
 #include "Platform.h"
 #include "fileManager.h"
 #include "fileManagerDefs.h"
+#include "mtConfig.h"
 #include "mtStructs.h"
 #include "platformFeatures.h"
 
 #if FEATURE_REALTIME_FX
+#include "fx/insertChannels.h"
 #include "fx/insertFx.h"
 #endif
 
@@ -138,6 +140,41 @@ void saveToWorkspace(FileSystem* fileSystem)
 {
     memcpy(fileData.slot, mtInsertSlots, sizeof(fileData.slot));
     write(fileSystem, cWorkspaceInsertsFilePath);
+}
+
+bool adoptLegacyMasterCassette()
+{
+#if FEATURE_REALTIME_FX
+    auto& cfg = mtConfig.common;
+    if (!cfg.cassetteEnable)
+    {
+        return false;
+    }
+    cfg.cassetteEnable = 0;
+    saveConfigAsap();
+
+    for (strInsertSlot& slot : mtInsertSlots[insertfx::kMaster])
+    {
+        if (slot.type != insertfx::kOff)
+        {
+            continue;
+        }
+        auto to127 = [](uint8_t v) { return static_cast<int16_t>(v > 100 ? 127 : (v * 127 + 50) / 100); };
+        slot = strInsertSlot{};
+        slot.type = insertfx::kCassette;
+        slot.params[insertfx::kCassetteDrive] = to127(cfg.cassetteDrive);
+        slot.params[insertfx::kCassetteWow] = to127(cfg.cassetteWow);
+        slot.params[insertfx::kCassetteFlutter] = to127(cfg.cassetteFlutter);
+        slot.params[insertfx::kCassetteHiss] = to127(cfg.cassetteHiss);
+        slot.params[insertfx::kCassetteDropout] = to127(cfg.cassetteDropout);
+        slot.params[insertfx::kCassetteStereo] = to127(cfg.cassetteStereo);
+        slot.params[insertfx::kCassetteLowCut] = to127(cfg.cassetteLowCut);
+        slot.params[insertfx::kCassetteHighCut] = to127(cfg.cassetteHighCut);
+        slot.params[insertfx::kCassetteMix] = to127(cfg.cassetteWet);
+        return true;
+    }
+#endif
+    return false; // every master slot is taken: the setting is dropped
 }
 
 void copy(FileSystem* fileSystem, const char* src, const char* dest)

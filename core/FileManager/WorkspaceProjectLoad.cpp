@@ -190,6 +190,10 @@ void WorkspaceProjectLoad::loadProjectFromWorkspaceFinish()
     newFileManager.loadProjectValues();
 
     insertsFile::loadFromWorkspace(newFileManager.getFileSystem());
+    if (insertsFile::adoptLegacyMasterCassette())
+    {
+        newFileManager.setProjectStructChanged(); // saves the inserts file with the new slot
+    }
     engine.refreshInserts();
 
     if (newFileManager.needImportModFileAfterNewProject())

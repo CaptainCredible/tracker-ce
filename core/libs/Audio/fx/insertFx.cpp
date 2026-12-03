@@ -37,17 +37,17 @@ constexpr ParamDesc list(const char* l, int16_t hi, int16_t d, const char* const
 // Same order as Type.
 const Desc kDescs[kTypeCount] = {
     { "Off", "OFF", kFamilyOff, 0, {} },
-    { "EQ 3 Band", "EQ3", kFamilyEq, 7,
+    { "EQ 3", "EQ3", kFamilyEq, 7,
       { pct("LF FRQ", 40), num("LF GAIN", -15, 15, 0, "dB"), pct("MF FRQ", 64),
         num("MF GAIN", -15, 15, 0, "dB"), pct("MF Q", 50), pct("HF FRQ", 70),
         num("HF GAIN", -15, 15, 0, "dB") } },
-    { "EQ PQ 4 Band", "PQ", kFamilyEq, 15,
+    { "PEQ 4", "PEQ", kFamilyEq, 15,
       { pct("LF FRQ", 30), num("LF GAIN", -15, 15, 0, "dB"), pct("LF Q", 50), pct("LM FRQ", 55),
         num("LM GAIN", -15, 15, 0, "dB"), pct("LM Q", 50), pct("HM FRQ", 80),
         num("HM GAIN", -15, 15, 0, "dB"), pct("HM Q", 50), pct("HF FRQ", 90),
         num("HF GAIN", -15, 15, 0, "dB"), pct("HF Q", 50), pct("LOW CUT", 0), pct("HIGH CUT", 127),
         num("OUT", -12, 12, 0, "dB") } },
-    { "Compressor", "COMP", kFamilyDynamics, 7,
+    { "Comp", "COMP", kFamilyDynamics, 7,
       { num("THRESH", -60, 0, -18, "dB"), pct("RATIO", 40), pct("ATTACK", 40), pct("RELEASE", 60),
         num("KNEE", 0, 24, 6, "dB"), num("MAKEUP", 0, 24, 0, "dB"), pct("MIX", 127) } },
     { "Limiter", "LIM", kFamilyDynamics, 3,
@@ -61,7 +61,7 @@ const Desc kDescs[kTypeCount] = {
         num("RELEASE", 1, 7, 4), list("RATIO", 4, 0, kFetRatio) } },
     { "Overdrive", "OD", kFamilyDrive, 4,
       { pct("DRIVE", 50), pct("TONE", 80), num("LEVEL", -12, 12, 0, "dB"), pct("MIX", 127) } },
-    { "Digital Clip", "DIG", kFamilyDrive, 4,
+    { "Digiclip", "DIG", kFamilyDrive, 4,
       { pct("DRIVE", 50), pct("FOLD", 0), num("LEVEL", -12, 12, 0, "dB"), pct("MIX", 127) } },
     { "Bit Crush", "CRSH", kFamilyDrive, 3,
       { num("BITS", 1, 16, 8), num("RATE", 1, 64, 4), pct("MIX", 127) } },
@@ -69,7 +69,7 @@ const Desc kDescs[kTypeCount] = {
       { pct("AMOUNT", 50), pct("TONE", 80), num("LEVEL", -12, 12, 0, "dB") } },
     { "Tube", "TUBE", kFamilyColour, 3,
       { pct("AMOUNT", 50), pct("BIAS", 40), num("LEVEL", -12, 12, 0, "dB") } },
-    { "Transformer", "XFMR", kFamilyColour, 3,
+    { "Brick", "BRCK", kFamilyColour, 3,
       { pct("AMOUNT", 50), pct("TONE", 64), num("LEVEL", -12, 12, 0, "dB") } },
     { "Console", "CONS", kFamilyColour, 3,
       { pct("AMOUNT", 50), pct("AIR", 40), num("LEVEL", -12, 12, 0, "dB") } },
@@ -86,11 +86,15 @@ const Desc kDescs[kTypeCount] = {
       { pct("DRIVE", 40), pct("KNEE", 64), pct("TONE", 100), num("LEVEL", -12, 12, 0, "dB") } },
     { "Saturator", "SATU", kFamilyColour, 4,
       { pct("DRIVE", 45), pct("BIAS", 40), pct("TONE", 100), pct("MIX", 100) } },
-    { "Diode Drive", "DIOD", kFamilyDrive, 4,
+    { "Diode", "DIOD", kFamilyDrive, 4,
       { pct("DRIVE", 40), pct("TONE", 90), num("LEVEL", -12, 12, 0, "dB"), pct("MIX", 127) } },
     { "Exciter", "EXCT", kFamilyColour, 3, { pct("FREQ", 70), pct("AMOUNT", 50), pct("MIX", 64) } },
     { "Reverb", "VERB", kFamilySpace, 5,
       { pct("SIZE", 90), pct("DAMP", 40), pct("PREDLY", 0), pct("DIFFUS", 80), pct("MIX", 40) } },
+    // Defaults are the old master Cassette's (0-100 there, 0-127 here).
+    { "Cassette", "CASS", kFamilyColour, kCassetteParamCount,
+      { pct("DRIVE", 38), pct("WOW", 38), pct("FLUTTER", 38), pct("HISS", 19), pct("DROPOUT", 25),
+        pct("STEREO", 0), pct("LOW CUT", 25), pct("HI CUT", 51), pct("MIX", 127) } },
 };
 
 using polysynth::sdk::fastPow2;
@@ -283,6 +287,17 @@ void prepare(State& e, const Slot& slot)
             break;
         case kTransformer: setPass(e.q[0], lerpLog(2500.0f, 16000.0f, p[1]), 0.5f, false); break;
         case kConsole: setShelf(e.q[0], 9000.0f, 5.0f * p[1] / 127.0f, 0.7f, true); break;
+        case kCassette:
+        {
+            const float k = 1.0f / 127.0f;
+            const cassette::Params cp{ p[kCassetteDrive] * k,   p[kCassetteWow] * k,
+                                       p[kCassetteFlutter] * k, p[kCassetteLowCut] * k,
+                                       p[kCassetteHighCut] * k, p[kCassetteHiss] * k,
+                                       p[kCassetteDropout] * k, p[kCassetteMix] * k,
+                                       p[kCassetteStereo] * k };
+            cassette::setParams(e.tape, cp);
+            break;
+        }
         case kChorus: // TONE: the wet one-pole low pass
             e.gain = 1.0f - std::exp(-kTwoPi * lerpLog(1500.0f, 18000.0f, p[5]) / kFs);
             break;
@@ -729,6 +744,7 @@ void reset(State& e)
     e.delay = delay;
     e.reverb = reverb;
     e.gain = 1.0f;
+    cassette::init(e.tape);
     if (delay)
     {
         std::memset(delay, 0, 2 * kDelayLength * sizeof(float));
@@ -785,6 +801,10 @@ void run(State& e, const Slot& slot, float* l, float* r, uint32_t n)
         case kFlanger:
         case kPhaser: runFlangerPhaser(e, slot.type, l, r, n); break;
         case kChorus: runChorus(e, l, r, n); break;
+        case kCassette:
+            if (e.delay)
+                cassette::process(e.tape, e.delay, l, r, n);
+            break;
         default: runDrive(e, slot.type, l, r, n); break;
     }
 }

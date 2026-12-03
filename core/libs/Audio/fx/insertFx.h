@@ -9,6 +9,8 @@
 
 #include <cstdint>
 
+#include "cassette.h"
+
 namespace insertfx
 {
 
@@ -37,6 +39,7 @@ enum Type : uint8_t
     kDiode,
     kExciter,
     kReverb, // runs in insertChannels (pooled), not in run()
+    kCassette, // tape machine (fx/cassette), on the slot's delay line as its tape
     kTypeCount
 };
 
@@ -109,6 +112,23 @@ struct State
     float* delay; // 2 x kDelayLength floats, owned by the caller
     float param[kParams];
     uint8_t reverb; // pool entry + 1, 0 for none (managed by insertChannels)
+    cassette::Machine tape; // kCassette; its tape is the delay line
+};
+static_assert(cassette::kTapeLength == kDelayLength, "the cassette's tape is the slot's delay line");
+
+// kCassette's parameters, in order (the insert page shows four per page).
+enum CassetteParam : uint8_t
+{
+    kCassetteDrive,
+    kCassetteWow,
+    kCassetteFlutter,
+    kCassetteHiss,
+    kCassetteDropout,
+    kCassetteStereo,
+    kCassetteLowCut,
+    kCassetteHighCut,
+    kCassetteMix,
+    kCassetteParamCount
 };
 
 // Sets the slot to the type's default parameters.

@@ -44,7 +44,8 @@ int toBar(float peak)
     return static_cast<int>(100.0f * (v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v));
 }
 
-// Effect types in picker order: grouped by family, then by ID.
+// Effect types in picker order: grouped by family, then by ID; Cassette comes last, after Reverb,
+// so the big + key reaches it in one press (Off is first, for the big - key).
 insertfx::Type pickerOrder[insertfx::kTypeCount];
 
 void buildPickerOrder()
@@ -54,11 +55,15 @@ void buildPickerOrder()
     {
         for (int t = 0; t < insertfx::kTypeCount; t++)
         {
-            if (insertfx::describe(static_cast<insertfx::Type>(t)).family == f)
+            if (t != insertfx::kCassette && insertfx::describe(static_cast<insertfx::Type>(t)).family == f)
                 pickerOrder[n++] = static_cast<insertfx::Type>(t);
         }
     }
+    pickerOrder[n++] = insertfx::kCassette;
 }
+
+// The Mini's big +/- keys turn the encoder by 10; on the effect they jump to the ends of the list.
+constexpr int16_t kJumpStep = 10;
 
 int pickerIndexOf(uint8_t type)
 {
@@ -120,7 +125,6 @@ void cMasterParams::switchToInserts()
     isReverbScreen = false;
     isLimiterScreen = false;
     isEqualizerScreen = false;
-    isCassetteScreen = false;
 
     setInsertsButtons();
     showInsertsScreen();
@@ -323,6 +327,18 @@ void cMasterParams::insertsSelect(uint8_t place)
     display.synchronizeRefresh();
 }
 
+// The Page button: the next page of the effect's parameters, back to the first after the last.
+void cMasterParams::insertsNextPage()
+{
+    const strInsertSlot& slot = mtInsertSlots[insertsChannel][insertsSlot];
+    const int pages = pageCount(insertfx::describe(static_cast<insertfx::Type>(slot.type)));
+    if (pages <= 1)
+        return;
+    insertsPage = static_cast<uint8_t>((insertsPage + 1) % pages);
+    showInsertsValues();
+    display.synchronizeRefresh();
+}
+
 void cMasterParams::insertsMove(int8_t direction)
 {
     const int place = static_cast<int>(selectedPlaceInserts) + direction;
@@ -356,6 +372,12 @@ void cMasterParams::insertsChange(int16_t value)
         case kPlaceEffect:
         {
             int idx = pickerIndexOf(slot.type) + (value > 0 ? 1 : -1);
+            if (value >= kJumpStep)
+                idx = insertfx::kTypeCount - 1; // the last effect (Cassette)
+            else if (value <= -kJumpStep)
+                idx = 0; // Off
+            if (idx == pickerIndexOf(slot.type))
+                break;
             if (idx < 0 || idx >= insertfx::kTypeCount)
                 break;
             insertfx::Slot defaults;
@@ -430,7 +452,13 @@ namespace
 {
 void functInsertsButton(uint8_t button)
 {
-    masterParams.insertsSelect(button - interfaceButton0);
+    const uint8_t place = button - interfaceButton0;
+    if (place == kPlacePage)
+    {
+        masterParams.insertsNextPage(); // flips the page; the frame stays where it is
+        return;
+    }
+    masterParams.insertsSelect(place);
 }
 
 void setInsertsButtons()
