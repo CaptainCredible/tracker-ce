@@ -714,9 +714,21 @@ bool Synth::loadPatchFromWorkspace(int part, std::optional<std::string> override
     {
         polysynth::InstrumentTypeId resolvedId = parts[part].instrumentTypeId;
         bool matched = false;
+        // CE-CC: Tracker IDs first. Wave IDs overlap other engines' Tracker IDs (PERC's Wave ID
+        // is SOLI's Tracker ID, 11, and so on), so a single pass taking either one resolved some
+        // engines to the wrong one, depending on the order of the .psyn files on the card.
         for (const auto& info : pluginTypes)
         {
-            if (info.playTrackerTypeId == savedTypeId || info.waveTypeId == savedTypeId)
+            if (info.playTrackerTypeId == savedTypeId)
+            {
+                resolvedId = info.trackerTypeId;
+                matched = true;
+                break;
+            }
+        }
+        for (const auto& info : pluginTypes)
+        {
+            if (!matched && info.waveTypeId == savedTypeId)
             {
                 resolvedId = info.trackerTypeId;
                 matched = true;
@@ -1626,8 +1638,14 @@ bool Synth::loadPatchByPath(int part, const std::string& fullSdPath)
     bool compatible = false;
     if (activePlugin != nullptr)
     {
+        // CE-CC: a Wave ID only counts when no engine has it as its Tracker ID (see
+        // loadPatchFromWorkspace), so a SOLI patch (11) is not taken for PERC (Wave ID 11).
+        const bool isSomeTrackerId =
+          std::ranges::any_of(pluginTypes,
+                              [&wireInfo](const PluginTypeInfo& info)
+                              { return info.playTrackerTypeId == wireInfo.rawTypeId; });
         if (wireInfo.rawTypeId == activePlugin->playTrackerTypeId ||
-            wireInfo.rawTypeId == activePlugin->waveTypeId)
+            (!isSomeTrackerId && wireInfo.rawTypeId == activePlugin->waveTypeId))
         {
             compatible = true;
         }

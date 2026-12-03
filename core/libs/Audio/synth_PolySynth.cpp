@@ -80,8 +80,10 @@ AUDIO_CORE_RAM void PolySynth::update(void)
         const bool hasInserts = insertfx::hasActiveSlot(inserts);
 
 #ifdef AUDIO_NULL_IS_SILENCE
-        // A part with inserts keeps rendering, so their tails (reverb, delay) ring out.
-        if (!AudioStream::renderMode && !hasInserts && trackerSynth->synth != nullptr &&
+        // A part with inserts keeps rendering, so their tails (reverb, delay) ring out; CE-CC: until
+        // the part is idle and the tails have died out (inserts.sleeping, set below).
+        if (!AudioStream::renderMode && (!hasInserts || inserts.sleeping) &&
+            trackerSynth->synth != nullptr &&
             trackerSynth->synth->prepareSilentInstrument(partIdx))
         {
             continue;
@@ -154,6 +156,25 @@ AUDIO_CORE_RAM void PolySynth::update(void)
                                      tempBufSendsCommonLeft.data(),
                                      isStereo ? tempBufSendsCommonRight.data() : nullptr,
                                      polysynth::kAudioBufferSize);
+
+            // CE-CC: once the part is idle and the inserts' output is below -100 dB, the part may
+            // be skipped again like a part without inserts; a note wakes it (prepareSilentInstrument
+            // then returns false).
+            float tail = 0.0f;
+            for (int i = 0; i < polysynth::kAudioBufferSize; i++)
+            {
+                tail = std::max(tail, std::fabs(tempBufSendsCommonLeft[i]));
+                if (isStereo)
+                    tail = std::max(tail, std::fabs(tempBufSendsCommonRight[i]));
+            }
+            inserts.sleeping = tail < 1.0e-5f && trackerSynth->synth->isInstrumentIdle(partIdx);
+        }
+        else
+        {
+            insertfx::meterChannel(inserts,
+                                   tempBufSendsCommonLeft.data(),
+                                   rendersStereo ? tempBufSendsCommonRight.data() : nullptr,
+                                   polysynth::kAudioBufferSize);
         }
 
         bool budgetExceeded =
