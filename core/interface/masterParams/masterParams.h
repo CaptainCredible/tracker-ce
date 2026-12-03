@@ -81,11 +81,12 @@ class cMasterParams : public ModuleBase
     void insertsChange(int16_t value);
     void insertsClear();
     void insertsNextPage();
-    uint8_t insertsChannel = 0;
+    uint8_t insertsChannel = kInsertChannels - 1; // Master
     uint8_t insertsSlot = 0;
     uint8_t insertsPage = 0;
     uint8_t selectedPlaceInserts = 2;
     hControl eqCurveControl = -1;
+    hControl insertsOverviewControl = -1;
     void insertsRefreshMeters(); // from update(): levels and gain reduction on the bars
     void hideInsertsControls();  // when leaving the page
 

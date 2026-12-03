@@ -224,6 +224,14 @@ void processChannel(Channel& ch, float* l, float* r, uint32_t n)
     ch.outPeak = std::max(ch.outPeak, peakOf(l, r, n));
 }
 
+void meterChannel(Channel& ch, const float* l, const float* r, uint32_t n)
+{
+    if (!channelsReady)
+        return;
+    ch.inPeak = std::max(ch.inPeak, peakOf(l, r, n));
+    ch.outPeak = ch.inPeak;
+}
+
 } // namespace insertfx
 
 #endif // FEATURE_REALTIME_FX

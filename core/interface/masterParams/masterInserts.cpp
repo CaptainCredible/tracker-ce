@@ -14,6 +14,7 @@
 #include "fileManager.h"
 #include "Platform.h"
 #include "eqCurveControl.h"
+#include "insertsOverviewControl.h"
 #include "fx/insertChannels.h"
 #include "fx/insertFx.h"
 #include "mtAudioEngine.h"
@@ -28,6 +29,27 @@ __NOINIT(EXTERNAL_RAM) char labelText[kPlaces][24];
 __NOINIT(EXTERNAL_RAM) char valueText[kPlaces][24];
 __NOINIT(EXTERNAL_RAM) strEqCurve eqCurve;
 uint32_t eqColors[4];
+__NOINIT(EXTERNAL_RAM) strInsertsOverview overview;
+uint32_t overviewColors[cInsertsOverview::kColorCount];
+
+// The overview's rows, and the Channel picker's order: Master first, then the tracks, then the synths.
+constexpr uint8_t kMasterChannel = kInsertChannels - 1;
+constexpr const char* kRowNames[kInsertChannels] = { "M",  "1",  "2",  "3",  "4",  "5",
+                                                     "6",  "7",  "8",  "S1", "S2", "S3" };
+static_assert(kInsertChannels == strInsertsOverview::kRows && kInsertSlots == strInsertsOverview::kCols);
+
+int pickerPosOfChannel(uint8_t ch)
+{
+    return ch == kMasterChannel ? 0 : ch + 1;
+}
+
+uint8_t channelAtPickerPos(int pos)
+{
+    return pos == 0 ? kMasterChannel : static_cast<uint8_t>(pos - 1);
+}
+
+// The gain reduction bar sits in the Effect column under the overview.
+constexpr int16_t kOverviewBottom = 29 + 12 * 24;
 
 constexpr float kMeterFloorDb = -48.0f;
 constexpr float kMaxReductionDb = 24.0f;
@@ -110,6 +132,11 @@ strEqCurve* insertsEqCurveData()
     return &eqCurve;
 }
 
+strInsertsOverview* insertsOverviewData()
+{
+    return &overview;
+}
+
 void cMasterParams::switchToInserts()
 {
     static bool pickerReady = false;
@@ -162,6 +189,27 @@ void cMasterParams::showInsertsScreen()
     }
     display.setControlValue(bgLabel, 255);
     display.refreshControl(bgLabel);
+
+    display.setControlPosition(barControl[kPlaceEffect], (800 / 8) * kPlaceEffect + 2, kOverviewBottom + 6);
+    display.setControlSize(barControl[kPlaceEffect], 800 / 8 - 3, 29 + 394 - (kOverviewBottom + 6));
+
+    if (insertsOverviewControl >= 0)
+    {
+        const auto& theme = display.getTheme();
+        overviewColors[0] = theme.activeBarColors[4];
+        overviewColors[1] = theme.frameColors[1];
+        overviewColors[2] = theme.inactiveLabelsColors[0];
+        overviewColors[3] = theme.frameColors[0];
+        overviewColors[4] = 0x101010;
+        overviewColors[5] = 0x4FA8E8;  // EQ
+        overviewColors[6] = 0xF0A030;  // dynamics
+        overviewColors[7] = 0xE8505B;  // drive
+        overviewColors[8] = 0xE0C050;  // colour
+        overviewColors[9] = 0xA080E8;  // motion
+        overviewColors[10] = 0x40C8A8; // space
+        display.setControlColors(insertsOverviewControl, overviewColors);
+        display.setControlShow(insertsOverviewControl);
+    }
 
     setFramePlaces(kPlaces, selectedPlaceInserts);
 
@@ -272,6 +320,26 @@ void cMasterParams::showInsertsValues()
         display.refreshControl(eqCurveControl);
     }
 
+    if (insertsOverviewControl >= 0)
+    {
+        for (int row = 0; row < kInsertChannels; row++)
+        {
+            const uint8_t ch = channelAtPickerPos(row);
+            overview.rowName[row] = kRowNames[row];
+            for (int s = 0; s < strInsertsOverview::kCols; s++)
+            {
+                const uint8_t type = mtInsertSlots[ch][s].type;
+                const insertfx::Desc& od = insertfx::describe(static_cast<insertfx::Type>(type));
+                const bool on = type != insertfx::kOff && type < insertfx::kTypeCount;
+                overview.cell[row][s] = od.abbr;
+                overview.family[row][s] = on ? static_cast<uint8_t>(od.family) : 0;
+            }
+        }
+        overview.selRow = static_cast<uint8_t>(pickerPosOfChannel(insertsChannel));
+        overview.selCol = insertsSlot;
+        display.refreshControl(insertsOverviewControl);
+    }
+
     if (selectedPlaceInserts >= kPlaces)
         selectedPlaceInserts = kPlaceEffect;
     display.setControlValue(frameControl, selectedPlaceInserts);
@@ -309,6 +377,11 @@ void cMasterParams::insertsRefreshMeters()
 
 void cMasterParams::hideInsertsControls()
 {
+    if (insertsOverviewControl >= 0)
+    {
+        display.setControlHide(insertsOverviewControl);
+        display.refreshControl(insertsOverviewControl);
+    }
     if (eqCurveControl >= 0)
     {
         display.setControlHide(eqCurveControl);
@@ -355,9 +428,14 @@ void cMasterParams::insertsChange(int16_t value)
     {
         case kPlaceChannel:
         {
-            const int ch = insertsChannel + (value > 0 ? 1 : -1);
-            if (ch >= 0 && ch < kInsertChannels)
-                insertsChannel = static_cast<uint8_t>(ch);
+            // Master, Track 1-8, Synth 1-3; the big +/- keys jump to the last synth and to Master.
+            int pos = pickerPosOfChannel(insertsChannel) + (value > 0 ? 1 : -1);
+            if (value >= kJumpStep)
+                pos = kInsertChannels - 1;
+            else if (value <= -kJumpStep)
+                pos = 0;
+            if (pos >= 0 && pos < kInsertChannels)
+                insertsChannel = channelAtPickerPos(pos);
             insertsPage = 0;
             break;
         }

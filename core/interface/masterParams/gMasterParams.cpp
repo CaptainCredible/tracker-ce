@@ -7,8 +7,10 @@
 #include <cmath>
 #include <masterParams/masterParams.h>
 #include "eqCurveControl.h"
+#include "insertsOverviewControl.h"
 
 strEqCurve* insertsEqCurveData();
+strInsertsOverview* insertsOverviewData();
 
 static const uint16_t framesPlaces[8][4] = {
     { 0 + 1, 31, 800 / 8 - 3, 391 },
@@ -246,13 +248,23 @@ void cMasterParams::initDisplayControls()
 
     // The Inserts page draws an EQ's response here, over the parameter columns.
     strControlProperties eqCurveProperties;
-    eqCurveProperties.x = (800 / 8) * 3 + 2;
+    eqCurveProperties.x = (800 / 8) * 4 + 2;
     eqCurveProperties.y = 29;
-    eqCurveProperties.w = (800 / 8) * 5 - 5;
+    eqCurveProperties.w = (800 / 8) * 4 - 5;
     eqCurveProperties.h = 300;
     eqCurveProperties.data = insertsEqCurveData();
     eqCurveControl = display.createControl<cEqCurve>(&eqCurveProperties);
     display.setControlHide(eqCurveControl);
+
+    // CE-CC: the Inserts page's overview of every channel's slots, over the Effect and Page columns.
+    strControlProperties overviewProperties;
+    overviewProperties.x = (800 / 8) * 2 + 2;
+    overviewProperties.y = 29;
+    overviewProperties.w = (800 / 8) * 2 - 3;
+    overviewProperties.h = 12 * 24;
+    overviewProperties.data = insertsOverviewData();
+    insertsOverviewControl = display.createControl<cInsertsOverview>(&overviewProperties);
+    display.setControlHide(insertsOverviewControl);
 }
 
 void cMasterParams::setFramePlaces(uint8_t count, uint8_t start)

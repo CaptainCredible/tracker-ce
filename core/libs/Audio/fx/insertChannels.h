@@ -51,6 +51,10 @@ bool widensStereo(const Channel& ch);
 // Audio side: runs the channel's slots in place. r may be null for mono.
 void processChannel(Channel& ch, float* l, float* r, uint32_t n);
 
+// Audio side: only measures the channel's level (in and out alike), for a channel whose slots are
+// all off, so the Inserts page meters still move. r may be null for mono.
+void meterChannel(Channel& ch, const float* l, const float* r, uint32_t n);
+
 } // namespace insertfx
 
 #endif // FEATURE_REALTIME_FX

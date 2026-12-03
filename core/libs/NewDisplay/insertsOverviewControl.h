@@ -1,0 +1,44 @@
+#ifndef LIBS_NEWDISPLAY_INSERTSOVERVIEWCONTROL_H_
+#define LIBS_NEWDISPLAY_INSERTSOVERVIEWCONTROL_H_
+
+// CE-CC: the Inserts page's overview, a grid of every channel's insert slots: one row per channel
+// (its name on the left), one cell per slot with the effect's short name, coloured by family.
+// The selected channel's name and the selected slot are highlighted.
+
+#include "displayControls.h"
+
+struct strInsertsOverview
+{
+    static constexpr uint8_t kRows = 12;
+    static constexpr uint8_t kCols = 3;
+    static constexpr uint8_t kFamilies = 7; // family 0 is an empty slot
+    // No member defaults: the one instance is __NOINIT in EXTERNAL_RAM (see strInsertSlot in
+    // mtStructs.h). Everything is filled before the control is shown.
+    const char* rowName[kRows];
+    const char* cell[kRows][kCols];
+    uint8_t family[kRows][kCols];
+    uint8_t selRow, selCol;
+};
+
+// colors: 0 background, 1 empty slot, 2 channel name, 3 selected channel name and slot frame,
+// 4 text on a filled slot, 5.. one per family from 1 (kFamilies - 1 of them)
+class cInsertsOverview : public cDisplayControl
+{
+  public:
+    static constexpr uint8_t kColorCount = 5 + strInsertsOverview::kFamilies - 1;
+
+    cInsertsOverview(strControlProperties* properties = nullptr);
+    virtual ~cInsertsOverview() {}
+
+    virtual void update();
+    virtual void setStyle(uint32_t style) { this->style = style; }
+    virtual void setText(const char* text) { this->text = text; }
+    virtual void setValue(int value) { this->value = value; }
+    virtual void setColors(const uint32_t* colors) { this->colors = colors; }
+    virtual void setData(void* data) { overview = static_cast<strInsertsOverview*>(data); }
+
+  private:
+    strInsertsOverview* overview = nullptr;
+};
+
+#endif // LIBS_NEWDISPLAY_INSERTSOVERVIEWCONTROL_H_
