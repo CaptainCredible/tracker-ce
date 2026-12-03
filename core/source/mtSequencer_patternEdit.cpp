@@ -1454,6 +1454,24 @@ void Sequencer::storeSubPatternEdit()
     }
 }
 
+// The instrument a sub-pattern page plays its notes with (entering, Preview and Play): the
+// project's current instrument, put on every note of the page. Not stored with the sub-pattern.
+void Sequencer::setSubPatternPreviewInstrument(uint8_t instrument)
+{
+    mtProject.values.lastUsedInstrument = instrument;
+    if (subPatternEdit == 0)
+    {
+        return;
+    }
+    for (strPattern::strTrack::strStep& step : currentPattern->track[0].step)
+    {
+        if (step.note >= 0)
+        {
+            step.instrument = instrument;
+        }
+    }
+}
+
 void Sequencer::closeSubPatternEdit()
 {
     storeSubPatternEdit();

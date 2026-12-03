@@ -51,6 +51,7 @@ static void functPastePattern();
 static void functNamePattern();
 static void functNameTrack();
 static void functGrid();
+static void functSubPatternPreview(uint8_t state);
 
 static void functClockWarningPopupButtons(uint8_t button, uint8_t state);
 
@@ -723,7 +724,14 @@ void cPatternEditor::refreshPattern()
             Sequencer::strPattern::strTrack::strStep& seqStep =
               seq->track[trackIdx].step[seqStepIdx];
 
-            if (seqStep.note >= 0)
+            if (seqStep.note >= 0 && sequencer.isSubPatternEditing())
+            {
+                // CE-CC: a sub-pattern's notes read as semitones from kRootNote (C5): +0 plays
+                // the step's own note
+                snprintf(row.note, sizeof(row.note), "%+d", seqStep.note - subPatterns::kRootNote);
+                showInstrument = false;
+            }
+            else if (seqStep.note >= 0)
             {
                 const char* noteName =
                   (mtConfig.general.noteDisplayMode == NoteDisplayMode::kNoteDisplayTraditional)
@@ -1383,7 +1391,8 @@ const uint8_t changeStepVals_elements = 7;
 const uint8_t changeStepVals[changeLengthVals_elements] = { 0, 1, 2, 4, 8, 16, 32 };
 // CE-CC: sub-pattern pages. Going down from pattern 1 opens SP1, then SP2 and so on to SP16; going
 // up from SP1 comes back to pattern 1. A page shows the sub-pattern as one note column (see
-// Sequencer::openSubPatternEdit). Playback stops while a page is open.
+// Sequencer::openSubPatternEdit). Play plays the page itself at its division (see
+// Sequencer::getStepClockRatio); changing or leaving the page stops it.
 void cPatternEditor::changeSubPatternView(int16_t value)
 {
     const int current = sequencer.getSubPatternEdit();
@@ -1402,12 +1411,12 @@ void cPatternEditor::changeSubPatternView(int16_t value)
         return;
     }
 
+    if (sequencer.getSeqState() != Sequencer::SEQ_STATE_STOP)
+    {
+        sequencer.stop();
+    }
     if (current == 0)
     {
-        if (sequencer.getSeqState() != Sequencer::SEQ_STATE_STOP)
-        {
-            sequencer.stop();
-        }
         sequencer.sequencialSwitch_Reset();
         sequencer.setOnGlobalStep(nullCallback);
         newFileManager.saveWorkspacePatternNow(mtProject.values.actualPattern);
@@ -1425,6 +1434,10 @@ void cPatternEditor::leaveSubPatternView()
         return;
     }
 
+    if (sequencer.getSeqState() != Sequencer::SEQ_STATE_STOP)
+    {
+        sequencer.stop();
+    }
     sequencer.closeSubPatternEdit();
     newFileManager.clearPatternUndo();
     newFileManager.loadWorkspacePatternNow(mtProject.values.actualPattern);
@@ -1443,7 +1456,10 @@ void cPatternEditor::refreshAfterPatternViewChange()
     readPatternState();
     refreshPatternParams();
     showPattern(1);
-    showGrid();
+    if (actualActionButtonsPage == 2)
+    {
+        refreshActualActionButtonPage(); // Preview comes and goes with the sub-pattern pages
+    }
     refreshPattern();
 
     if (selectedPlace == 0)
@@ -2193,6 +2209,7 @@ void functEncoder(int16_t value)
             case 0: PTE->changeActualPattern(value); break;
             case 1: PTE->changeActualPatternLength(value); break;
             case 2: PTE->changeActualPatternEditStep(value); break;
+            case 3: PTE->changeSubPatternPreview(value); break;
             case 5:
             case 6: functUndoRedoOnLeftRight(value); break;
         }
@@ -2325,7 +2342,7 @@ static void functLeft()
         {
             case 0:
             {
-                if (sequencer.isPlay())
+                if (sequencer.isPlay() && !sequencer.isSubPatternEditing())
                 {
                     sequencer.sequencialSwitch_changeNextPattern(-1);
                 }
@@ -2346,7 +2363,7 @@ static void functLeft()
 
     if (PTE->buttons->isButtonPressed(interfaceButtonPattern))
     {
-        if (sequencer.isPlay())
+        if (sequencer.isPlay() && !sequencer.isSubPatternEditing())
         {
             sequencer.sequencialSwitch_changeNextPattern(-1);
         }
@@ -2375,7 +2392,7 @@ static void functRight()
         {
             case 0:
             {
-                if (sequencer.isPlay())
+                if (sequencer.isPlay() && !sequencer.isSubPatternEditing())
                 {
                     sequencer.sequencialSwitch_changeNextPattern(1);
                 }
@@ -2396,7 +2413,7 @@ static void functRight()
 
     if (PTE->buttons->isButtonPressed(interfaceButtonPattern))
     {
-        if (sequencer.isPlay())
+        if (sequencer.isPlay() && !sequencer.isSubPatternEditing())
         {
             sequencer.sequencialSwitch_changeNextPattern(1);
         }
@@ -2429,6 +2446,7 @@ static void functUp()
             case 0: PTE->changeActualPattern(1); return;
             case 1: PTE->changeActualPatternLength(1); return;
             case 2: PTE->changeActualPatternEditStep(1); return;
+            case 3: PTE->changeSubPatternPreview(1); return;
             default: break;
         }
         return;
@@ -2462,6 +2480,7 @@ static void functDown()
             case 0: PTE->changeActualPattern(-1); return;
             case 1: PTE->changeActualPatternLength(-1); return;
             case 2: PTE->changeActualPatternEditStep(-1); return;
+            case 3: PTE->changeSubPatternPreview(-1); return;
             default: break;
         }
 
@@ -3062,12 +3081,6 @@ static void functPattern(uint8_t state)
 //-----------------------------------------------------------------------------------
 static void functPlayAction()
 {
-    if (sequencer.isSubPatternEditing())
-    {
-        mtPopups.show(0, "Leave the sub-pattern to play");
-        return;
-    }
-
     if (sequencer.getSeqState() == Sequencer::SEQ_STATE_STOP)
     {
         if (PTE->buttons->isButtonPressed(interfaceButtonRec))
@@ -4101,6 +4114,40 @@ static void functNamePattern()
     PTE->keyboardManager.activateKeyboard(PATTERN_NAME_LENGTH);
     PTE->showKeyboardNameEdit(PTE->cTitlePattern, true);
     PTE->setKeyboardNamePatternFunctions(functConfirmNamePattern, true);
+}
+
+// Preview (third button page, sub-pattern pages): hold it and turn the encoder, or press up or down,
+// for the instrument the page's notes play with.
+static void functSubPatternPreview(uint8_t state)
+{
+    if (state == buttonPress)
+    {
+        PTE->selectedPlace = 3;
+        PTE->unfocusPattern();
+        PTE->activateLabelsBorder();
+        display.synchronizeRefresh();
+    }
+    else if (state == buttonRelease)
+    {
+        if (PTE->selectedPlace == 3)
+        {
+            PTE->focusOnPattern();
+        }
+    }
+}
+
+void cPatternEditor::changeSubPatternPreview(int16_t value)
+{
+    if (!sequencer.isSubPatternEditing() || value == 0)
+    {
+        return;
+    }
+    const uint8_t instrument = sequencer.changeInstrumentInSpecificOrder(
+      mtProject.values.lastUsedInstrument, value > 0 ? 1 : -1, false);
+    sequencer.setSubPatternPreviewInstrument(instrument);
+    showSubPatternPreview();
+    titleBar->showCurrentInstrumentOnRightLabel();
+    display.synchronizeRefresh();
 }
 
 // Grid (third button page): the pattern's steps flip between 1/16 and 1/16T.
@@ -5393,6 +5440,10 @@ void cPatternEditor::setActionButtonPage3Funct()
     ip->setButtonObj(interfaceButton0, buttonPress, functNamePattern);
     ip->setButtonObj(interfaceButton1, buttonPress, functNameTrack);
     ip->setButtonObj(interfaceButton2, buttonPress, functGrid);
+    if (sequencer.isSubPatternEditing())
+    {
+        ip->setButtonObj(interfaceButton3, functSubPatternPreview);
+    }
 
     ip->setButtonObj(interfaceButton7, buttonPress, functNextActionButtonPage);
 }

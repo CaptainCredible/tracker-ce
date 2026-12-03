@@ -1658,6 +1658,15 @@ void cPatternEditor::showActionButtonPage3Labels()
     display.setControlData(label[2], &labelDataGreen);
     display.setControlData(label[7], &labelDataMore);
 
+    // CE-CC: on a sub-pattern page, Preview: the instrument its notes play with
+    const uint8_t usedButtons = sequencer.isSubPatternEditing() ? 4 : 3;
+    if (usedButtons == 4)
+    {
+        display.setControlText(label[3], "Preview");
+        display.setControlColors(label[3], display.getTheme().activeButtonLabelsColors);
+        display.setControlData(label[3], &labelDataGreen);
+    }
+
     for (uint8_t i = 0; i < 8; i++)
     {
         display.setControlValue(label[i], 1);
@@ -1665,7 +1674,7 @@ void cPatternEditor::showActionButtonPage3Labels()
           label[i],
           controlStyleCenterX | controlStyleCenterY | controlStyleFont3 | controlStyleShow |
             (i == 7 ? controlStyleSpecialFx2
-                    : (i < 3 ? (display.getTheme().patternEditorBottomButtonsLines
+                    : (i < usedButtons ? (display.getTheme().patternEditorBottomButtonsLines
                                   ? controlStyleSpecialFx
                                   : 0)
                              : 0)));
@@ -1676,7 +1685,26 @@ void cPatternEditor::showActionButtonPage3Labels()
 
     labelDataMore.dotIndicator.current = 2;
 
+    showSubPatternPreview();
     display.synchronizeRefresh();
+}
+
+// The Preview button's value: the instrument, short ("Synth 2", "MIDI 3", "Smp 12").
+void cPatternEditor::showSubPatternPreview()
+{
+    if (fillState || actualActionButtonsPage != 2 || !sequencer.isSubPatternEditing())
+        return;
+
+    static char previewText[12];
+    const uint8_t idx = mtProject.values.lastUsedInstrument;
+    if (idx >= SYNTH_INSTRUMENTS_START_IDX)
+        snprintf(previewText, sizeof(previewText), "Synth %d", idx - SYNTH_INSTRUMENTS_START_IDX + 1);
+    else if (idx >= MIDI_INSTRUMENTS_START_IDX)
+        snprintf(previewText, sizeof(previewText), "MIDI %d", idx - MIDI_INSTRUMENTS_START_IDX + 1);
+    else
+        snprintf(previewText, sizeof(previewText), "Smp %d", idx + 1);
+    display.setControlText2(label[3], previewText);
+    display.refreshControl(label[3]);
 }
 
 void cPatternEditor::showTitleBar()

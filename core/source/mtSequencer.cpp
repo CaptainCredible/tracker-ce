@@ -338,8 +338,11 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
     if ((playerRow.uStep > 0) && player.isPlay && row == 0 &&
         (!player.selectionMode || player.selectionModeLooped))
     {
-        // 24 ppqn: every 8 uSteps on 4 steps per beat, every 12 on a triplet grid (6 per beat)
-        if (((playerRow.uStep - 1) % (isTripletGrid() ? 12 : 8)) == 0)
+        // 24 ppqn: every 8 uSteps on 4 steps per beat, every 12 on a triplet grid (6 per beat),
+        // every 8 x division on a sub-pattern page
+        int num, den;
+        getStepClockRatio(num, den);
+        if (((playerRow.uStep - 1) % (8 * num / den)) == 0)
             sendMidiClock();
     }
 
@@ -1496,12 +1499,8 @@ void Sequencer::play(void)
 }
 AUDIO_CORE_RAM void Sequencer::play(uint8_t fromPos)
 {
-    // CE-CC: the pattern buffer holds a sub-pattern page; nothing plays until it is left
-    if (isSubPatternEditing())
-    {
-        return;
-    }
-
+    // CE-CC: on a sub-pattern page this plays the page itself (track 0, with the preview
+    // instrument), one row per sub-step: see getStepClockRatio().
     fromPos = clamp<int>(fromPos, 0, MAXSTEP);
 
     LOGF("sequencer play from step %d (%s mode)\n", fromPos, player.songMode ? "song" : "pattern");
@@ -1542,12 +1541,6 @@ AUDIO_CORE_RAM void Sequencer::play(uint8_t fromPos)
 
 void Sequencer::playSelection(bool looped) // potrzebuje aktualnego zaznaczenia
 {
-    // CE-CC: the pattern buffer holds a sub-pattern page; nothing plays until it is left
-    if (isSubPatternEditing())
-    {
-        return;
-    }
-
     if (player.isPlay && !player.selectionMode)
         return;
 
@@ -2670,16 +2663,40 @@ AUDIO_CORE_RAM float Sequencer::getTimerPeriod_us(void)
     }
 }
 
+// CE-CC: the step clock against straight 1/16 steps: 3/2 on a triplet grid; on a sub-pattern page
+// (its preview), one row per sub-step, so the sub-pattern's division (1 to 8 rows per step).
+AUDIO_CORE_RAM void Sequencer::getStepClockRatio(int& num, int& den) const
+{
+    if (subPatternEdit != 0)
+    {
+        num = subPatterns::substepsPerStep(subPatterns::data[subPatternEdit - 1]);
+        den = 1;
+    }
+    else if (isTripletGrid())
+    {
+        num = 3;
+        den = 2;
+    }
+    else
+    {
+        num = 1;
+        den = 1;
+    }
+}
+
 AUDIO_CORE_RAM float Sequencer::getStepClockTempo()
 {
-    const float tempo = getCurrentTempo();
-    return isTripletGrid() ? tempo * 1.5f : tempo;
+    int num, den;
+    getStepClockRatio(num, den);
+    return getCurrentTempo() * num / den;
 }
 
 AUDIO_CORE_RAM int Sequencer::getNanoTicksInClockPulse()
 {
     constexpr int straight = kStepsPerBeat * kuStepsInStep * kNanoStepsInUStep / kExternalClockPpqn;
-    return isTripletGrid() ? straight * 3 / 2 : straight;
+    int num, den;
+    getStepClockRatio(num, den);
+    return straight * num / den;
 }
 
 AUDIO_CORE_RAM void Sequencer::inc_uStepGlobal()
@@ -3836,7 +3853,9 @@ AUDIO_CORE_RAM uint8_t Sequencer::getMetronomeDenominator()
 AUDIO_CORE_RAM uint8_t Sequencer::getMetronomeStepsPerClick()
 {
     const uint8_t steps = getMetronomeDenominator();
-    return isTripletGrid() && steps % 2 == 0 ? steps * 3 / 2 : steps;
+    int num, den;
+    getStepClockRatio(num, den);
+    return steps * num % den == 0 ? steps * num / den : steps;
 }
 
 void Sequencer::setMidiInVoiceMode(enMidiInVoiceMode mode)
@@ -3852,6 +3871,12 @@ uint8_t Sequencer::getMidiInVoiceMode()
 // zmiania wartosc sequencialSwitch, potrzebuje uzbrojenia setReady()
 void Sequencer::sequencialSwitch_changeNextPattern(int8_t delta)
 {
+    // CE-CC: the pattern buffer holds a sub-pattern page; a queued pattern would replace it
+    if (isSubPatternEditing())
+    {
+        return;
+    }
+
     if (player.sequencialSwitch_pattern == 0)
     {
         player.sequencialSwitch_pattern = mtProject.values.actualPattern;

@@ -775,6 +775,7 @@ class Sequencer
     void closeSubPatternEdit();              // stores it; the pattern buffer is left as it is
     uint8_t getSubPatternEdit() const { return subPatternEdit; } // 0: none
     bool isSubPatternEditing() const { return subPatternEdit != 0; }
+    void setSubPatternPreviewInstrument(uint8_t instrument);
 
     // Step grid of a pattern. Straight: 4 steps per beat (1/16). Triplet: 6 steps per beat (1/16T),
     // the step clock runs 3/2 as fast; MIDI clock, the metronome and tempo stay on the beat.
@@ -842,6 +843,7 @@ class Sequencer
     float getTimerPeriod_us(void);
     // Tempo the step clock runs at: the tempo, x 3/2 on a triplet grid.
     float getStepClockTempo();
+    void getStepClockRatio(int& num, int& den) const;
     // Sequencer nano-ticks per incoming MIDI clock pulse (more on a triplet grid).
     int getNanoTicksInClockPulse();
     void attachToTimer(void);
