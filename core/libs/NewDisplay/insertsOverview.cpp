@@ -7,6 +7,7 @@ namespace
 constexpr int16_t kNameWidth = 30;
 constexpr int16_t kMeterWidth = 8; // and a gap of 2 before it
 constexpr uint8_t kFont = 0; // 14 Regular
+constexpr uint8_t kHotLevel = 97; // about -1.5 dB on the -48 dB scale
 } // namespace
 
 cInsertsOverview::cInsertsOverview(strControlProperties* properties)
@@ -30,7 +31,9 @@ void cInsertsOverview::update()
         return;
 
     constexpr int rows = strInsertsOverview::kRows, cols = strInsertsOverview::kCols;
-    const int16_t cellW = (width - kNameWidth - kMeterWidth - 2) / cols;
+    // the grid sits right of the meters; gridX is where the row names start
+    const int16_t gridX = posX + kMeterAreaWidth + 4;
+    const int16_t cellW = (posX + width - gridX - kNameWidth - kMeterWidth - 2) / cols;
     // rows fill the height: row r spans rowTop(r) to rowTop(r + 1)
     auto rowTop = [this](int r) { return static_cast<int16_t>(posY + r * height / strInsertsOverview::kRows); };
     const strFont& font = fonts[kFont];
@@ -52,9 +55,35 @@ void cInsertsOverview::update()
         {
             const uint8_t f = overview->family[r][c];
             API_COLOR(f > 0 && f < strInsertsOverview::kFamilies ? colors[4 + f] : colors[1]);
-            const int16_t x = posX + kNameWidth + c * cellW;
+            const int16_t x = gridX + kNameWidth + c * cellW;
             API_VERTEX2F(x + 1, y + 1);
             API_VERTEX2F(x + cellW - 2, y2 - 2);
+        }
+    }
+    API_END();
+
+    // each row's meters: input in the upper half, output in the lower, filling left to right
+    API_BEGIN(RECTS);
+    for (int r = 0; r < rows; r++)
+    {
+        const int16_t y = rowTop(r) + 2, y2 = rowTop(r + 1) - 3;
+        const int16_t mid = (y + y2) / 2;
+        const int16_t x = posX + 2, w = kMeterAreaWidth - 4;
+        for (int k = 0; k < 2; k++)
+        {
+            const int16_t top = k == 0 ? y : mid + 1, bottom = k == 0 ? mid - 1 : y2;
+            const uint8_t level = k == 0 ? overview->inLevel[r] : overview->outLevel[r];
+            API_COLOR(colors[1]);
+            API_VERTEX2F(x, top);
+            API_VERTEX2F(x + w, bottom);
+            if (level > 0)
+            {
+                const int l = level > 100 ? 100 : level;
+                API_COLOR(l >= kHotLevel ? colors[kColorMeterHot]
+                                         : colors[k == 0 ? kColorMeterIn : kColorMeterOut]);
+                API_VERTEX2F(x, top);
+                API_VERTEX2F(x + w * l / 100, bottom);
+            }
         }
     }
     API_END();
@@ -65,14 +94,14 @@ void cInsertsOverview::update()
         if (overview->rowName[r] != nullptr)
         {
             API_COLOR(r == overview->selRow ? colors[3] : colors[2]);
-            API_CMD_TEXT(posX + 2, y, font.handle, OPT_CENTERY, overview->rowName[r], 0);
+            API_CMD_TEXT(gridX + 2, y, font.handle, OPT_CENTERY, overview->rowName[r], 0);
         }
         API_COLOR(colors[4]);
         for (int c = 0; c < cols; c++)
         {
             if (overview->family[r][c] == 0 || overview->cell[r][c] == nullptr)
                 continue;
-            const int16_t x = posX + kNameWidth + c * cellW + cellW / 2;
+            const int16_t x = gridX + kNameWidth + c * cellW + cellW / 2;
             API_CMD_TEXT(x, y, font.handle, OPT_CENTER, overview->cell[r][c], 0);
         }
     }
@@ -80,7 +109,7 @@ void cInsertsOverview::update()
     // the selected slot
     if (overview->selRow < rows && overview->selCol < cols)
     {
-        const int16_t x = posX + kNameWidth + overview->selCol * cellW;
+        const int16_t x = gridX + kNameWidth + overview->selCol * cellW;
         const int16_t y = rowTop(overview->selRow), y2 = rowTop(overview->selRow + 1);
         API_COLOR(colors[3]);
         API_LINE_WIDTH(24);

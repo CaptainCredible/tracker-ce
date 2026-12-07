@@ -256,11 +256,12 @@ void cMasterParams::initDisplayControls()
     eqCurveControl = display.createControl<cEqCurve>(&eqCurveProperties);
     display.setControlHide(eqCurveControl);
 
-    // CE-CC: the Inserts page's overview of every channel's slots, over the Effect and Page columns.
+    // CE-CC: the Inserts page's overview of every channel's slots, over the Channel, Slot, Effect and
+    // Page columns: the channel meters in the first two, the slot grid in the other two.
     strControlProperties overviewProperties;
-    overviewProperties.x = (800 / 8) * 2 + 2;
+    overviewProperties.x = 2;
     overviewProperties.y = 29;
-    overviewProperties.w = (800 / 8) * 2 - 3;
+    overviewProperties.w = (800 / 8) * 4 - 3;
     overviewProperties.h = 394;
     overviewProperties.data = insertsOverviewData();
     insertsOverviewControl = display.createControl<cInsertsOverview>(&overviewProperties);

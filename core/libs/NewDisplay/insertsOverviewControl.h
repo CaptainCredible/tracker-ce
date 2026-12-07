@@ -3,7 +3,8 @@
 
 // CE-CC: the Inserts page's overview, a grid of every channel's insert slots: one row per channel
 // (its name on the left), one cell per slot with the effect's short name, coloured by family.
-// The selected channel's name and the selected slot are highlighted.
+// The selected channel's name and the selected slot are highlighted. Left of the names, each row
+// has its channel's level meters: input on top, output below.
 
 #include "displayControls.h"
 
@@ -19,15 +20,21 @@ struct strInsertsOverview
     uint8_t family[kRows][kCols];
     uint8_t selRow, selCol;
     int8_t meter; // 0..100 down the strip on the right (gain reduction), -1: none
+    uint8_t inLevel[kRows], outLevel[kRows]; // 0..100 of the row's meters
 };
 
-// colors: 0 background, 1 empty slot, 2 channel name, 3 selected channel name and slot frame,
-// 4 text on a filled slot, 5.. one per family from 1 (kFamilies - 1 of them). The rows fill the
-// height; a strip on the right shows meter.
+// colors: 0 background, 1 empty slot and empty meter, 2 channel name, 3 selected channel name and
+// slot frame, 4 text on a filled slot, 5.. one per family from 1 (kFamilies - 1 of them), then
+// input meter, output meter, meter near full scale. The rows fill the height; a strip on the right
+// shows meter. The meters take the left kMeterAreaWidth pixels.
 class cInsertsOverview : public cDisplayControl
 {
   public:
-    static constexpr uint8_t kColorCount = 5 + strInsertsOverview::kFamilies - 1;
+    static constexpr uint8_t kColorMeterIn = 5 + strInsertsOverview::kFamilies - 1;
+    static constexpr uint8_t kColorMeterOut = kColorMeterIn + 1;
+    static constexpr uint8_t kColorMeterHot = kColorMeterIn + 2;
+    static constexpr uint8_t kColorCount = kColorMeterIn + 3;
+    static constexpr int16_t kMeterAreaWidth = 198; // the Channel and Slot columns
 
     cInsertsOverview(strControlProperties* properties = nullptr);
     virtual ~cInsertsOverview() {}

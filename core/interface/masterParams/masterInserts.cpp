@@ -55,10 +55,10 @@ uint8_t overviewRowOfPickerPos(int pos)
     return static_cast<uint8_t>(kInsertChannels - 1 - pos);
 }
 
-// The frame: around a column, but only around the label under the overview (Effect and Page).
+// The frame: around a column, but only around the label under the overview (Channel to Page).
 const uint16_t kFramePlaces[8][4] = {
-    { 0 + 1, 31, 800 / 8 - 3, 391 },
-    { (800 / 8) * 1 + 1, 31, 800 / 8 - 3, 391 },
+    { 0 + 1, 424, 800 / 8 - 3, 54 },
+    { (800 / 8) * 1 + 1, 424, 800 / 8 - 3, 54 },
     { (800 / 8) * 2 + 1, 424, 800 / 8 - 3, 54 },
     { (800 / 8) * 3 + 1, 424, 800 / 8 - 3, 54 },
     { (800 / 8) * 4 + 1, 31, 800 / 8 - 3, 391 },
@@ -70,7 +70,7 @@ const uint16_t kFramePlaces[8][4] = {
 constexpr float kMeterFloorDb = -48.0f;
 constexpr float kMaxReductionDb = 24.0f;
 constexpr uint32_t kMeterIntervalMs = 40;
-float inMeter = 0.0f, outMeter = 0.0f; // 0..1 of the bar
+float inMeter[kInsertChannels], outMeter[kInsertChannels]; // 0..100 of each channel's meter
 uint32_t lastMeterMs = 0;
 
 int toBar(float peak)
@@ -220,6 +220,18 @@ void cMasterParams::showInsertsScreen()
         overviewColors[8] = 0xE0C050;  // colour
         overviewColors[9] = 0xA080E8;  // motion
         overviewColors[10] = 0x40C8A8; // space
+        overviewColors[cInsertsOverview::kColorMeterIn] = (theme.green >> 1) & 0x7F7F7F; // dimmer
+        overviewColors[cInsertsOverview::kColorMeterOut] = theme.green;
+        overviewColors[cInsertsOverview::kColorMeterHot] = theme.red;
+        // start the meters from silence, not from whatever peaked while the page was closed
+        for (int ch = 0; ch < kInsertChannels; ch++)
+        {
+            float in, out;
+            insertfx::takeLevels(static_cast<insertfx::ChannelId>(ch), in, out);
+            inMeter[ch] = outMeter[ch] = 0.0f;
+        }
+        memset(overview.inLevel, 0, sizeof(overview.inLevel));
+        memset(overview.outLevel, 0, sizeof(overview.outLevel));
         display.setControlColors(insertsOverviewControl, overviewColors);
         display.setControlShow(insertsOverviewControl);
     }
@@ -278,17 +290,16 @@ void cMasterParams::showInsertsValues()
         display.refreshControl(label[i]);
     }
 
-    // Bars: input and output level, gain reduction (dynamics), parameter positions; an EQ draws its curve.
+    // Bars: parameter positions; an EQ draws its curve. The levels and gain reduction are in the overview.
     const uint32_t shadow = display.getTheme().bottomScreenShadow > 0 ? controlStyleBottomShadow : 0;
     const uint32_t gradient = display.getTheme().barShadow > 0 ? controlStyleGradient : 0;
     const bool eq = insertfx::isEq(static_cast<insertfx::Type>(slot.type));
     const bool dynamics = insertfx::isDynamics(static_cast<insertfx::Type>(slot.type));
     for (uint8_t i = 0; i < kPlaces; i++)
     {
-        bool show = i <= kPlaceSlot;
-        if (i == kPlaceEffect)
-            show = false; // the overview is there; gain reduction is its meter strip
-        else if (i >= kPlaceFirstParam)
+        // the overview covers Channel to Page: its meters are the levels, its strip the gain reduction
+        bool show = false;
+        if (i >= kPlaceFirstParam)
             show = !eq && insertsPage * kParamsPerPage + (i - kPlaceFirstParam) < d.count;
         display.setControlStyle(barControl[i],
                                 (i == kPlaceEffect ? controlStyleReverse_0_100 : controlStyleValue_0_100) |
@@ -373,28 +384,45 @@ void cMasterParams::insertsRefreshMeters()
         return;
     lastMeterMs = now;
 
-    float in = 0.0f, out = 0.0f;
-    const auto id = static_cast<insertfx::ChannelId>(insertsChannel);
-    insertfx::takeLevels(id, in, out);
-    // peak hold with a quick release, like a VU's ballistics
-    inMeter = std::max(static_cast<float>(toBar(in)), inMeter * 0.85f);
-    outMeter = std::max(static_cast<float>(toBar(out)), outMeter * 0.85f);
-    display.setControlValue(barControl[kPlaceChannel], static_cast<int>(inMeter));
-    display.refreshControl(barControl[kPlaceChannel]);
-    display.setControlValue(barControl[kPlaceSlot], static_cast<int>(outMeter));
-    display.refreshControl(barControl[kPlaceSlot]);
+    if (insertsOverviewControl < 0)
+        return;
+
+    // Every channel's levels: the audio side measures them all the time, so this only reads them.
+    bool changed = false;
+    for (int row = 0; row < kInsertChannels; row++)
+    {
+        const uint8_t ch = channelAtPickerPos(kInsertChannels - 1 - row); // see overviewRowOfPickerPos
+        float in = 0.0f, out = 0.0f;
+        insertfx::takeLevels(static_cast<insertfx::ChannelId>(ch), in, out);
+        // peak hold with a quick release, like a VU's ballistics
+        inMeter[ch] = std::max(static_cast<float>(toBar(in)), inMeter[ch] * 0.85f);
+        outMeter[ch] = std::max(static_cast<float>(toBar(out)), outMeter[ch] * 0.85f);
+        const uint8_t inLevel = static_cast<uint8_t>(inMeter[ch]);
+        const uint8_t outLevel = static_cast<uint8_t>(outMeter[ch]);
+        if (inLevel != overview.inLevel[row] || outLevel != overview.outLevel[row])
+        {
+            overview.inLevel[row] = inLevel;
+            overview.outLevel[row] = outLevel;
+            changed = true;
+        }
+    }
 
     const strInsertSlot& slot = mtInsertSlots[insertsChannel][insertsSlot];
-    if (insertfx::isDynamics(static_cast<insertfx::Type>(slot.type)) && insertsOverviewControl >= 0)
+    if (insertfx::isDynamics(static_cast<insertfx::Type>(slot.type)))
     {
+        const auto id = static_cast<insertfx::ChannelId>(insertsChannel);
         const float gr = insertfx::gainReductionDb(id, insertsSlot);
         const int8_t meter = static_cast<int8_t>(std::min(gr / kMaxReductionDb, 1.0f) * 100.0f);
         if (meter != overview.meter)
         {
             overview.meter = meter;
-            display.refreshControl(insertsOverviewControl);
+            changed = true;
         }
     }
+
+    // one redraw for all of it, and none while everything is silent
+    if (changed)
+        display.refreshControl(insertsOverviewControl);
 }
 
 void cMasterParams::hideInsertsControls()
@@ -434,11 +462,19 @@ void cMasterParams::insertsNextPage()
     display.synchronizeRefresh();
 }
 
-void cMasterParams::insertsMove(int8_t direction)
+// The arrows move around the overview: up/down through the channels (up is towards Synth 3, the top
+// row), left/right through the slots. They stop at the edges.
+void cMasterParams::insertsNavigate(int8_t channelStep, int8_t slotStep)
 {
-    const int place = static_cast<int>(selectedPlaceInserts) + direction;
-    if (place >= 0 && place < kPlaces)
-        insertsSelect(static_cast<uint8_t>(place));
+    const int pos = pickerPosOfChannel(insertsChannel) + channelStep;
+    const int s = insertsSlot + slotStep;
+    if (pos < 0 || pos >= kInsertChannels || s < 0 || s >= kInsertSlots)
+        return;
+    insertsChannel = channelAtPickerPos(pos);
+    insertsSlot = static_cast<uint8_t>(s);
+    insertsPage = 0;
+    showInsertsValues();
+    display.synchronizeRefresh();
 }
 
 void cMasterParams::insertsChange(int16_t value)

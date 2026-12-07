@@ -612,7 +612,7 @@ static void functLeft()
 {
     if (MP->displayType == cMasterParams::displayMode::inserts)
     {
-        MP->insertsMove(-1);
+        MP->insertsNavigate(0, -1);
         return;
     }
     if (MP->displayType == cMasterParams::displayMode::mixer)
@@ -681,7 +681,7 @@ static void functRight()
 {
     if (MP->displayType == cMasterParams::displayMode::inserts)
     {
-        MP->insertsMove(1);
+        MP->insertsNavigate(0, 1);
         return;
     }
     if (MP->displayType == cMasterParams::displayMode::mixer)
@@ -750,7 +750,7 @@ static void functUp()
 {
     if (MP->displayType == cMasterParams::displayMode::inserts)
     {
-        MP->insertsChange(1);
+        MP->insertsNavigate(1, 0);
         return;
     }
     if (MP->displayType == cMasterParams::displayMode::mixer)
@@ -861,7 +861,7 @@ static void functDown()
 {
     if (MP->displayType == cMasterParams::displayMode::inserts)
     {
-        MP->insertsChange(-1);
+        MP->insertsNavigate(-1, 0);
         return;
     }
     if (MP->displayType == cMasterParams::displayMode::mixer)

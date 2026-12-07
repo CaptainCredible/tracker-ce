@@ -77,7 +77,7 @@ class cMasterParams : public ModuleBase
     void showInsertsScreen();
     void showInsertsValues();
     void insertsSelect(uint8_t place);
-    void insertsMove(int8_t direction);
+    void insertsNavigate(int8_t channelStep, int8_t slotStep); // the arrows: up/down channel, left/right slot
     void insertsChange(int16_t value);
     void insertsClear();
     void insertsNextPage();
