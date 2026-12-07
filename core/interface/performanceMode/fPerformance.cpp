@@ -110,11 +110,12 @@ void cPerformanceMode::start(uint32_t options)
         performance.readPerfData(mtConfig.general.performanceSource);
     }
 
-    // czyszczenie afektowania traków
+    // CE-CC: the tracks armed last time (in this project) are armed again, not cleared
+    const uint32_t remembered = mtPunch.armedTracks;
     for (uint8_t track = 0; track < kPerformanceTracks; track++)
     {
         if (!dontClearPerformanceMode)
-            performance.setTrackState(track, 0); // ustaw na 0
+            performance.setTrackState(track, track < getProjectMaxTracks() && (remembered >> track) & 1u);
     }
 
     // prezepisanie aktualnie zaznaczonych wartosci do tablicy wartosci chwilowych

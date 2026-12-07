@@ -1,7 +1,7 @@
 #ifndef AUDIOENGINE_MIXERANDFXS_H_
 #define AUDIOENGINE_MIXERANDFXS_H_
 #include "Audio.h"
-#include "effect_asplode.h"
+#include "effect_punch.h"
 
 enum struct MixerAndFxChannelType
 {
@@ -36,17 +36,17 @@ class MixerAndFxs
     static constexpr int kTrackAndSendsMixerInputs =
       kTrackMixerOutputsCount + kExternalInputsCount + FxType::kFxCount;
     static constexpr int kTracksAndSynthVoices = voicesCount + kSynthParts;
-    // CE-CC: the tracks mixer has one more input after the tracks and synths: Asplode's change to
-    // the armed tracks, which arrives halved and is added at gain 2 (effect_asplode.h).
-    static constexpr int kAsplodeInput = kTracksAndSynthVoices;
+    // CE-CC: the tracks mixer has one more input after the tracks and synths: the punch-in effects'
+    // change to the armed tracks, which arrives halved and is added at gain 2 (effect_punch.h).
+    static constexpr int kPunchInput = kTracksAndSynthVoices;
     static constexpr int kTracksMixerInputs = kTracksAndSynthVoices + 1;
 
     MixerAndFxs();
     AudioMixer<kSendsInputsCount>* getPreFxMixer(FxType type);
     AudioMixer<kTracksMixerInputs>* getTracksMixer(MixerAndFxChannelType channel);
-    // The armed tracks' bus into Asplode: same inputs as the tracks mixer, gain 1 while routed.
-    AudioMixer<kTracksAndSynthVoices>* getAsplodeBus(MixerAndFxChannelType channel);
-    AudioEffectAsplode* getAsplode();
+    // The armed tracks' bus into the punch-in effects: same inputs as the tracks mixer, gain 1 while routed.
+    AudioMixer<kTracksAndSynthVoices>* getPunchBus(MixerAndFxChannelType channel);
+    AudioEffectPunch* getPunch();
     AudioMixer<kTrackAndSendsMixerInputs>* getTracksAndSendsMixer(MixerAndFxChannelType channel);
     AudioEffectShortDelay* getDelay();
     AudioEffectPolyverb* getPolyverb();
@@ -60,9 +60,9 @@ class MixerAndFxs
   private:
     AudioMixer<kSendsInputsCount> preFxMixer[FxType::kFxCount];
     // Declared before the tracks mixer so they update first in each block: the mixer then adds
-    // Asplode's change to the very block it was made from.
-    AudioMixer<kTracksAndSynthVoices> asplodeBus[(int)MixerAndFxChannelType::kChannelCount];
-    AudioEffectAsplode asplode;
+    // the punch-in change to the very block it was made from.
+    AudioMixer<kTracksAndSynthVoices> punchBus[(int)MixerAndFxChannelType::kChannelCount];
+    AudioEffectPunch punch;
     AudioMixer<kTracksMixerInputs>
       tracksAndSynthMixer[(int)MixerAndFxChannelType::kChannelCount];
     AudioMixer<kTrackAndSendsMixerInputs>

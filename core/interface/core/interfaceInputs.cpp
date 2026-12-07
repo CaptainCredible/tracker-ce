@@ -2,6 +2,37 @@
 #include "core/interfacePopups.h"
 
 #include "Platform.h"
+#include "punchControl.h"
+
+// CE-CC: Shift+FX1 and Shift+FX2 hold punch-in A and B, with the macro at its top, on any screen.
+// The FX key is the screen's no more until it is released; Shift may be let go first.
+static bool punchKeyHeld[2] = { false, false };
+
+// True when the key was taken for a punch-in.
+static bool punchKey(uint8_t n, uint8_t value, bool shift)
+{
+    const int slot = n == interfaceButtonFx1 ? 0 : n == interfaceButtonFx2 ? 1 : -1;
+    if (slot < 0)
+    {
+        return false;
+    }
+    if (value == buttonPress && shift && !punchKeyHeld[slot])
+    {
+        punchKeyHeld[slot] = true;
+        punch::trigger(slot, punch::kSourceShift, 100);
+        return true;
+    }
+    if (!punchKeyHeld[slot])
+    {
+        return false;
+    }
+    if (value == buttonRelease)
+    {
+        punchKeyHeld[slot] = false;
+        punch::trigger(slot, punch::kSourceShift, 0);
+    }
+    return true; // its hold and release too
+}
 
 #ifdef TRACKER_MINI
 bool fnButtonShiftPressed[4] = { false, false, false, false };
@@ -25,6 +56,11 @@ void Interface::potChange(uint8_t n, int16_t value)
 //=======================================================================
 void Interface::buttonChange(uint8_t n, uint8_t value)
 {
+    if (punchKey(n, value, getPlatform()->getButtons()->isButtonPressed(interfaceButtonShift)))
+    {
+        return;
+    }
+
 #ifdef TRACKER_MINI
     if (isNavButton(n))
     {

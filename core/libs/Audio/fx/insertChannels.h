@@ -15,6 +15,7 @@ enum ChannelId : uint8_t
     kTrack0 = 0, // 8 sample tracks
     kSynth0 = 8, // 3 synth parts
     kMaster = 11,
+    kPunch = 12, // CE-CC: the punch-in slots A, B, C (fx/punch), on the bus of the armed tracks
     kChannelCount
 };
 
@@ -33,9 +34,18 @@ Channel& channel(ChannelId id);
 
 constexpr int kReverbPool = 4; // reverbs that can run at once (64 KB each)
 
+enum SetSlotResult : uint8_t
+{
+    kSetSlotOk,
+    kSetSlotNoReverb,   // the reverb pool is empty
+    kSetSlotPunchOnly,  // Asplode and Tape stop only go in the punch-in slots
+    kSetSlotPunchTaken, // ... and only once there
+};
+
 // UI side: replaces one slot (atomic with respect to the audio interrupt).
-// Returns false, leaving the slot as it was, when a reverb is asked for and the pool is empty.
-bool setSlot(ChannelId id, int slotIdx, const Slot& slot);
+// Returns false, leaving the slot as it was, when a reverb is asked for and the pool is empty, or a
+// punch-only effect is refused (result says why).
+bool setSlot(ChannelId id, int slotIdx, const Slot& slot, SetSlotResult* result = nullptr);
 const Slot& getSlot(ChannelId id, int slotIdx);
 
 bool hasActiveSlot(const Channel& ch);
@@ -50,6 +60,13 @@ bool widensStereo(const Channel& ch);
 
 // Audio side: runs the channel's slots in place. r may be null for mono.
 void processChannel(Channel& ch, float* l, float* r, uint32_t n);
+
+// Audio side: one slot of a channel with the given settings (the punch-in slots modulate theirs),
+// reverbs included. Punch-only types are not run here.
+void runSlot(Channel& ch, int slotIdx, const Slot& slot, float* l, float* r, uint32_t n);
+
+// Audio side: false until initChannels has run.
+bool ready();
 
 // Audio side: only measures the channel's level (in and out alike), for a channel whose slots are
 // all off, so the Inserts page meters still move. r may be null for mono.

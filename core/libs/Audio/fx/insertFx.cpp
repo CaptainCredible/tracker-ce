@@ -95,6 +95,12 @@ const Desc kDescs[kTypeCount] = {
     { "Cassette", "CASS", kFamilyColour, kCassetteParamCount,
       { pct("DRIVE", 38), pct("WOW", 38), pct("FLUTTER", 38), pct("HISS", 19), pct("DROPOUT", 25),
         pct("STEREO", 0), pct("LOW CUT", 25), pct("HI CUT", 51), pct("MIX", 127) } },
+    // Punch-in only. Asplode's defaults are its patch's (the Config's 0-100 of 1.1.23b, as 0-127).
+    { "Asplode", "ASPL", kFamilyMotion, kAsplodeParamCount,
+      { pct("LEVEL", 127), pct("SPREAD", 23), pct("TIME", 51), pct("START", 127), pct("XFADE", 67),
+        pct("PITCH", 127) } },
+    { "Tape Stop", "STOP", kFamilyMotion, kTapeStopParamCount,
+      { pct("TIME", 64), pct("CURVE", 64), pct("SPIN-UP", 0) } },
 };
 
 using polysynth::sdk::fastPow2;
@@ -785,7 +791,7 @@ float responseDb(const Slot& slot, float hz)
 
 void run(State& e, const Slot& slot, float* l, float* r, uint32_t n)
 {
-    if (slot.type == kOff || slot.type == kReverb || slot.type >= kTypeCount)
+    if (slot.type == kOff || slot.type == kReverb || isPunchOnly(slot.type) || slot.type >= kTypeCount)
         return;
     if (!e.ready || e.type != slot.type ||
         std::memcmp(e.p, slot.params, sizeof(int16_t) * describe(slot.type).count) != 0)

@@ -81,6 +81,7 @@ class cMasterParams : public ModuleBase
     void insertsChange(int16_t value);
     void insertsClear();
     void insertsNextPage();
+    void insertsPreview(bool on); // the centre button on the punch-in row
     uint8_t insertsChannel = kInsertChannels - 1; // Master
     uint8_t insertsSlot = 0;
     uint8_t insertsPage = 0;

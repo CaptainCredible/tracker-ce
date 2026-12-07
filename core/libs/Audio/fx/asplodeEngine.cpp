@@ -16,7 +16,7 @@
 namespace asplode
 {
 
-ASPLODE_HOT bool Engine::process(const int16_t* inL, const int16_t* inR, int16_t* outL, int16_t* outR, int n, bool pressed, float wet, const Params& p)
+ASPLODE_HOT bool Engine::process(float* l, float* r, int n, bool pressed, float wet, const Params& p)
 {
     if (pressed != gate)
     {
@@ -30,7 +30,7 @@ ASPLODE_HOT bool Engine::process(const int16_t* inL, const int16_t* inR, int16_t
     // the fast path: idle and fully dry, so only record
     if (!gate && mix == 0.0f)
     {
-        record(inL, inR, n);
+        record(l, r, n);
         return false;
     }
 
@@ -42,13 +42,13 @@ ASPLODE_HOT bool Engine::process(const int16_t* inL, const int16_t* inR, int16_t
     const float envStep = p.level / (attackSamples > 1.0f ? attackSamples : 1.0f);
     const float xfade = p.xfade;
 
-    bool any = false;
     for (int i = 0; i < n; i++)
     {
-        const float dryL = inL ? inL[i] : 0.0f;
-        const float dryR = inR ? inR[i] : 0.0f;
+        // the ring and the loop's sums are in int16 units, as in the prototype
+        const float dryL = l[i] * 32768.0f;
+        const float dryR = r[i] * 32768.0f;
         if (!gate)
-            recordOne(inL ? inL[i] : 0, inR ? inR[i] : 0);
+            recordOne(toInt16(dryL), toInt16(dryR));
 
         // envelope: rises to Level while pressed, 0 otherwise (Release 0)
         if (gate)
@@ -73,16 +73,13 @@ ASPLODE_HOT bool Engine::process(const int16_t* inL, const int16_t* inR, int16_t
 
         mix += kMixCoef * (target - mix);
 
-        const float half = 0.5f * mix;
-        const int16_t oL = toInt16(half * (wetL - dryL));
-        const int16_t oR = toInt16(half * (wetR - dryR));
-        outL[i] = oL;
-        outR[i] = oR;
-        any = any || oL != 0 || oR != 0;
+        constexpr float kToFloat = 1.0f / 32768.0f;
+        l[i] = (dryL + mix * (wetL - dryL)) * kToFloat;
+        r[i] = (dryR + mix * (wetR - dryR)) * kToFloat;
     }
     if (!gate && mix < 1.0e-4f)
         mix = 0.0f;
-    return any;
+    return true;
 }
 
 ASPLODE_HOT void Engine::recordOne(int16_t l, int16_t r)
@@ -95,10 +92,10 @@ ASPLODE_HOT void Engine::recordOne(int16_t l, int16_t r)
         count++;
 }
 
-ASPLODE_HOT void Engine::record(const int16_t* inL, const int16_t* inR, int n)
+ASPLODE_HOT void Engine::record(const float* l, const float* r, int n)
 {
     for (int i = 0; i < n; i++)
-        recordOne(inL ? inL[i] : 0, inR ? inR[i] : 0);
+        recordOne(toInt16(l[i] * 32768.0f), toInt16(r[i] * 32768.0f));
 }
 
 void Engine::onPress()

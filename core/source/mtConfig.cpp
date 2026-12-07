@@ -506,6 +506,16 @@ void checkConfig()
         resetAsplodeConfig();
     }
 
+    // punch-in effects
+    if (mtConfig.common.punchShiftAll > 1)
+    {
+        mtConfig.common.punchShiftAll = 0;
+    }
+    if (mtConfig.common.punchImportSetup < 1 || mtConfig.common.punchImportSetup > 99)
+    {
+        mtConfig.common.punchImportSetup = 1;
+    }
+
     // TODO dodac zapis spowrotem do configu jesli np przy sprawdzaniu wazne dane sie nie zgadzały
     // TODO
     // TODO
@@ -622,6 +632,8 @@ void resetConfig()
     mtConfig.common.usbAudioMode = 0;
     resetCassetteConfig();
     resetAsplodeConfig();
+    mtConfig.common.punchShiftAll = 0;
+    mtConfig.common.punchImportSetup = 1;
 }
 
 // The LarkOS defaults: off, and when on, a worn but working deck.

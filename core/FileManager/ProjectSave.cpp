@@ -1,5 +1,6 @@
 #include "ProjectSave.h"
 #include "InsertsFile.h"
+#include "PunchFile.h"
 #include "SubPatternsFile.h"
 
 #include "VoiceStreamManager.h"
@@ -539,6 +540,13 @@ void ProjectSave::saveProjectFinish()
              newFileManager.getCurrentProjectPath(),
              newFileManager.getCurrentProjectName());
     insertsFile::copy(newFileManager.getFileSystem(), cWorkspaceInsertsFilePath, destFilePath);
+    //------------ punch-in effects (CE-CC: kept beside the project file)
+    snprintf(destFilePath,
+             pathSize,
+             cProjectsPunchFileFormat,
+             newFileManager.getCurrentProjectPath(),
+             newFileManager.getCurrentProjectName());
+    punchFile::copy(newFileManager.getFileSystem(), cWorkspacePunchFilePath, destFilePath);
     //------------ sub-patterns (CE-CC: kept beside the project file)
     snprintf(destFilePath,
              pathSize,

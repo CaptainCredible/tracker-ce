@@ -467,14 +467,19 @@ void cMasterParams::shiftHandler()
 // tracker mini middle button
 static void functMiniMiddle(uint8_t state)
 {
-    if (state != buttonPress)
+    if (MP->keyboardManager.getState())
     {
+        if (state == buttonPress)
+        {
+            MP->keyboardManager.confirmKey();
+        }
         return;
     }
 
-    if (MP->keyboardManager.getState())
+    // CE-CC: on the Inserts page's punch-in row it previews the slot while held
+    if (MP->displayType == cMasterParams::displayMode::inserts)
     {
-        MP->keyboardManager.confirmKey();
+        MP->insertsPreview(state != buttonRelease);
     }
 }
 

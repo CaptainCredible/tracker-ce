@@ -139,6 +139,29 @@ struct strInsertSlot
 };
 extern strInsertSlot mtInsertSlots[kInsertChannels][kInsertSlots];
 
+// CE-CC punch-in effects (libs/Audio/fx/punch.h): slots A, B, C, kept beside the project in a
+// "punch" file (FileManager/PunchFile), with the perform screen's armed tracks. No member defaults,
+// as strInsertSlot. type is an insertfx::Type; the targets are punch::Target.
+static constexpr int kPunchSlots = 3;
+struct strPunchSlot
+{
+    uint8_t type;
+    uint8_t macroTarget;
+    uint8_t envTarget;
+    int8_t envAmount; // -100..100
+    uint8_t envAttack; // 0..127
+    uint8_t envDecay;  // 0..127
+    uint8_t wet;       // 0..100
+    uint8_t reserved;
+    int16_t params[kInsertParams];
+};
+struct strPunch
+{
+    strPunchSlot slot[kPunchSlots];
+    uint32_t armedTracks; // perform tracks armed, one bit each
+};
+extern strPunch mtPunch;
+
 const uint8_t MIDI_INSTRUMENTS_START_IDX = kSampleInstrumentsCount;
 const uint8_t SYNTH_INSTRUMENTS_START_IDX = MIDI_INSTRUMENTS_START_IDX + kMidiInstrumentsCount;
 
@@ -1231,6 +1254,12 @@ struct strMtConfig
         uint8_t asplodePitch = 100;    // 100 as recorded, 90 an octave down, below 50 reverse
         uint8_t asplodeWet = 100;      // wet/dry while Asplode is held (Asplowd sets its own)
         uint8_t asplodeMacro = 5;      // what Asplode's perform value sets: asplode::Macro, Pitch
+        // Since 1.1.24b Asplode is a punch-in effect with its settings in the project; the asplode*
+        // values above are no longer used (kept so configs keep their layout).
+
+        // CE-CC punch-in effects
+        uint8_t punchShiftAll = 0;     // Shift+FX1/FX2: 0 the armed perform tracks, 1 every track
+        uint8_t punchImportSetup = 1;  // the setup number Import reads (1..99)
 
     } common;
 

@@ -123,10 +123,29 @@ Channel& channel(ChannelId id)
     return channels[id < kChannelCount ? id : kMaster];
 }
 
-bool setSlot(ChannelId id, int slotIdx, const Slot& slot)
+bool setSlot(ChannelId id, int slotIdx, const Slot& slot, SetSlotResult* result)
 {
+    if (result)
+        *result = kSetSlotOk;
     if (id >= kChannelCount || slotIdx < 0 || slotIdx >= kSlots)
         return false;
+    if (isPunchOnly(slot.type))
+    {
+        SetSlotResult refused = kSetSlotOk;
+        if (id != kPunch)
+            refused = kSetSlotPunchOnly;
+        for (int s = 0; s < kSlots && refused == kSetSlotOk; s++)
+        {
+            if (id == kPunch && s != slotIdx && channels[kPunch].slot[s].type == slot.type)
+                refused = kSetSlotPunchTaken;
+        }
+        if (refused != kSetSlotOk)
+        {
+            if (result)
+                *result = refused;
+            return false;
+        }
+    }
     bool ok = true;
     DISABLE_AUDIO_INTERRUPTS();
     Channel& ch = channels[id];
@@ -145,6 +164,8 @@ bool setSlot(ChannelId id, int slotIdx, const Slot& slot)
     if (ok)
         ch.slot[slotIdx] = slot;
     ENABLE_AUDIO_INTERRUPTS();
+    if (!ok && result)
+        *result = kSetSlotNoReverb;
     return ok;
 }
 
@@ -222,6 +243,21 @@ void processChannel(Channel& ch, float* l, float* r, uint32_t n)
             run(ch.state[s], ch.slot[s], l, r, n);
     }
     ch.outPeak = std::max(ch.outPeak, peakOf(l, r, n));
+}
+
+void runSlot(Channel& ch, int slotIdx, const Slot& slot, float* l, float* r, uint32_t n)
+{
+    if (!channelsReady || slotIdx < 0 || slotIdx >= kSlots)
+        return;
+    if (slot.type == kReverb)
+        runReverb(ch.state[slotIdx], slot, l, r, n);
+    else
+        run(ch.state[slotIdx], slot, l, r, n);
+}
+
+bool ready()
+{
+    return channelsReady;
 }
 
 void meterChannel(Channel& ch, const float* l, const float* r, uint32_t n)

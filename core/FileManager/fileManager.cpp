@@ -12,6 +12,7 @@
 #include "fileManager.h"
 #include "fileTransfer.h"
 #include "InsertsFile.h"
+#include "PunchFile.h"
 #include "SubPatternsFile.h"
 #include "subPatterns.h"
 #include "instrumentFileValidation.h"
@@ -53,6 +54,7 @@ void cFileManager::init(FileSystem* fileSystem, Synth* synth, bool stereoSampleM
     fileTransfer.init(fileSystem);
     patternsMetadata.init(fileSystem);
     insertsFile::clear();
+    punchFile::setBuiltIn();
     subPatterns::clearAll();
     patternImages::clearAll(); // CE-CC: the song grid's images, read again
     FileManagerOperation::init(fileSystem);

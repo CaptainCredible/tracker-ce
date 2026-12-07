@@ -38,4 +38,9 @@ void resetConfigShowPopup();
 void usbStorageEnter();
 void usbAudioChange();
 
+// CE-CC punch-in effects (FileManager/PunchFile)
+void punchSaveDefault();
+void punchExport();
+void punchImport();
+
 #endif /* INTERFACE_CONFIGEDITOR_CONFIGMENUACTIONS_H_ */

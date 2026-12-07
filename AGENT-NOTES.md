@@ -151,34 +151,60 @@ So every `AudioStream::update()` must be safe before the engine is set up. The i
 Open items: test on hardware (CPU with several reverbs, the Inserts page on the Mini screen, saving
 and reopening a project, opening one on stock CE).
 
-## Asplode (perform-screen loop effect, since 1.1.23)
+## Punch-in effects (since 1.1.24; Asplode since 1.1.23)
 
-Captain Credible's own ASPLODE (SynthEdit, 2006), rebuilt from its decoded patch: see
-`for reference/asplode/` (ASPLODE_SPEC.md and the JUCE prototype). That folder is not committed.
+Three slots, A, B, C, run in that order on one bus (the armed perform tracks, post fader). Each holds
+any insert effect, or Asplode or Tape stop (punch-only, one of each), and is in only while triggered.
 
-- **DSP:** `core/libs/Audio/fx/asplodeEngine.{h,cpp}`, no dependencies. Records a 2 s stereo int16 ring
-  (`effect_asplode.cpp`, EXTERNAL_RAM, 384 KB taken from SAMPLE_MEMORY_SIZE) while idle; pressed, it
-  freezes and loops the tail, which an envelope opens up. Matches the prototype's `AsplodeCore.h` to
-  3 LSB (test harness: compare against the prototype at 44.1 kHz with the gate on block boundaries).
-- **Routing:** `MixerAndFxs` has an `asplodeBus` mixer per side fed by the same post-fader outputs as
-  the tracks mixer (voices 0-7, synth parts 8-10), then `AudioEffectAsplode`, whose output is
-  `mix * (loop - bus) / 2` into the tracks mixer's extra input `kAsplodeInput` at gain 2. Halved
-  because loop and bus are unrelated and their difference needs 17 bits. Bus and node are declared
-  before `tracksAndSynthMixer` so they update first: the change lands on the same block.
-- **Control:** `core/AudioEngine/asplodeControl.cpp`, `prepareBlock()` runs before `update_all()`.
-  Armed perform tracks come from `cPerformEngine::publishArmedTracks()`; a synth part is routed when
-  an armed track's last sent instrument is that synth. Sends stay live (not looped).
-- **Perform FX:** `mtPerfAsplowd` (value = wet/dry) and `mtPerfAsplode` (value = the Config's macro
-  parameter), both global, appended last so saved perform IDs don't move. Either above 0 presses it.
-- **Config:** `mtConfig.common.asplode*` (appended; 0-100 mapped onto the patch's knob ranges in
-  asplodeControl.cpp), menu group "Asplode".
-- The engine's code is in a .cpp because GCC rejects `AUDIO_CORE_RAM` on inline header functions
-  ("section type conflict").
-- **Open item (user, 2026-12-07): Pitch "is not quite working as expected".** Works on the device
-  otherwise. Not yet looked into. Things to check: the Config mapping (0-100 onto K6 -5..5, so 50 is
-  the slowest forward speed, 1/32, and below 50 is reverse, which may not be what a pitch knob is
-  expected to do); the prototype's own guess about speed and direction (README guess 3); and the
-  reverse wrap, which follows the prototype (it computes the position from the new loop start).
+- **Triggers** (`core/AudioEngine/punchControl.{h,cpp}`, `punch::trigger(slot, source, value)`):
+  perform FX `mtPerfPunchA/B/C` (global, value 1-100 = the macro; A and B reuse 1.1.23b's Asplowd and
+  Asplode IDs), Shift+FX1/FX2 on any screen (`interfaceInputs.cpp`, macro at 100; the FX key is
+  swallowed until released), and the Inserts page's centre button on row P (preview, macro left
+  alone). `prepareBlock()` (before `update_all()`) turns them into gates and sets the bus route.
+- **Routing:** the armed perform tracks, or every track when none is armed; Shift+FX uses every
+  track when Config > Punch FX > Shift+FX1/2 says so (`mtConfig.common.punchShiftAll`). A synth part
+  goes with a routed track whose last note played it. The bus is off when nothing needs it
+  (`punch::needsInput()`: a gate, a fade-out, a spinning-up tape, or an Asplode, which records all
+  the time).
+- **Arming is remembered:** `cPerformEngine::turnOff()` no longer publishes the cleared state;
+  `publishArmedTracks()` writes `mtPunch.armedTracks`, and the perform screen's `start()` arms those
+  tracks again. Saved per project in the punch file.
+- **Chain:** `core/libs/Audio/fx/punch.{h,cpp}`. The effect type and parameters are insert channel
+  `insertfx::kPunch` (12, after kMaster; `kInsertChannels` stays 12 so the inserts file is unchanged),
+  so reverbs come from the same pool of 4. Per slot (`punch::Settings`): wet, a macro target, and an
+  AD envelope (target, amount -100..100 %, attack/decay 1 ms..10 s) restarted by each trigger. The
+  macro sets its target to value% of the target's range; it can target the envelope's attack, decay
+  and amount. Settings move once per block (2.9 ms). 5 ms fades in and out; a slot's state is reset
+  when it is triggered from silence. Parameters on the Inserts page: the effect's pages, then two
+  pages (Wet, Macro, Env to, Env amt / Attack, Decay).
+- **Node:** `core/libs/Audio/effect_punch.{h,cpp}` (`AudioEffectPunch`) outputs `(processed - bus) / 2`
+  into the tracks mixer's extra input `kPunchInput` at gain 2 (the delta trick from Asplode: halved
+  because the change can reach twice full scale). Bus and node are declared before
+  `tracksAndSynthMixer`, so the change lands on the same block.
+- **Asplode** (`fx/asplodeEngine`): float in place now; 2 s int16 ring. Parameters 0-127 map onto the
+  patch's knobs as the 0-100 Config values did in 1.1.23b (`asplodeParams` in punch.cpp). Default macro:
+  Pitch. Its old Config values (`mtConfig.common.asplode*`) are unused, kept for the config layout.
+- **Tape stop** (`fx/tapeStop`): records from the trigger into a 1 s int16 ring and plays it back ever
+  slower (Time 50 ms-3 s, Curve 1/3..3, linear at 64); the level falls below 12 % speed so a stopped
+  tape is silent. Released: snaps back (the slot's fade), or with Spin-up (50 ms-2 s) restarts from
+  the live input at speed 0 and hands back to dry at full speed. A very long, steep stop can lag more
+  than the ring holds: recording then waits for playback and the sound jumps.
+- **Storage:** `FileManager/PunchFile.{h,cpp}`, `mtPunch` (EXTERNAL_RAM): "punch" beside the project
+  (workspace and project folder, hooks next to the inserts file's). A project without one gets the
+  default template. On the card, `Punch FX/Default` (Config: Save current as default) and
+  `Punch FX/Setup NN` (Export: next free number; Import: the number set in Config). Setups and the
+  template carry the slots only, not the arming. Built-in default: A Asplode, B Tape stop, C empty.
+- **Memory:** EXTERNAL_RAM was 99.95 % used at 1.1.24b (about 32 KB free): Asplode 345 KB, Tape stop
+  172 KB, the 13th insert channel's delay lines 24 KB.
+- Engine code is in .cpp files because GCC rejects `AUDIO_CORE_RAM` on inline header functions.
+- Host test (not committed): the chain builds on a computer with stubs for `cr_section_macros.h`,
+  `interruptsControl.h`, `platformFeatures.h`, the synth SDK's `fastSine`/`fastPow2`, Polyverb's
+  `ssat` and the `dmb` barriers.
+- **Open item (user, 2026-12-07): Asplode's Pitch "is not quite working as expected".** Works on the
+  device otherwise. Not yet looked into. Things to check: the mapping (0-127 onto K6 -5..5, so the
+  middle is the slowest forward speed, 1/32, and below it is reverse, which may not be what a pitch
+  knob is expected to do); the prototype's own guess about speed and direction (README guess 3); and
+  the reverse wrap, which follows the prototype (it computes the position from the new loop start).
 
 ## SD card content and LarkOS synth plugins
 

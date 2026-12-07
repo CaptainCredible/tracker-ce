@@ -10,7 +10,7 @@
 #include "performanceFx.h"
 
 #include "performanceEngine.h"
-#include "asplodeControl.h"
+#include "punchControl.h"
 
 #include <utility>
 
@@ -79,11 +79,12 @@ bool cPerformEngine::turnOff()
         engine.performanceModeEndAll();
     }
 
+    // CE-CC: the arming is remembered (mtPunch.armedTracks) for the punch-in effects and for the
+    // next visit to the perform screen, so it is not published here.
     for (uint8_t track = 0; track < kPerformanceTracks; track++)
     {
         tracksPerformanceState[track] = 0;
     }
-    publishArmedTracks();
 
     resetAllFx();
 
@@ -138,7 +139,8 @@ void cPerformEngine::publishArmedTracks()
         if (tracksPerformanceState[track] != 0)
             mask |= 1u << track;
     }
-    asplode::setArmedTracks(mask);
+    mtPunch.armedTracks = mask;
+    punch::setArmedTracks(mask);
 }
 
 // prezepisanie aktualnie zaznaczonych wartosci do chwilowych

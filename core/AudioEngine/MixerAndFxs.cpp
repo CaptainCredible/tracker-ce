@@ -11,14 +11,14 @@ MixerAndFxs<voicesCount>::MixerAndFxs()
 
     connections.push_back(new AudioConnection(&preFxMixer[FxType::kDelay], &shortDelay));
 
-    // Asplode: nothing on its bus until tracks are armed (asplode::prepareBlock sets the gains).
+    // Punch-in: nothing on its bus until an effect is in (punch::prepareBlock sets the gains).
     for (int channel = 0; channel < (int)MixerAndFxChannelType::kChannelCount; channel++)
     {
         for (int input = 0; input < kTracksAndSynthVoices; input++)
-            asplodeBus[channel].gain(input, 0.0f);
-        connections.push_back(new AudioConnection(&asplodeBus[channel], 0, &asplode, channel));
-        connections.push_back(new AudioConnection(&asplode, channel, &tracksAndSynthMixer[channel], kAsplodeInput));
-        tracksAndSynthMixer[channel].gain(kAsplodeInput, 2.0f);
+            punchBus[channel].gain(input, 0.0f);
+        connections.push_back(new AudioConnection(&punchBus[channel], 0, &punch, channel));
+        connections.push_back(new AudioConnection(&punch, channel, &tracksAndSynthMixer[channel], kPunchInput));
+        tracksAndSynthMixer[channel].gain(kPunchInput, 2.0f);
     }
 
     for (int channel = 0; channel < (int)MixerAndFxChannelType::kChannelCount; channel++)
@@ -57,15 +57,15 @@ MixerAndFxs<voicesCount>::getTracksMixer(MixerAndFxChannelType channel)
 
 template<int voicesCount>
 AudioMixer<MixerAndFxs<voicesCount>::kTracksAndSynthVoices>*
-MixerAndFxs<voicesCount>::getAsplodeBus(MixerAndFxChannelType channel)
+MixerAndFxs<voicesCount>::getPunchBus(MixerAndFxChannelType channel)
 {
-    return &asplodeBus[(int)channel];
+    return &punchBus[(int)channel];
 }
 
 template<int voicesCount>
-AudioEffectAsplode* MixerAndFxs<voicesCount>::getAsplode()
+AudioEffectPunch* MixerAndFxs<voicesCount>::getPunch()
 {
-    return &asplode;
+    return &punch;
 }
 
 template<int voicesCount>

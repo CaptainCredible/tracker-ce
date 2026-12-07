@@ -5,6 +5,9 @@
 #include "configEditor/configMenu.h"
 
 #include "fileManager.h"
+#include "PunchFile.h"
+#include "core/interfacePopups.h"
+#include <stdio.h>
 
 #include "mtAudioEngine.h"
 #include "mtPadBoard.h"
@@ -189,6 +192,42 @@ void resetConfigShowPopup()
 {
     configEditor.showResetConfigPopout();
     configEditor.ip->blockAllInputsExcept(interfaceButton6, interfaceButton7);
+}
+
+void punchSaveDefault()
+{
+    if (punchFile::saveAsDefault(newFileManager.getFileSystem()))
+        mtPopups.show(0, "Punch FX", "Saved as the default");
+    else
+        mtPopups.show(0, "Punch FX", "Could not save");
+}
+
+void punchExport()
+{
+    const int number = punchFile::exportSetup(newFileManager.getFileSystem());
+    char text[32];
+    if (number > 0)
+        snprintf(text, sizeof(text), "Saved as Setup %02d", number);
+    else
+        snprintf(text, sizeof(text), "Could not save");
+    mtPopups.show(0, "Punch FX", text);
+}
+
+void punchImport()
+{
+    const int number = mtConfig.common.punchImportSetup;
+    char text[32];
+    if (punchFile::importSetup(newFileManager.getFileSystem(), number))
+    {
+        engine.refreshInserts(); // loads mtPunch's slots (a reverb the pool can't hold loads empty)
+        newFileManager.setProjectStructChanged();
+        snprintf(text, sizeof(text), "Setup %02d loaded", number);
+    }
+    else
+    {
+        snprintf(text, sizeof(text), "No Setup %02d", number);
+    }
+    mtPopups.show(0, "Punch FX", text);
 }
 
 void usbStorageEnter()

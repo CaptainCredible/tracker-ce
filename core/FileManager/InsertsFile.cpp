@@ -40,7 +40,7 @@ __NOINIT(EXTERNAL_RAM) InsertsFileData fileData;
 void sanitize(strInsertSlot& slot)
 {
 #if FEATURE_REALTIME_FX
-    if (slot.type >= insertfx::kTypeCount)
+    if (slot.type >= insertfx::kTypeCount || insertfx::isPunchOnly(static_cast<insertfx::Type>(slot.type)))
     {
         slot = strInsertSlot{};
         return;

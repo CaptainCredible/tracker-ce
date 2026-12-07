@@ -13,9 +13,8 @@
 // - the ring holds int16 (the bus is int16 anyway), in memory the caller provides;
 // - one write position for both channels (they always record together);
 // - the gate and the knobs change once per audio block, not per sample;
-// - the output is half the change to the dry signal, mix * (loop - input) / 2, to be added at
-//   gain 2 to a mix that already carries the dry input. Halved because loop and input are
-//   unrelated, so their difference often needs 17 bits.
+// - it works in place on float audio (full scale 1), as a punch-in slot (fx/punch).
+// Since 1.1.24b it is a punch-in effect; until then it ran on its own (effect_asplode).
 
 #include <cstdint>
 
@@ -77,10 +76,11 @@ class Engine
     bool isPlaying() const { return playing; }
     bool isSilent() const { return !gate && mix == 0.0f; }
 
-    // One block. inL/inR may be null (silence). wet is 0..1, the mix while pressed.
-    // Writes mix * (loop - input) / 2 to outL/outR (add it at gain 2); returns false when that is
-    // all zero. Matches the prototype to rounding (tested on a computer against AsplodeCore.h).
-    bool process(const int16_t* inL, const int16_t* inR, int16_t* outL, int16_t* outR, int n, bool pressed, float wet, const Params& p);
+    // One block, in place: l and r (full scale 1) become input + mix * (loop - input), where mix
+    // follows pressed (2 ms) up to wet (0..1). Returns false when that left them as they were
+    // (idle: it only recorded). The int16 version matched the prototype to rounding (tested on a
+    // computer against AsplodeCore.h); this one does the same sums in float.
+    bool process(float* l, float* r, int n, bool pressed, float wet, const Params& p);
 
   private:
     struct Channel
@@ -102,7 +102,7 @@ class Engine
 
     void recordOne(int16_t l, int16_t r);
 
-    void record(const int16_t* inL, const int16_t* inR, int n);
+    void record(const float* l, const float* r, int n);
 
     void onPress();
 

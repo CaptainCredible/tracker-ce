@@ -34,7 +34,7 @@ cMenuGroup menuMidi(menuBase, "MIDI");
 cMenuGroup menuUsb(menuBase, "USB");
 
 cMenuGroup menuMetro(menuBase, "Metronome");
-cMenuGroup menuAsplode(menuBase, "Asplode");
+cMenuGroup menuPunch(menuBase, "Punch FX");
 cMenuGroup menuFirmware(menuBase, "Firmware");
 
 #ifdef TRACKER_MINI
@@ -205,27 +205,20 @@ cMenuItem melMetroTimeSigDenum(menuMetro,
 cMenuItem melMetroVolume(menuMetro, "Volume", nullptr, menuTypeItemListValues, &setupMetroVolume);
 
 //==================================================================================================================================================================
-// Asplode (CE-CC): the shared loop effect on the perform screen's armed tracks. Read every audio
-// block by asplode::prepareBlock. The Asplode perform FX sets the Macro parameter while held, the
-// Asplowd perform FX sets Wet.
-const char* const asplodeMacroTexts[] = { "Level", "Spread", "Time", "Start", "Crossfade", "Pitch" };
-const strItemTypeListValues setupAsplodeLevel{ &mtConfig.common.asplodeLevel, 0, 100, 1, 0 };
-const strItemTypeListValues setupAsplodeSpread{ &mtConfig.common.asplodeSpread, 0, 100, 1, 0 };
-const strItemTypeListValues setupAsplodeTime{ &mtConfig.common.asplodeTime, 0, 100, 1, 0 };
-const strItemTypeListValues setupAsplodeStart{ &mtConfig.common.asplodeStart, 0, 100, 1, 0 };
-const strItemTypeListValues setupAsplodeCrossfade{ &mtConfig.common.asplodeCrossfade, 0, 100, 1, 0 };
-const strItemTypeListValues setupAsplodePitch{ &mtConfig.common.asplodePitch, 0, 100, 1, 0 };
-const strItemTypeListValues setupAsplodeWet{ &mtConfig.common.asplodeWet, 0, 100, 1, 0 };
-const strItemTypeListText setupAsplodeMacro{ &mtConfig.common.asplodeMacro, std::size(asplodeMacroTexts), asplodeMacroTexts };
+// Punch FX (CE-CC): the punch-in effects are set on the Inserts page (row P) and kept in the
+// project; here is what Shift+FX1/FX2 play on, and the template and setups on the card (PunchFile).
+const char* const punchShiftTexts[] = { "Armed perform tracks", "All tracks" };
+const strItemTypeListText setupPunchShift{ &mtConfig.common.punchShiftAll, std::size(punchShiftTexts), punchShiftTexts };
+const strItemTypeActionButton setupPunchSaveDefault{ punchSaveDefault, nullptr };
+const strItemTypeActionButton setupPunchExport{ punchExport, nullptr };
+const strItemTypeListValues setupPunchImportNumber{ &mtConfig.common.punchImportSetup, 1, 99, 1, 0 };
+const strItemTypeActionButton setupPunchImport{ punchImport, nullptr };
 
-cMenuItem melAsplodeMacro(menuAsplode, "Macro (Asplode)", nullptr, menuTypeItemListText, &setupAsplodeMacro);
-cMenuItem melAsplodeWet(menuAsplode, "Wet", nullptr, menuTypeItemListValues, &setupAsplodeWet);
-cMenuItem melAsplodeLevel(menuAsplode, "Level", nullptr, menuTypeItemListValues, &setupAsplodeLevel);
-cMenuItem melAsplodeSpread(menuAsplode, "Spread", nullptr, menuTypeItemListValues, &setupAsplodeSpread);
-cMenuItem melAsplodeTime(menuAsplode, "Time", nullptr, menuTypeItemListValues, &setupAsplodeTime);
-cMenuItem melAsplodeStart(menuAsplode, "Start", nullptr, menuTypeItemListValues, &setupAsplodeStart);
-cMenuItem melAsplodeCrossfade(menuAsplode, "Crossfade", nullptr, menuTypeItemListValues, &setupAsplodeCrossfade);
-cMenuItem melAsplodePitch(menuAsplode, "Pitch", nullptr, menuTypeItemListValues, &setupAsplodePitch);
+cMenuItem melPunchShift(menuPunch, "Shift+FX1/2", nullptr, menuTypeItemListText, &setupPunchShift);
+cMenuItem melPunchSaveDefault(menuPunch, "Save current as default", nullptr, menuTypeItemActionButton, &setupPunchSaveDefault);
+cMenuItem melPunchExport(menuPunch, "Export setup", nullptr, menuTypeItemActionButton, &setupPunchExport);
+cMenuItem melPunchImportNumber(menuPunch, "Setup to import", nullptr, menuTypeItemListValues, &setupPunchImportNumber);
+cMenuItem melPunchImport(menuPunch, "Import setup", nullptr, menuTypeItemActionButton, &setupPunchImport);
 
 //==================================================================================================================================================================
 // MIDI

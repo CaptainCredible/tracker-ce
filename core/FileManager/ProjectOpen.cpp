@@ -1,5 +1,6 @@
 #include "ProjectOpen.h"
 #include "InsertsFile.h"
+#include "PunchFile.h"
 #include "SubPatternsFile.h"
 
 #include "fileManager.h"
@@ -355,6 +356,13 @@ void ProjectOpen::openProjectFinish()
              newFileManager.getCurrentProjectPath(),
              newFileManager.getCurrentProjectName());
     insertsFile::copy(newFileManager.getFileSystem(), srcFilePath, cWorkspaceInsertsFilePath);
+    //------------ punch-in effects (CE-CC: kept beside the project file)
+    snprintf(srcFilePath,
+             pathSize,
+             cProjectsPunchFileFormat,
+             newFileManager.getCurrentProjectPath(),
+             newFileManager.getCurrentProjectName());
+    punchFile::copy(newFileManager.getFileSystem(), srcFilePath, cWorkspacePunchFilePath);
     //------------ sub-patterns (CE-CC: kept beside the project file)
     snprintf(srcFilePath,
              pathSize,

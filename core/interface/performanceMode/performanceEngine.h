@@ -67,7 +67,7 @@ class cPerformEngine
     void setTrackState(uint8_t track, uint8_t state);
     void toggleTrackState(uint8_t track);
     void disarmHiddenTracks(uint8_t maxTracks);
-    void publishArmedTracks(); // CE-CC: tells Asplode which tracks are armed
+    void publishArmedTracks(); // CE-CC: remembers the armed tracks, for the punch-in effects
 
     void resetAllFx();
     void resetFxOnTrack(uint8_t fx, uint8_t track);

@@ -10,7 +10,7 @@
 
 struct strInsertsOverview
 {
-    static constexpr uint8_t kRows = 12;
+    static constexpr uint8_t kRows = 13; // 12 channels and the punch-in row (CE-CC)
     static constexpr uint8_t kCols = 3;
     static constexpr uint8_t kFamilies = 7; // family 0 is an empty slot
     // No member defaults: the one instance is __NOINIT in EXTERNAL_RAM (see strInsertSlot in

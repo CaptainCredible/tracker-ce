@@ -6,6 +6,7 @@
 
 #include "fileManager.h"
 #include "InsertsFile.h"
+#include "PunchFile.h"
 #include "SubPatternsFile.h"
 #include "subPatterns.h"
 #include "mtAudioEngine.h"
@@ -26,6 +27,7 @@ bool cFileManager::createNewProjectInWorkspace()
 
     getDefaultProject(&mtProject);
     insertsFile::clear(); // clearWorkspace() above removed the inserts file
+    punchFile::loadDefault(fileSystem); // and the punch file: a new project starts from the template
     subPatterns::clearAll(); // and the sub-patterns file
     patternImages::clearAll(); // CE-CC: the song grid's images, read again
     engine.refreshInserts();

@@ -12,7 +12,8 @@
 #include "mtMasterEnhancer.h"
 #include "mtStructs.h"
 #include "fx/insertChannels.h"
-#include "asplodeControl.h"
+#include "fx/punch.h"
+#include "punchControl.h"
 #include "sampleRecorder/sampleRecorder.h"
 #include "tempoSyncRateValues.h"
 #include "util.h"
@@ -177,6 +178,7 @@ void audioEngine::init(Platform* platform, [[maybe_unused]] Synth* synth)
     // Before AudioMemory(), which starts the audio interrupt: the inserts read this state every block
     // and it lives in uninitialised EXTERNAL_RAM until now.
     insertfx::initChannels();
+    punch::init();
     output.getMasterInsert()->attach(insertfx::kMaster);
     for (int i = 0; i < 8; i++)
     {
@@ -331,7 +333,7 @@ AUDIO_CORE_RAM void audioEngine::updateAudioBuffers(void* left, void* right, int
     (void)length;
     output.getUsbStream()->syncActive();
     output.getStream()->setOutBuffers(left, right);
-    asplode::prepareBlock();
+    punch::prepareBlock();
     AudioStream::update_all();
 }
 
@@ -359,16 +361,16 @@ void audioEngine::connectVoiceToMixer(AudioVoice* voice, MixerAndFxs<kVoices>* m
                           0,
                           mixerAndFxs->getTracksMixer(MixerAndFxChannelType::kRight),
                           idx));
-    // CE-CC: the same post-fader sound to the Asplode bus (silent until the track is armed)
+    // CE-CC: the same post-fader sound to the punch-in bus (silent until it is routed)
     connections.push_back(
       new AudioConnection(voice->getPanningAmplifier(AudioVoice::VoiceChannels::kLeft),
                           0,
-                          mixerAndFxs->getAsplodeBus(MixerAndFxChannelType::kLeft),
+                          mixerAndFxs->getPunchBus(MixerAndFxChannelType::kLeft),
                           idx));
     connections.push_back(
       new AudioConnection(voice->getPanningAmplifier(AudioVoice::VoiceChannels::kRight),
                           0,
-                          mixerAndFxs->getAsplodeBus(MixerAndFxChannelType::kRight),
+                          mixerAndFxs->getPunchBus(MixerAndFxChannelType::kRight),
                           idx));
 
     connections.push_back(
@@ -607,16 +609,16 @@ void audioEngine::connectSynthToMixer(MixerAndFxs<kVoices>* mixerAndFxs, SynthVo
           mixerAndFxs->getTracksMixer(MixerAndFxChannelType::kRight),
           kVoices + synthChannel));
 
-        // CE-CC: the same post-fader sound to the Asplode bus (silent until a track routes it)
+        // CE-CC: the same post-fader sound to the punch-in bus (silent until it is routed)
         connections.push_back(new AudioConnection(
           synth->getPanningAmplifier(synthChannel, SynthVoice::Channels::kLeft),
           0,
-          mixerAndFxs->getAsplodeBus(MixerAndFxChannelType::kLeft),
+          mixerAndFxs->getPunchBus(MixerAndFxChannelType::kLeft),
           kVoices + synthChannel));
         connections.push_back(new AudioConnection(
           synth->getPanningAmplifier(synthChannel, SynthVoice::Channels::kRight),
           0,
-          mixerAndFxs->getAsplodeBus(MixerAndFxChannelType::kRight),
+          mixerAndFxs->getPunchBus(MixerAndFxChannelType::kRight),
           kVoices + synthChannel));
 
         connections.push_back(
@@ -859,7 +861,7 @@ bool audioEngine::setInsertSlot(int channel, int slot, const strInsertSlot& sett
         return false;
     }
     static_assert(kInsertParams == insertfx::kParams && kInsertSlots == insertfx::kSlots &&
-                  kInsertChannels == insertfx::kChannelCount);
+                  kInsertChannels == insertfx::kPunch); // the punch-in slots come after
     insertfx::Slot fx;
     fx.type = settings.type < insertfx::kTypeCount ? static_cast<insertfx::Type>(settings.type)
                                                    : insertfx::kOff;
@@ -872,12 +874,48 @@ bool audioEngine::setInsertSlot(int channel, int slot, const strInsertSlot& sett
     return true;
 }
 
+bool audioEngine::setPunchSlot(int slot, const strPunchSlot& settings, uint8_t* why)
+{
+    if (why)
+    {
+        *why = insertfx::kSetSlotOk;
+    }
+    if (slot < 0 || slot >= kPunchSlots)
+    {
+        return false;
+    }
+    static_assert(kPunchSlots == punch::kSlots && kPunchSlots == insertfx::kSlots);
+    insertfx::Slot fx;
+    fx.type = settings.type < insertfx::kTypeCount ? static_cast<insertfx::Type>(settings.type)
+                                                   : insertfx::kOff;
+    memcpy(fx.params, settings.params, sizeof(fx.params));
+    insertfx::SetSlotResult result = insertfx::kSetSlotOk;
+    if (!insertfx::setSlot(insertfx::kPunch, slot, fx, &result))
+    {
+        if (why)
+        {
+            *why = result;
+        }
+        return false;
+    }
+    punch::Settings ps;
+    ps.macroTarget = settings.macroTarget;
+    ps.envTarget = settings.envTarget;
+    ps.envAmount = settings.envAmount;
+    ps.envAttack = settings.envAttack;
+    ps.envDecay = settings.envDecay;
+    ps.wet = settings.wet;
+    punch::setSettings(slot, ps);
+    mtPunch.slot[slot] = settings;
+    return true;
+}
+
 void audioEngine::refreshInserts()
 {
-    // Free every reverb first, so the order of the slots does not matter.
+    // Free every reverb first (the punch-in slots' too), so the order of the slots does not matter.
     insertfx::Slot off;
     insertfx::setDefaults(off, insertfx::kOff);
-    for (int channel = 0; channel < kInsertChannels; channel++)
+    for (int channel = 0; channel < insertfx::kChannelCount; channel++)
     {
         for (int slot = 0; slot < kInsertSlots; slot++)
         {
@@ -896,6 +934,17 @@ void audioEngine::refreshInserts()
             }
         }
     }
+    // the punch-in slots after the inserts: a reverb the pool can't hold loads empty here first
+    for (int slot = 0; slot < kPunchSlots; slot++)
+    {
+        strPunchSlot& stored = mtPunch.slot[slot];
+        if (!setPunchSlot(slot, stored))
+        {
+            stored.type = insertfx::kOff;
+            setPunchSlot(slot, stored);
+        }
+    }
+    punch::setArmedTracks(mtPunch.armedTracks);
 }
 
 void audioEngine::refreshTrackVolume()

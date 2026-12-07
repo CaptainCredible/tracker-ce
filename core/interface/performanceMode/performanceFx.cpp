@@ -1,7 +1,7 @@
 
 
 #include "mtAudioEngine.h"
-#include "asplodeControl.h"
+#include "punchControl.h"
 #include "mtSequencer.h"
 
 #include "performanceFx.h"
@@ -75,8 +75,9 @@ enum
 #endif
     // CE-CC: kept last so the IDs saved in projects and the config don't move. Firmware that
     // doesn't know them resets that perform slot to its default effect.
-    mtPerfAsplowd,
-    mtPerfAsplode,
+    mtPerfPunchA, // 1.1.23b: Asplowd
+    mtPerfPunchB, // 1.1.23b: Asplode
+    mtPerfPunchC,
     //--- dodwac efekty powyzej /\ ---
     performanceFxesCount
 };
@@ -824,29 +825,24 @@ cPerformFx patternLengthPerfFx(mtPerfPatternLength,
                                patternLengthClear,
                                &patternLengthSetup);
 
-//########## ASPLODE (CE-CC) ########################################################################
-// Global: one shared Asplode on the armed tracks (AudioEngine/asplodeControl). Any value above 0
-// presses it; releasing the pad (value 0) lets go.
-void asplowdSet([[maybe_unused]] uint8_t track, int16_t value)
+//########## PUNCH-IN (CE-CC) ########################################################################
+// Global: the punch-in slots A, B, C on the armed tracks (AudioEngine/punchControl), set on the
+// Inserts page. Holding the pad brings the slot in, with its macro at the value.
+template <int kSlot>
+void punchSet([[maybe_unused]] uint8_t track, int16_t value)
 {
-    asplode::setHeldWet(value);
+    punch::trigger(kSlot, punch::kSourcePerform, value);
 }
-void asplowdClear([[maybe_unused]] uint8_t track)
+template <int kSlot>
+void punchClear([[maybe_unused]] uint8_t track)
 {
-    asplode::setHeldWet(0);
+    punch::trigger(kSlot, punch::kSourcePerform, 0);
 }
-void asplodeSet([[maybe_unused]] uint8_t track, int16_t value)
-{
-    asplode::setHeldMacro(value);
-}
-void asplodeClear([[maybe_unused]] uint8_t track)
-{
-    asplode::setHeldMacro(0);
-}
-const fxSetup asplodeSetup = { .min = 0, .max = 100, .isGlobalFx = true };
+const fxSetup punchSetup = { .min = 1, .max = 100, .isGlobalFx = true };
 
-cPerformFx asplowdPerfFx(mtPerfAsplowd, "Asplowd (wet/dry)", asplowdSet, asplowdClear, &asplodeSetup);
-cPerformFx asplodePerfFx(mtPerfAsplode, "Asplode (macro)", asplodeSet, asplodeClear, &asplodeSetup);
+cPerformFx punchAPerfFx(mtPerfPunchA, "Punch A", punchSet<0>, punchClear<0>, &punchSetup);
+cPerformFx punchBPerfFx(mtPerfPunchB, "Punch B", punchSet<1>, punchClear<1>, &punchSetup);
+cPerformFx punchCPerfFx(mtPerfPunchC, "Punch C", punchSet<2>, punchClear<2>, &punchSetup);
 
 //##########  ########################################################################
 

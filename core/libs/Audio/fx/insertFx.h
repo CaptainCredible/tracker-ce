@@ -40,6 +40,8 @@ enum Type : uint8_t
     kExciter,
     kReverb, // runs in insertChannels (pooled), not in run()
     kCassette, // tape machine (fx/cassette), on the slot's delay line as its tape
+    kAsplode,  // punch-in only: runs in fx/punch with its own engine, not in run()
+    kTapeStop, // punch-in only: likewise
     kTypeCount
 };
 
@@ -145,6 +147,27 @@ void run(State& state, const Slot& slot, float* l, float* r, uint32_t n);
 float responseDb(const Slot& slot, float hz);
 inline bool isEq(Type type) { return type == kEq3 || type == kPq; }
 inline bool isDynamics(Type type) { return type == kComp || type == kLimit || type == kGlue || type == kFet; }
+// Effects that only the punch-in slots can hold (fx/punch), one of each at most.
+inline bool isPunchOnly(Type type) { return type == kAsplode || type == kTapeStop; }
+
+// Asplode's and Tape stop's parameters, in order.
+enum AsplodeParam : uint8_t
+{
+    kAsplodeLevel,
+    kAsplodeSpread,
+    kAsplodeTime,
+    kAsplodeStart,
+    kAsplodeCrossfade,
+    kAsplodePitch,
+    kAsplodeParamCount
+};
+enum TapeStopParam : uint8_t
+{
+    kTapeStopTime,
+    kTapeStopCurve,
+    kTapeStopSpinUp,
+    kTapeStopParamCount
+};
 
 } // namespace insertfx
 
