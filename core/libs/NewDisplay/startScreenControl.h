@@ -6,6 +6,11 @@
 //--------------------------------------------------------------------
 //--------------------------------------------------------------------
 //--------------------------------------------------------------------
+// CE-CC: the Polyend logo's and Captain Credible's splash's opacity (0..255) on the start screen; the
+// interface fades them while the project loads (refresh the control after a change).
+extern uint8_t startScreenLogoLevel;
+extern uint8_t startScreenSplashLevel;
+
 class cStartScreen : public cDisplayControl
 {
   public:

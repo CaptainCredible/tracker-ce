@@ -1,11 +1,12 @@
 #ifndef LIBS_AUDIO_FX_PUNCH_H_
 #define LIBS_AUDIO_FX_PUNCH_H_
 
-// CE-CC: punch-in effects. Three slots, A, B and C, run in that order on one bus (the armed tracks,
-// see AudioEngine/punchControl). Each holds any insert effect, or Asplode or Tape stop (one of each),
-// and comes in only while it is triggered: from the perform screen, Shift+FX1/FX2, or the Inserts
-// page's preview. The effect and its parameters are the insert channel kPunch's slots
-// (insertChannels); the rest of a slot's settings are here:
+// CE-CC: punch-in effects. Two chains, PFX1 and PFX2, of three slots each, run in that order (PFX1's
+// slots, then PFX2's) on one bus (the armed tracks, see AudioEngine/punchControl). Each slot holds
+// any insert effect, or Asplode, Tape stop or Fade to Grey (one of each over both chains), and comes
+// in only while it is triggered: from the perform screen, Shift+FX1/FX2, or the Inserts page's
+// preview. Slots are numbered 0..5 here: chain * 3 + slot. The effect and its parameters are the
+// insert channels kPunch and kPunch2's slots (insertChannels); the rest of a slot's settings are here:
 // - Wet, the mix while it is in (it fades in and out over kFadeMs);
 // - the macro: which setting the trigger's value (1..100) sweeps over its whole range;
 // - an attack/decay envelope, started by the trigger, that moves one setting by Amount.
@@ -21,7 +22,9 @@
 namespace punch
 {
 
-constexpr int kSlots = 3;
+constexpr int kChains = 2;
+constexpr int kChainSlots = insertfx::kSlots;
+constexpr int kSlots = kChains * kChainSlots;
 constexpr float kFadeMs = 5.0f;
 
 // What the macro and the envelope move: an effect parameter (0..kParams-1), or one of these.
@@ -67,6 +70,9 @@ void init();
 
 // UI side.
 void setSettings(int slot, const Settings& settings);
+
+// Audio side: the song's tempo, for Fade to Grey's delay.
+void setTempo(float bpm);
 
 // Audio side, once per block before process: whether the slot is triggered, and the macro's value
 // (1..100), or -1 to leave the macro's target as set.

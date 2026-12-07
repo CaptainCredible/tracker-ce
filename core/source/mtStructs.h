@@ -71,7 +71,8 @@ const uint32_t PSYN_RAM_POOL_SIZE = (6 * 1024 * 1024);      // 6 MB for .psyn pl
 // ~53 MB: 60 MB minus 64 KB for pattern buffers, 96 KB for the display lists, 32 KB for USB audio TX buffer,
 // 768 KB for the insert effects (delay lines, reverb pool and state, CE-CC fork), and the pool above
 // and 384 KB for Asplode's 2 s stereo recording (CE-CC fork)
-const uint32_t SAMPLE_MEMORY_SIZE = ((60 * 1024 - 64 - 96 - 32 - 768 - 384) * 1024) - PSYN_RAM_POOL_SIZE;
+// CE-CC: - 768 - 384 for the inserts and Asplode, - 256 for punch-in PFX2 and Fade to Grey (1.1.25)
+const uint32_t SAMPLE_MEMORY_SIZE = ((60 * 1024 - 64 - 96 - 32 - 768 - 384 - 256) * 1024) - PSYN_RAM_POOL_SIZE;
 #endif
 
 const uint32_t DELAY_MEMORY_SIZE = (3 * 512 * 1024);               // 1,5 MB
@@ -139,10 +140,12 @@ struct strInsertSlot
 };
 extern strInsertSlot mtInsertSlots[kInsertChannels][kInsertSlots];
 
-// CE-CC punch-in effects (libs/Audio/fx/punch.h): slots A, B, C, kept beside the project in a
-// "punch" file (FileManager/PunchFile), with the perform screen's armed tracks. No member defaults,
-// as strInsertSlot. type is an insertfx::Type; the targets are punch::Target.
-static constexpr int kPunchSlots = 3;
+// CE-CC punch-in effects (libs/Audio/fx/punch.h): chains PFX1 and PFX2 of kInsertSlots slots each
+// (slot = chain * kInsertSlots + its slot), kept beside the project in a "punch" file
+// (FileManager/PunchFile), with the perform screen's armed tracks. No member defaults, as
+// strInsertSlot. type is an insertfx::Type; the targets are punch::Target.
+static constexpr int kPunchChains = 2;
+static constexpr int kPunchSlots = kPunchChains * kInsertSlots;
 struct strPunchSlot
 {
     uint8_t type;

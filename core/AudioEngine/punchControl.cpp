@@ -63,6 +63,7 @@ void setArmedTracks(uint32_t mask)
 
 AUDIO_CORE_RAM void prepareBlock()
 {
+    setTempo(sequencer.getCurrentTempo());
     bool shiftHeld = false;
     for (int slot = 0; slot < kSlots; slot++)
     {

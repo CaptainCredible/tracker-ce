@@ -70,14 +70,19 @@ void Interface::openNewProject()
 //=====================================================================================
 //============================== START SCREEN =========================================
 //=====================================================================================
+static uint16_t splashTick = 0; // CE-CC: start screen refreshes since it was shown (40 ms each)
+
 void Interface::initStartScreen()
 {
+    splashTick = 0;
     strControlProperties prop;
     prop.x = 190;
-    prop.y = 280;
+    prop.y = 420; // CE-CC: the bar and text at the bottom, under the splash's lettering (was 280)
     prop.style = 0; // controlStyleShow;
-    prop.h = 100;
+    prop.h = 80;
     prop.w = 420;
+    startScreenLogoLevel = 255;
+    startScreenSplashLevel = 0;
 
     prop.data = interfaceGlobals.currentFirmwareVersion;
     startScreenControl = display.createControl<cStartScreen>(&prop);
@@ -98,6 +103,20 @@ void Interface::refreshStartScreen()
     if (screenRefreshTimer < 40)
         return;
     screenRefreshTimer = 0;
+
+    // CE-CC: the Polyend logo for 0.4 s, then it fades out (0.4 s) as Captain Credible's splash fades
+    // in (0.8 s). One step per refresh (40 ms); loading takes at least 2 s, so the fade always ends.
+    {
+        const int tick = splashTick < 1000 ? splashTick++ : splashTick;
+        const int logo = tick < 10 ? 255 : tick < 20 ? 255 - (tick - 9) * 255 / 10 : 0;
+        const int splash = tick < 14 ? 0 : tick < 34 ? (tick - 13) * 255 / 20 : 255;
+        if (logo != startScreenLogoLevel || splash != startScreenSplashLevel)
+        {
+            startScreenLogoLevel = static_cast<uint8_t>(logo);
+            startScreenSplashLevel = static_cast<uint8_t>(splash);
+            display.refreshControl(startScreenControl);
+        }
+    }
 
     startProjectLoadingProgress = newFileManager.getProgress();
 

@@ -65,7 +65,8 @@ class audioEngine
     // Insert effects. channel: 0-7 tracks, 8-10 synth parts, 11 master. Sets the slot in the engine
     // and in mtInsertSlots; false (nothing changed) if a reverb is asked for and none is free.
     bool setInsertSlot(int channel, int slot, const strInsertSlot& settings);
-    // CE-CC: a punch-in slot (0..2). False when refused: why is an insertfx::SetSlotResult.
+    // CE-CC: a punch-in slot (0..5: PFX1's three, then PFX2's). False when refused: why is an
+    // insertfx::SetSlotResult.
     bool setPunchSlot(int slot, const strPunchSlot& settings, uint8_t* why = nullptr);
     // Loads every slot of mtInsertSlots and mtPunch into the engine (after a project load).
     void refreshInserts();

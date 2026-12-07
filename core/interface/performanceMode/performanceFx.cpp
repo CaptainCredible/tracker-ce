@@ -75,9 +75,12 @@ enum
 #endif
     // CE-CC: kept last so the IDs saved in projects and the config don't move. Firmware that
     // doesn't know them resets that perform slot to its default effect.
-    mtPerfPunchA, // 1.1.23b: Asplowd
-    mtPerfPunchB, // 1.1.23b: Asplode
-    mtPerfPunchC,
+    mtPerfPunch1Slot1, // 1.1.23b: Asplowd; 1.1.24b: Punch A
+    mtPerfPunch1Slot2, // 1.1.23b: Asplode; 1.1.24b: Punch B
+    mtPerfPunch1Slot3, // 1.1.24b: Punch C
+    mtPerfPunch2Slot1,
+    mtPerfPunch2Slot2,
+    mtPerfPunch2Slot3,
     //--- dodwac efekty powyzej /\ ---
     performanceFxesCount
 };
@@ -826,8 +829,8 @@ cPerformFx patternLengthPerfFx(mtPerfPatternLength,
                                &patternLengthSetup);
 
 //########## PUNCH-IN (CE-CC) ########################################################################
-// Global: the punch-in slots A, B, C on the armed tracks (AudioEngine/punchControl), set on the
-// Inserts page. Holding the pad brings the slot in, with its macro at the value.
+// Global: the punch-in chains' slots on the armed tracks (AudioEngine/punchControl), set on the
+// Inserts page (rows PFX1, PFX2). Holding the pad brings the slot in, with its macro at the value.
 template <int kSlot>
 void punchSet([[maybe_unused]] uint8_t track, int16_t value)
 {
@@ -840,9 +843,12 @@ void punchClear([[maybe_unused]] uint8_t track)
 }
 const fxSetup punchSetup = { .min = 1, .max = 100, .isGlobalFx = true };
 
-cPerformFx punchAPerfFx(mtPerfPunchA, "Punch A", punchSet<0>, punchClear<0>, &punchSetup);
-cPerformFx punchBPerfFx(mtPerfPunchB, "Punch B", punchSet<1>, punchClear<1>, &punchSetup);
-cPerformFx punchCPerfFx(mtPerfPunchC, "Punch C", punchSet<2>, punchClear<2>, &punchSetup);
+cPerformFx punch11PerfFx(mtPerfPunch1Slot1, "PFX1 Slot 1", punchSet<0>, punchClear<0>, &punchSetup);
+cPerformFx punch12PerfFx(mtPerfPunch1Slot2, "PFX1 Slot 2", punchSet<1>, punchClear<1>, &punchSetup);
+cPerformFx punch13PerfFx(mtPerfPunch1Slot3, "PFX1 Slot 3", punchSet<2>, punchClear<2>, &punchSetup);
+cPerformFx punch21PerfFx(mtPerfPunch2Slot1, "PFX2 Slot 1", punchSet<3>, punchClear<3>, &punchSetup);
+cPerformFx punch22PerfFx(mtPerfPunch2Slot2, "PFX2 Slot 2", punchSet<4>, punchClear<4>, &punchSetup);
+cPerformFx punch23PerfFx(mtPerfPunch2Slot3, "PFX2 Slot 3", punchSet<5>, punchClear<5>, &punchSetup);
 
 //##########  ########################################################################
 

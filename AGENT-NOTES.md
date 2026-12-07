@@ -151,16 +151,32 @@ So every `AudioStream::update()` must be safe before the engine is set up. The i
 Open items: test on hardware (CPU with several reverbs, the Inserts page on the Mini screen, saving
 and reopening a project, opening one on stock CE).
 
-## Punch-in effects (since 1.1.24; Asplode since 1.1.23)
+## Filter and Comb inserts (1.1.26)
 
-Three slots, A, B, C, run in that order on one bus (the armed perform tracks, post fader). Each holds
-any insert effect, or Asplode or Tape stop (punch-only, one of each), and is in only while triggered.
+Ordinary insert types (any channel and the punch-in slots), appended after kFadeToGrey, family EQ.
+- **Filter** (`runFilter` in insertFx.cpp): Mode LP/HP/BP, Slope 6/12/24 dB, Flavour Clean (TPT
+  one-poles for 6 dB, Cytomic SVF for 12, two in series for 24 with the resonance on the second),
+  Ladder (zero-delay 4-pole ladder, soft clip at the feedback point, slopes and HP/BP mixed from the
+  taps Oberheim style, bass made up as resonance rises) or Dirty (the SVF with its band state
+  saturating); Cutoff 20 Hz-20 kHz, Reso, Drive (x1-x8 into a soft clip), Mix. Punch macro default:
+  Cutoff. Host-measured slopes: 6/12/24 dB per octave.
+- **Comb** (`runComb`): feedback comb on the slot's delay line (so 45 Hz is the lowest), Comb+ or
+  Comb- (inverted feedback: odd harmonics an octave down), Freq 45 Hz-5 kHz, Feedback (to 0.97, wet
+  scaled by sqrt(1 - fb), soft-clipped), Damp (low pass in the loop), Mix. Punch macro default: Freq.
+
+## Punch-in effects (since 1.1.24; two chains and Fade to Grey since 1.1.25; Asplode since 1.1.23)
+
+Two chains, PFX1 and PFX2, of three slots each, run in series (PFX1's slots, then PFX2's) on one bus
+(the armed perform tracks, post fader). Slots are numbered 0-5 (chain * 3 + slot) in `punch::`,
+`mtPunch` and the triggers. Each holds any insert effect, or Asplode, Tape stop or Fade to Grey
+(punch-only, one of each over both chains), and is in only while triggered.
 
 - **Triggers** (`core/AudioEngine/punchControl.{h,cpp}`, `punch::trigger(slot, source, value)`):
-  perform FX `mtPerfPunchA/B/C` (global, value 1-100 = the macro; A and B reuse 1.1.23b's Asplowd and
-  Asplode IDs), Shift+FX1/FX2 on any screen (`interfaceInputs.cpp`, macro at 100; the FX key is
-  swallowed until released), and the Inserts page's centre button on row P (preview, macro left
-  alone). `prepareBlock()` (before `update_all()`) turns them into gates and sets the bus route.
+  perform FX "PFX1 Slot 1" .. "PFX2 Slot 3" (`mtPerfPunch1Slot1`..`mtPerfPunch2Slot3`, global, value
+  1-100 = the macro; the first two reuse 1.1.23b's Asplowd and Asplode IDs, the first three were
+  1.1.24b's Punch A/B/C), Shift+FX1/FX2 on any screen (`interfaceInputs.cpp`: PFX1 and PFX2's first
+  slot, macro at 100; the FX key is swallowed until released), and the Inserts page's centre button
+  on a PFX row (preview, macro left alone). `prepareBlock()` (before `update_all()`) turns them into gates and sets the bus route.
 - **Routing:** the armed perform tracks, or every track when none is armed; Shift+FX uses every
   track when Config > Punch FX > Shift+FX1/2 says so (`mtConfig.common.punchShiftAll`). A synth part
   goes with a routed track whose last note played it. The bus is off when nothing needs it
@@ -169,9 +185,11 @@ any insert effect, or Asplode or Tape stop (punch-only, one of each), and is in 
 - **Arming is remembered:** `cPerformEngine::turnOff()` no longer publishes the cleared state;
   `publishArmedTracks()` writes `mtPunch.armedTracks`, and the perform screen's `start()` arms those
   tracks again. Saved per project in the punch file.
-- **Chain:** `core/libs/Audio/fx/punch.{h,cpp}`. The effect type and parameters are insert channel
-  `insertfx::kPunch` (12, after kMaster; `kInsertChannels` stays 12 so the inserts file is unchanged),
-  so reverbs come from the same pool of 4. Per slot (`punch::Settings`): wet, a macro target, and an
+- **Chain:** `core/libs/Audio/fx/punch.{h,cpp}`. The effect type and parameters are insert channels
+  `insertfx::kPunch` and `kPunch2` (12 and 13, after kMaster; `kInsertChannels` stays 12 so the
+  inserts file is unchanged), so reverbs come from the same pool of 4. The Inserts page shows them as
+  rows PFX1 and PFX2 (top). Its effect picker skips what a slot can't take (a reverb with the pool
+  empty, a punch-only effect already used) and only says why when nothing further fits. Per slot (`punch::Settings`): wet, a macro target, and an
   AD envelope (target, amount -100..100 %, attack/decay 1 ms..10 s) restarted by each trigger. The
   macro sets its target to value% of the target's range; it can target the envelope's attack, decay
   and amount. Settings move once per block (2.9 ms). 5 ms fades in and out; a slot's state is reset
@@ -189,13 +207,21 @@ any insert effect, or Asplode or Tape stop (punch-only, one of each), and is in 
   tape is silent. Released: snaps back (the slot's fade), or with Spin-up (50 ms-2 s) restarts from
   the live input at speed 0 and hands back to dry at full speed. A very long, steep stop can lag more
   than the ring holds: recording then waits for playback and the sound jumps.
+- **Fade to Grey** (`fx/fadeToGrey`, shown as "Grey"): one knob, Amount (default macro): a high pass rises to 1 kHz and
+  a low pass falls to 1.2 kHz (both scaled by Narrow), a ping-pong delay (Time: a note length at the
+  current tempo, `punch::setTempo` from prepareBlock) gets more send and feedback (up to 0.92 x
+  Feedback, soft-limited, darkened by a low pass in the loop), and the direct sound falls by Fade. The
+  delay is a 1 s int16 ring; a reset only forgets what was written (no clearing in the interrupt).
 - **Storage:** `FileManager/PunchFile.{h,cpp}`, `mtPunch` (EXTERNAL_RAM): "punch" beside the project
   (workspace and project folder, hooks next to the inserts file's). A project without one gets the
   default template. On the card, `Punch FX/Default` (Config: Save current as default) and
   `Punch FX/Setup NN` (Export: next free number; Import: the number set in Config). Setups and the
-  template carry the slots only, not the arming. Built-in default: A Asplode, B Tape stop, C empty.
-- **Memory:** EXTERNAL_RAM was 99.95 % used at 1.1.24b (about 32 KB free): Asplode 345 KB, Tape stop
-  172 KB, the 13th insert channel's delay lines 24 KB.
+  template carry the slots only, not the arming. File version 2 holds 6 slots; version 1 (1.1.24b,
+3 slots) is still read, into PFX1. Built-in default: PFX1 Asplode, Tape stop, empty; PFX2 Fade to
+Grey, empty, empty.
+- **Memory:** SAMPLE_MEMORY_SIZE gave up 256 KB more in 1.1.25 (the user chose this over sharing Tape
+  stop's ring) for PFX2 (a 14th insert channel: 24 KB delay lines + 2 KB) and Fade to Grey's 172 KB.
+  EXTERNAL_RAM 99.86 % used after that (about 90 KB free). Asplode 345 KB, Tape stop 172 KB.
 - Engine code is in .cpp files because GCC rejects `AUDIO_CORE_RAM` on inline header functions.
 - Host test (not committed): the chain builds on a computer with stubs for `cr_section_macros.h`,
   `interruptsControl.h`, `platformFeatures.h`, the synth SDK's `fastSine`/`fastPow2`, Polyverb's
@@ -205,6 +231,21 @@ any insert effect, or Asplode or Tape stop (punch-only, one of each), and is in 
   middle is the slowest forward speed, 1/32, and below it is reverse, which may not be what a pitch
   knob is expected to do); the prototype's own guess about speed and direction (README guess 3); and
   the reverse wrap, which follows the prototype (it computes the position from the new loop start).
+
+## Boot logo and splash (1.1.26)
+
+The power-on logo is Polyend's original again (`core/libs/images/poly_logo_172x172_L8.h` from the
+initial commit; 5dd8884 had replaced it with the CC logo). Captain Credible's splash
+(`assets/CCsplash.png`, 800x480) is baked in zlib-compressed by
+`tools/png_to_l8.py assets/CCsplash.png core/libs/images/cc_splash_800x480_L8z.h --name cc_splash_800x480_l8z --size 800x480 --zlib`
+(about 3 KB of flash). `cDisplay::begin` unpacks it with CMD_INFLATE into the display chip's RAM_G at
+`splashRamAddress` (350000, L8, 384000 bytes; the info viewer and project cover reuse that area later).
+The start screen (`startScreen.cpp`) draws the logo and the splash with opacities
+`startScreenLogoLevel`/`startScreenSplashLevel`; `Interface::refreshStartScreen` fades them (logo
+0.4 s, out over 0.4 s, splash in over 0.8 s from 0.56 s, 40 ms steps). Loading takes at least 2 s, so
+the fade always completes. The progress bar and text moved to the bottom (y 420, was 280) to clear
+the splash's lettering. To change the splash: replace the PNG (any 8-bit PNG; colour becomes grey)
+and rerun the command.
 
 ## SD card content and LarkOS synth plugins
 

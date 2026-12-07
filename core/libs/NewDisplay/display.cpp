@@ -25,6 +25,7 @@
 #include "images/poly_logo_160x172_L8.h"
 #else
 #include "images/poly_logo_172x172_L8.h"
+#include "images/cc_splash_800x480_L8z.h"
 #endif
 #include "CompressionRLE.h"
 #include "images/arrowIcons.h"
@@ -475,6 +476,13 @@ void cDisplay::begin(DisplayDriver* displayDriver, Timer* timer)
     {
         displayDriver->writeDataRAMG(bitmaps[i].data, bitmaps[i].source, bitmaps[i].address);
     }
+
+    // CE-CC: the boot splash, stored compressed (tools/png_to_l8.py --zlib); the chip unpacks it
+    displayDriver->beginCoProListNoCheck();
+    API_CMD_INFLATE(splashRamAddress);
+    displayDriver->endCoProList();
+    displayDriver->writeDataToCMD(cc_splash_800x480_l8z, sizeof(cc_splash_800x480_l8z));
+    displayDriver->awaitCoProEmpty();
 
     loadFont(fontsData1, displayFontCount);
 

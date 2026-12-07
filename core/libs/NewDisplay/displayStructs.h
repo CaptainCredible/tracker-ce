@@ -21,6 +21,9 @@ extern "C"
 const uint8_t controlsCount = 65;
 
 const uint32_t imgRamAddress = 670000;
+// CE-CC: the boot splash (800x480 L8, 384000 bytes), unpacked here at power-on and shown on the start
+// screen while the project loads. The info viewer and the project cover use this memory later.
+const uint32_t splashRamAddress = 350000;
 const uint32_t imgSizeMax = 1000000 - imgRamAddress;
 const int32_t imgBufforSize = 5000;
 

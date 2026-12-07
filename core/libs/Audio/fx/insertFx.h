@@ -42,6 +42,9 @@ enum Type : uint8_t
     kCassette, // tape machine (fx/cassette), on the slot's delay line as its tape
     kAsplode,  // punch-in only: runs in fx/punch with its own engine, not in run()
     kTapeStop, // punch-in only: likewise
+    kFadeToGrey, // punch-in only: likewise
+    kFilter, // multimode: LP/HP/BP, 6/12/24 dB, clean (SVF), ladder or dirty
+    kComb,   // feedback comb, + or -, on the slot's delay line
     kTypeCount
 };
 
@@ -148,7 +151,7 @@ float responseDb(const Slot& slot, float hz);
 inline bool isEq(Type type) { return type == kEq3 || type == kPq; }
 inline bool isDynamics(Type type) { return type == kComp || type == kLimit || type == kGlue || type == kFet; }
 // Effects that only the punch-in slots can hold (fx/punch), one of each at most.
-inline bool isPunchOnly(Type type) { return type == kAsplode || type == kTapeStop; }
+inline bool isPunchOnly(Type type) { return type == kAsplode || type == kTapeStop || type == kFadeToGrey; }
 
 // Asplode's and Tape stop's parameters, in order.
 enum AsplodeParam : uint8_t
@@ -167,6 +170,35 @@ enum TapeStopParam : uint8_t
     kTapeStopCurve,
     kTapeStopSpinUp,
     kTapeStopParamCount
+};
+enum FilterParam : uint8_t
+{
+    kFilterMode,    // LP, HP, BP
+    kFilterSlope,   // 6, 12, 24 dB/oct
+    kFilterFlavour, // Clean, Ladder, Dirty
+    kFilterCutoff,
+    kFilterReso,
+    kFilterDrive,
+    kFilterMix,
+    kFilterParamCount
+};
+enum CombParam : uint8_t
+{
+    kCombType, // Comb+, Comb-
+    kCombFreq,
+    kCombFeedback,
+    kCombDamp,
+    kCombMix,
+    kCombParamCount
+};
+enum FadeToGreyParam : uint8_t
+{
+    kFadeToGreyAmount,
+    kFadeToGreyTime, // a note length at the song's tempo
+    kFadeToGreyFeedback,
+    kFadeToGreyNarrow,
+    kFadeToGreyFade,
+    kFadeToGreyParamCount
 };
 
 } // namespace insertfx

@@ -31,7 +31,9 @@ struct PunchFileData
     strPunch punch;
 };
 
-constexpr uint16_t kVersion = 1;
+// 1: 1.1.24b, one chain (3 slots). 2: two chains (6 slots). The header says how many slots follow.
+constexpr uint16_t kVersion = 2;
+constexpr int kVersion1Slots = 3;
 constexpr char kFolder[] = "Punch FX";
 constexpr char kDefaultPath[] = "Punch FX/Default";
 constexpr char kSetupFormat[] = "Punch FX/Setup %02d";
@@ -107,6 +109,12 @@ void sanitize(strPunchSlot& slot)
 #endif
 }
 
+static_assert(sizeof(PunchFileData) ==
+              sizeof(PunchFileData::Header) + kPunchSlots * sizeof(strPunchSlot) + sizeof(uint32_t),
+              "the file is the header, the slots and the armed tracks, unpadded");
+__NOINIT(EXTERNAL_RAM) uint8_t rawData[sizeof(PunchFileData)];
+
+// Into fileData; a version 1 file fills PFX1, and PFX2 is empty.
 bool read(FileSystem* fileSystem, const char* path)
 {
     if (!fileSystem->exists(path))
@@ -120,22 +128,39 @@ bool read(FileSystem* fileSystem, const char* path)
     }
     const size_t size = fileSystem->getFileSize(file);
     int32_t bytesRead = 0;
-    if (size == sizeof(fileData))
+    if (size <= sizeof(rawData))
     {
-        bytesRead = fileSystem->readFile(&fileData, sizeof(fileData), file);
+        bytesRead = fileSystem->readFile(rawData, size, file);
     }
     fileSystem->closeFile(file);
 
-    if (bytesRead != static_cast<int32_t>(sizeof(fileData)) || strncmp(fileData.header.id, "PNCH", 4) != 0 ||
-        fileData.header.version != kVersion || fileData.header.slots != kPunchSlots ||
-        fileData.header.params != kInsertParams)
+    PunchFileData::Header header;
+    if (bytesRead != static_cast<int32_t>(size) || size < sizeof(header))
     {
         return false;
     }
-    for (strPunchSlot& slot : fileData.punch.slot)
+    memcpy(&header, rawData, sizeof(header));
+    const int slots = header.version == 1 ? kVersion1Slots : kPunchSlots;
+    const size_t expected = sizeof(header) + slots * sizeof(strPunchSlot) + sizeof(uint32_t);
+    if (strncmp(header.id, "PNCH", 4) != 0 || (header.version != 1 && header.version != kVersion) ||
+        header.slots != slots || header.params != kInsertParams || size != expected)
     {
-        sanitize(slot);
+        return false;
     }
+    fileData.header = header;
+    for (int s = 0; s < kPunchSlots; s++)
+    {
+        if (s < slots)
+        {
+            memcpy(&fileData.punch.slot[s], rawData + sizeof(header) + s * sizeof(strPunchSlot), sizeof(strPunchSlot));
+            sanitize(fileData.punch.slot[s]);
+        }
+        else
+        {
+            emptySlot(fileData.punch.slot[s]);
+        }
+    }
+    memcpy(&fileData.punch.armedTracks, rawData + sizeof(header) + slots * sizeof(strPunchSlot), sizeof(uint32_t));
     return true;
 }
 
@@ -172,9 +197,13 @@ bool writeSlots(FileSystem* fileSystem, const char* path)
 void setBuiltIn()
 {
 #if FEATURE_REALTIME_FX
-    defaultSlot(mtPunch.slot[0], insertfx::kAsplode);
-    defaultSlot(mtPunch.slot[1], insertfx::kTapeStop);
-    defaultSlot(mtPunch.slot[2], insertfx::kOff);
+    for (strPunchSlot& slot : mtPunch.slot)
+    {
+        defaultSlot(slot, insertfx::kOff);
+    }
+    defaultSlot(mtPunch.slot[0], insertfx::kAsplode);                // PFX1 slot 1 (Shift+FX1)
+    defaultSlot(mtPunch.slot[1], insertfx::kTapeStop);               // PFX1 slot 2
+    defaultSlot(mtPunch.slot[kInsertSlots], insertfx::kFadeToGrey);  // PFX2 slot 1 (Shift+FX2)
 #else
     for (strPunchSlot& slot : mtPunch.slot)
     {

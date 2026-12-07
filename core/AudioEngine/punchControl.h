@@ -2,8 +2,8 @@
 #define AUDIOENGINE_PUNCHCONTROL_H_
 
 // CE-CC: what drives the punch-in effects (libs/Audio/fx/punch.h).
-// - Triggers: the perform FX Punch A/B/C (their value is the macro), Shift+FX1/FX2 (A and B at the
-//   macro's top), and the Inserts page's preview (the slot as set, the macro left alone). A slot is
+// - Triggers: the perform FX PFX1/PFX2 Slot 1-3 (their value is the macro; slot = chain * 3 + its
+//   slot), Shift+FX1/FX2 (PFX1 and PFX2's first slot, at the macro's top), and the Inserts page's preview (the slot as set, the macro left alone). A slot is
 //   in while any of them holds it.
 // - Routing: the tracks armed on the perform screen, after their faders, or every track when none
 //   is armed. Shift+FX1/FX2 use every track when the Config says so (mtConfig.common.punchShiftAll).

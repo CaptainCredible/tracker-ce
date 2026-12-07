@@ -4,31 +4,33 @@
 #include "Platform.h"
 #include "punchControl.h"
 
-// CE-CC: Shift+FX1 and Shift+FX2 hold punch-in A and B, with the macro at its top, on any screen.
+// CE-CC: Shift+FX1 and Shift+FX2 hold the first slot of punch-in PFX1 and PFX2, with the macro at its
+// top, on any screen.
 // The FX key is the screen's no more until it is released; Shift may be let go first.
 static bool punchKeyHeld[2] = { false, false };
 
 // True when the key was taken for a punch-in.
 static bool punchKey(uint8_t n, uint8_t value, bool shift)
 {
-    const int slot = n == interfaceButtonFx1 ? 0 : n == interfaceButtonFx2 ? 1 : -1;
-    if (slot < 0)
+    const int key = n == interfaceButtonFx1 ? 0 : n == interfaceButtonFx2 ? 1 : -1;
+    if (key < 0)
     {
         return false;
     }
-    if (value == buttonPress && shift && !punchKeyHeld[slot])
+    const int slot = key * kInsertSlots; // the chain's first slot
+    if (value == buttonPress && shift && !punchKeyHeld[key])
     {
-        punchKeyHeld[slot] = true;
+        punchKeyHeld[key] = true;
         punch::trigger(slot, punch::kSourceShift, 100);
         return true;
     }
-    if (!punchKeyHeld[slot])
+    if (!punchKeyHeld[key])
     {
         return false;
     }
     if (value == buttonRelease)
     {
-        punchKeyHeld[slot] = false;
+        punchKeyHeld[key] = false;
         punch::trigger(slot, punch::kSourceShift, 0);
     }
     return true; // its hold and release too

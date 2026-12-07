@@ -8,6 +8,9 @@
 //--------------------------------------------------------------------------------
 //--------------------------------------------------------------------------------
 //--------------------------------------------------------------------------------
+uint8_t startScreenLogoLevel = 255;
+uint8_t startScreenSplashLevel = 0;
+
 cStartScreen::cStartScreen(strControlProperties* properties)
   : cDisplayControl(controlIdStartScreen, 1)
 {
@@ -91,16 +94,33 @@ void cStartScreen::update()
 #define bitmap_index 0
 
     API_SAVE_CONTEXT();
-    // API_BITMAP_HANDLE(0);
-    API_BITMAP_SOURCE(bitmaps[bitmap_index].address);
-    API_BITMAP_LAYOUT(
-      bitmaps[bitmap_index].format, bitmaps[bitmap_index].linestride, bitmaps[bitmap_index].height);
-    API_BITMAP_SIZE(
-      NEAREST, BORDER, BORDER, bitmaps[bitmap_index].width, bitmaps[bitmap_index].height);
+    if (startScreenLogoLevel > 0)
+    {
+        // API_BITMAP_HANDLE(0);
+        API_COLOR_A(startScreenLogoLevel);
+        API_BITMAP_SOURCE(bitmaps[bitmap_index].address);
+        API_BITMAP_LAYOUT(
+          bitmaps[bitmap_index].format, bitmaps[bitmap_index].linestride, bitmaps[bitmap_index].height);
+        API_BITMAP_SIZE(
+          NEAREST, BORDER, BORDER, bitmaps[bitmap_index].width, bitmaps[bitmap_index].height);
 
-    API_BEGIN(BITMAPS);
-    API_VERTEX2F((800 / 2) - (bitmaps[bitmap_index].width / 2), 100);
-    API_END();
+        API_BEGIN(BITMAPS);
+        API_VERTEX2F((800 / 2) - (bitmaps[bitmap_index].width / 2), 100);
+        API_END();
+    }
+
+    // CE-CC: Captain Credible's splash, fading in over the logo (display.cpp unpacked it at boot)
+    if (startScreenSplashLevel > 0)
+    {
+        API_COLOR_A(startScreenSplashLevel);
+        API_CMD_SETBITMAP(splashRamAddress, L8, 800, 480);
+        API_BEGIN(BITMAPS);
+        API_VERTEX2F(0, 0);
+        API_END();
+        API_BITMAP_LAYOUT_H(0, 0); // SETBITMAP set the high bits for 800 wide
+        API_BITMAP_SIZE_H(0, 0);
+    }
+    API_COLOR_A(255);
 
     uint16_t barWidth = (5 * width) / 7;
     uint16_t barX = posX + (width / 7);

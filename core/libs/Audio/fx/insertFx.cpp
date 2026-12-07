@@ -20,6 +20,11 @@ const char* const kGlueAttack[] = { "0.1ms", "0.3ms", "1ms", "3ms", "10ms", "30m
 const char* const kGlueRelease[] = { "0.1s", "0.2s", "0.4s", "0.8s", "1.2s", "AUTO" };
 const char* const kFetRatio[] = { "4:1", "8:1", "12:1", "20:1", "ALL" };
 const char* const kPhaserStages[] = { "4", "6", "8" };
+const char* const kFadeToGreyTimes[] = { "1/16", "1/8", "1/8D", "1/4", "1/4D", "1/2" };
+const char* const kFilterModes[] = { "LP", "HP", "BP" };
+const char* const kFilterSlopes[] = { "6dB", "12dB", "24dB" };
+const char* const kFilterFlavours[] = { "CLEAN", "LADDER", "DIRTY" };
+const char* const kCombTypes[] = { "COMB+", "COMB-" };
 
 constexpr ParamDesc pct(const char* l, int16_t d)
 {
@@ -101,6 +106,16 @@ const Desc kDescs[kTypeCount] = {
         pct("PITCH", 127) } },
     { "Tape Stop", "STOP", kFamilyMotion, kTapeStopParamCount,
       { pct("TIME", 64), pct("CURVE", 64), pct("SPIN-UP", 0) } },
+    { "Grey", "GREY", kFamilySpace, kFadeToGreyParamCount,
+      { pct("AMOUNT", 96), list("TIME", 5, 2, kFadeToGreyTimes), pct("FEEDBK", 100), pct("NARROW", 100),
+        pct("FADE", 80) } },
+    { "Filter", "FILT", kFamilyEq, kFilterParamCount,
+      { list("MODE", 2, 0, kFilterModes), list("SLOPE", 2, 1, kFilterSlopes),
+        list("FLAVOUR", 2, 0, kFilterFlavours), pct("CUTOFF", 100), pct("RESO", 25), pct("DRIVE", 0),
+        pct("MIX", 127) } },
+    { "Comb", "COMB", kFamilyEq, kCombParamCount,
+      { list("TYPE", 1, 0, kCombTypes), pct("FREQ", 64), pct("FEEDBK", 100), pct("DAMP", 30),
+        pct("MIX", 100) } },
 };
 
 using polysynth::sdk::fastPow2;
@@ -725,6 +740,157 @@ void runChorus(State& e, float* l, float* r, uint32_t n)
     }
 }
 
+// Multimode filter. States per channel in e.ap[c]: Clean/Dirty use two state-variable filters
+// (zero-delay feedback, Cytomic's form; 0-1 the first, 2-3 the second for 24 dB) or one-pole TPT
+// stages (6 dB); Ladder is a zero-delay four-pole ladder (0-3) with a soft clip where the resonance
+// comes back in, its slopes and the HP/BP modes mixed from its taps (Oberheim style).
+void runFilter(State& e, float* l, float* r, uint32_t n)
+{
+    const float* p = e.param;
+    const int mode = static_cast<int>(p[kFilterMode]);
+    const int slope = static_cast<int>(p[kFilterSlope]);
+    const int flavour = static_cast<int>(p[kFilterFlavour]);
+    const float hz = std::min(20.0f * std::pow(1000.0f, p[kFilterCutoff] / 127.0f), 0.45f * kFs);
+    const float res = p[kFilterReso] / 127.0f;
+    const float drive = 1.0f + 7.0f * p[kFilterDrive] / 127.0f;
+    const float mix = p[kFilterMix] / 127.0f;
+    const bool driven = drive > 1.001f || flavour == 2;
+
+    const float g = std::tan(3.14159265f * hz / kFs);
+    const float G = g / (1.0f + g), beta = 1.0f / (1.0f + g);
+    // state-variable filters: k = 1/Q; the 24 dB pair puts the resonance on the second one
+    const float kRes = 2.0f - 1.96f * res;
+    const float kFirst = slope == 2 ? 1.414f : kRes;
+    auto svfCoefs = [g](float k, float& a1, float& a2, float& a3) {
+        a1 = 1.0f / (1.0f + g * (g + k));
+        a2 = g * a1;
+        a3 = g * a2;
+    };
+    float a1, a2, a3, b1, b2, b3;
+    svfCoefs(kFirst, a1, a2, a3);
+    svfCoefs(kRes, b1, b2, b3);
+    // ladder: feedback up to just short of self-oscillation, with the bass it costs made up
+    const float kLadder = 3.9f * res;
+    const float G2 = G * G, G4 = G2 * G2;
+    const float ladderMakeup = 1.0f + 0.5f * kLadder;
+
+    for (int c = 0; c < (r ? 2 : 1); c++)
+    {
+        float* x = c ? r : l;
+        float* s = e.ap[c];
+        for (uint32_t i = 0; i < n; i++)
+        {
+            const float in = x[i];
+            float v = in * drive;
+            if (driven)
+                v = softTanh(v);
+            float y;
+            if (flavour == 1) // ladder
+            {
+                const float S = G2 * G * beta * s[0] + G2 * beta * s[1] + G * beta * s[2] + beta * s[3];
+                float u = (v * ladderMakeup - kLadder * S) / (1.0f + kLadder * G4);
+                u = softTanh(u);
+                float t = u, tap[4];
+                for (int k = 0; k < 4; k++)
+                {
+                    const float w = (t - s[k]) * G;
+                    t = w + s[k];
+                    s[k] = t + w;
+                    tap[k] = t;
+                }
+                if (mode == 0)
+                    y = slope == 0 ? tap[0] : slope == 1 ? tap[1] : tap[3];
+                else if (mode == 1)
+                    y = slope == 0   ? u - tap[0]
+                        : slope == 1 ? u - 2.0f * tap[0] + tap[1]
+                                     : u - 4.0f * tap[0] + 6.0f * tap[1] - 4.0f * tap[2] + tap[3];
+                else
+                    y = slope == 2 ? 4.0f * (tap[1] - 2.0f * tap[2] + tap[3]) : 2.0f * (tap[0] - tap[1]);
+            }
+            else if (slope == 0) // 6 dB: one-pole stages (BP: a high pass into a low pass)
+            {
+                const float w = (v - s[0]) * G;
+                const float lp = w + s[0];
+                s[0] = lp + w;
+                if (mode == 0)
+                    y = lp;
+                else if (mode == 1)
+                    y = v - lp;
+                else
+                {
+                    const float hp = v - lp;
+                    const float w2 = (hp - s[1]) * G;
+                    y = w2 + s[1];
+                    s[1] = y + w2;
+                }
+                if (flavour == 2)
+                    y = softTanh(y);
+            }
+            else // 12 or 24 dB: one or two state-variable filters
+            {
+                float t = v;
+                const int stages = slope == 2 ? 2 : 1;
+                for (int k = 0; k < stages; k++)
+                {
+                    float* st = s + 2 * k;
+                    const bool last = k == stages - 1;
+                    const float c1 = last ? b1 : a1, c2 = last ? b2 : a2, c3 = last ? b3 : a3;
+                    const float kk = last ? kRes : kFirst;
+                    const float v3 = t - st[1];
+                    float v1 = c1 * st[0] + c2 * v3;
+                    const float v2 = st[1] + c2 * st[0] + c3 * v3;
+                    if (flavour == 2)
+                        v1 = softTanh(v1); // dirty: the resonance saturates
+                    st[0] = 2.0f * v1 - st[0];
+                    st[1] = 2.0f * v2 - st[1];
+                    t = mode == 0 ? v2 : mode == 1 ? t - kk * v1 - v2 : kk * v1;
+                }
+                y = t;
+            }
+            x[i] = in + (y - in) * mix;
+        }
+    }
+}
+
+// Feedback comb on the slot's delay line: Comb+ peaks at the frequency and its harmonics, Comb-
+// (inverted feedback) at the odd ones, an octave lower and hollow. Damp darkens the repeats.
+void runComb(State& e, float* l, float* r, uint32_t n)
+{
+    if (!e.delay)
+        return;
+    const float* p = e.param;
+    const float sign = p[kCombType] > 0.5f ? -1.0f : 1.0f;
+    const float hz = 45.0f * std::pow(110.0f, p[kCombFreq] / 127.0f); // 45 Hz .. 5 kHz
+    const float d = clampf(kFs / hz, 2.0f, static_cast<float>(kDelayLength) - 2.0f);
+    const float fb = 0.97f * p[kCombFeedback] / 127.0f;
+    const float damp = 1.0f - std::exp(-kTwoPi * lerpLog(20000.0f, 800.0f, p[kCombDamp]) / kFs);
+    const float level = std::sqrt(1.0f - fb); // the peaks grow as 1 / (1 - fb)
+    const float mix = p[kCombMix] / 127.0f;
+    const uint32_t start = e.writeIdx;
+    for (int c = 0; c < (r ? 2 : 1); c++)
+    {
+        float* x = c ? r : l;
+        float* line = e.delay + c * kDelayLength;
+        uint32_t w = start;
+        for (uint32_t i = 0; i < n; i++, w++)
+        {
+            const uint32_t wi = w & (kDelayLength - 1);
+            float rp = static_cast<float>(wi) - d;
+            if (rp < 0.0f)
+                rp += static_cast<float>(kDelayLength);
+            const uint32_t i0 = static_cast<uint32_t>(rp), i1 = (i0 + 1u) & (kDelayLength - 1);
+            const float fr = rp - static_cast<float>(i0);
+            const float echo = line[i0] * (1.0f - fr) + line[i1] * fr;
+            e.lp[c] += damp * (echo - e.lp[c]);
+            const float in = x[i];
+            const float y = softTanh(in + sign * fb * e.lp[c]);
+            line[wi] = y;
+            x[i] = in + (y * level - in) * mix;
+        }
+    }
+    e.writeIdx = start + n;
+}
+
 } // namespace
 
 const Desc& describe(Type type)
@@ -807,6 +973,8 @@ void run(State& e, const Slot& slot, float* l, float* r, uint32_t n)
         case kFlanger:
         case kPhaser: runFlangerPhaser(e, slot.type, l, r, n); break;
         case kChorus: runChorus(e, l, r, n); break;
+        case kFilter: runFilter(e, l, r, n); break;
+        case kComb: runComb(e, l, r, n); break;
         case kCassette:
             if (e.delay)
                 cassette::process(e.tape, e.delay, l, r, n);

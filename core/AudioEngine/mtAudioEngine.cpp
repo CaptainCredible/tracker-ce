@@ -884,13 +884,14 @@ bool audioEngine::setPunchSlot(int slot, const strPunchSlot& settings, uint8_t* 
     {
         return false;
     }
-    static_assert(kPunchSlots == punch::kSlots && kPunchSlots == insertfx::kSlots);
+    static_assert(kPunchSlots == punch::kSlots && kInsertSlots == punch::kChainSlots);
     insertfx::Slot fx;
     fx.type = settings.type < insertfx::kTypeCount ? static_cast<insertfx::Type>(settings.type)
                                                    : insertfx::kOff;
     memcpy(fx.params, settings.params, sizeof(fx.params));
     insertfx::SetSlotResult result = insertfx::kSetSlotOk;
-    if (!insertfx::setSlot(insertfx::kPunch, slot, fx, &result))
+    const insertfx::ChannelId chain = slot < kInsertSlots ? insertfx::kPunch : insertfx::kPunch2;
+    if (!insertfx::setSlot(chain, slot % kInsertSlots, fx, &result))
     {
         if (why)
         {

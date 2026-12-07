@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <initializer_list>
 #include <new>
 
 #include "interruptsControl.h"
@@ -131,13 +132,14 @@ bool setSlot(ChannelId id, int slotIdx, const Slot& slot, SetSlotResult* result)
         return false;
     if (isPunchOnly(slot.type))
     {
-        SetSlotResult refused = kSetSlotOk;
-        if (id != kPunch)
-            refused = kSetSlotPunchOnly;
-        for (int s = 0; s < kSlots && refused == kSetSlotOk; s++)
+        SetSlotResult refused = isPunchChannel(id) ? kSetSlotOk : kSetSlotPunchOnly;
+        for (const ChannelId other : { kPunch, kPunch2 })
         {
-            if (id == kPunch && s != slotIdx && channels[kPunch].slot[s].type == slot.type)
-                refused = kSetSlotPunchTaken;
+            for (int s = 0; s < kSlots && refused == kSetSlotOk; s++)
+            {
+                if ((other != id || s != slotIdx) && channels[other].slot[s].type == slot.type)
+                    refused = kSetSlotPunchTaken;
+            }
         }
         if (refused != kSetSlotOk)
         {

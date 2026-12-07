@@ -4,7 +4,7 @@
 
 namespace
 {
-constexpr int16_t kNameWidth = 30;
+constexpr int16_t kNameWidth = 42; // "PFX1"
 constexpr int16_t kMeterWidth = 8; // and a gap of 2 before it
 constexpr uint8_t kFont = 0; // 14 Regular
 constexpr uint8_t kHotLevel = 97; // about -1.5 dB on the -48 dB scale

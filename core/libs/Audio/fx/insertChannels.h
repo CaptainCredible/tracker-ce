@@ -15,9 +15,11 @@ enum ChannelId : uint8_t
     kTrack0 = 0, // 8 sample tracks
     kSynth0 = 8, // 3 synth parts
     kMaster = 11,
-    kPunch = 12, // CE-CC: the punch-in slots A, B, C (fx/punch), on the bus of the armed tracks
+    kPunch = 12, // CE-CC: punch-in chain PFX1 (fx/punch), on the bus of the armed tracks
+    kPunch2 = 13, // and PFX2, after it
     kChannelCount
 };
+inline bool isPunchChannel(ChannelId id) { return id == kPunch || id == kPunch2; }
 
 struct Channel
 {
@@ -38,8 +40,8 @@ enum SetSlotResult : uint8_t
 {
     kSetSlotOk,
     kSetSlotNoReverb,   // the reverb pool is empty
-    kSetSlotPunchOnly,  // Asplode and Tape stop only go in the punch-in slots
-    kSetSlotPunchTaken, // ... and only once there
+    kSetSlotPunchOnly,  // Asplode, Tape stop and Fade to Grey only go in the punch-in slots
+    kSetSlotPunchTaken, // ... and only once there (both chains together)
 };
 
 // UI side: replaces one slot (atomic with respect to the audio interrupt).

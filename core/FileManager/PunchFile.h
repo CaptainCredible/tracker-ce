@@ -17,7 +17,8 @@ namespace punchFile
 {
 constexpr int kMaxSetup = 99;
 
-// The built-in setup (in memory only): A Asplode, B Tape stop, C empty, nothing armed.
+// The built-in setup (in memory only): PFX1 Asplode, Tape stop, empty; PFX2 Fade to Grey, empty,
+// empty; nothing armed.
 void setBuiltIn();
 
 // The default template ("Punch FX/Default", or the built-in setup without one), nothing armed.
