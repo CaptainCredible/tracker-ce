@@ -1,6 +1,7 @@
 
 
 #include "mtAudioEngine.h"
+#include "asplodeControl.h"
 #include "mtSequencer.h"
 
 #include "performanceFx.h"
@@ -72,6 +73,10 @@ enum
     mtPerfSynth3Macro5,
     mtPerfSynth3Macro6,
 #endif
+    // CE-CC: kept last so the IDs saved in projects and the config don't move. Firmware that
+    // doesn't know them resets that perform slot to its default effect.
+    mtPerfAsplowd,
+    mtPerfAsplode,
     //--- dodwac efekty powyzej /\ ---
     performanceFxesCount
 };
@@ -818,6 +823,30 @@ cPerformFx patternLengthPerfFx(mtPerfPatternLength,
                                patternLengthSet,
                                patternLengthClear,
                                &patternLengthSetup);
+
+//########## ASPLODE (CE-CC) ########################################################################
+// Global: one shared Asplode on the armed tracks (AudioEngine/asplodeControl). Any value above 0
+// presses it; releasing the pad (value 0) lets go.
+void asplowdSet([[maybe_unused]] uint8_t track, int16_t value)
+{
+    asplode::setHeldWet(value);
+}
+void asplowdClear([[maybe_unused]] uint8_t track)
+{
+    asplode::setHeldWet(0);
+}
+void asplodeSet([[maybe_unused]] uint8_t track, int16_t value)
+{
+    asplode::setHeldMacro(value);
+}
+void asplodeClear([[maybe_unused]] uint8_t track)
+{
+    asplode::setHeldMacro(0);
+}
+const fxSetup asplodeSetup = { .min = 0, .max = 100, .isGlobalFx = true };
+
+cPerformFx asplowdPerfFx(mtPerfAsplowd, "Asplowd (wet/dry)", asplowdSet, asplowdClear, &asplodeSetup);
+cPerformFx asplodePerfFx(mtPerfAsplode, "Asplode (macro)", asplodeSet, asplodeClear, &asplodeSetup);
 
 //##########  ########################################################################
 

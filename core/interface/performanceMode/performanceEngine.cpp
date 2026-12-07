@@ -10,6 +10,7 @@
 #include "performanceFx.h"
 
 #include "performanceEngine.h"
+#include "asplodeControl.h"
 
 #include <utility>
 
@@ -82,6 +83,7 @@ bool cPerformEngine::turnOff()
     {
         tracksPerformanceState[track] = 0;
     }
+    publishArmedTracks();
 
     resetAllFx();
 
@@ -125,6 +127,18 @@ uint8_t cPerformEngine::slotChanged(uint8_t slot)
 void cPerformEngine::setTrackState(uint8_t track, uint8_t state)
 {
     tracksPerformanceState[track] = state;
+    publishArmedTracks();
+}
+
+void cPerformEngine::publishArmedTracks()
+{
+    uint32_t mask = 0;
+    for (uint8_t track = 0; track < kPerformanceTracks && track < 32; track++)
+    {
+        if (tracksPerformanceState[track] != 0)
+            mask |= 1u << track;
+    }
+    asplode::setArmedTracks(mask);
 }
 
 // prezepisanie aktualnie zaznaczonych wartosci do chwilowych
@@ -151,6 +165,7 @@ void cPerformEngine::toggleTrackState(uint8_t track)
     }
 
     tracksPerformanceState[track] = !tracksPerformanceState[track];
+    publishArmedTracks();
 
     if (tracksPerformanceState[track] == 0)
     {
@@ -178,6 +193,7 @@ void cPerformEngine::disarmHiddenTracks(uint8_t maxTracks)
             }
         }
     }
+    publishArmedTracks();
 }
 
 void cPerformEngine::fillSlotFxValue(uint8_t slot, uint8_t row, char* value)

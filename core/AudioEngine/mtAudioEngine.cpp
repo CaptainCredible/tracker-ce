@@ -12,6 +12,7 @@
 #include "mtMasterEnhancer.h"
 #include "mtStructs.h"
 #include "fx/insertChannels.h"
+#include "asplodeControl.h"
 #include "sampleRecorder/sampleRecorder.h"
 #include "tempoSyncRateValues.h"
 #include "util.h"
@@ -330,6 +331,7 @@ AUDIO_CORE_RAM void audioEngine::updateAudioBuffers(void* left, void* right, int
     (void)length;
     output.getUsbStream()->syncActive();
     output.getStream()->setOutBuffers(left, right);
+    asplode::prepareBlock();
     AudioStream::update_all();
 }
 
@@ -356,6 +358,17 @@ void audioEngine::connectVoiceToMixer(AudioVoice* voice, MixerAndFxs<kVoices>* m
       new AudioConnection(voice->getPanningAmplifier(AudioVoice::VoiceChannels::kRight),
                           0,
                           mixerAndFxs->getTracksMixer(MixerAndFxChannelType::kRight),
+                          idx));
+    // CE-CC: the same post-fader sound to the Asplode bus (silent until the track is armed)
+    connections.push_back(
+      new AudioConnection(voice->getPanningAmplifier(AudioVoice::VoiceChannels::kLeft),
+                          0,
+                          mixerAndFxs->getAsplodeBus(MixerAndFxChannelType::kLeft),
+                          idx));
+    connections.push_back(
+      new AudioConnection(voice->getPanningAmplifier(AudioVoice::VoiceChannels::kRight),
+                          0,
+                          mixerAndFxs->getAsplodeBus(MixerAndFxChannelType::kRight),
                           idx));
 
     connections.push_back(
@@ -592,6 +605,18 @@ void audioEngine::connectSynthToMixer(MixerAndFxs<kVoices>* mixerAndFxs, SynthVo
           synth->getPanningAmplifier(synthChannel, SynthVoice::Channels::kRight),
           0,
           mixerAndFxs->getTracksMixer(MixerAndFxChannelType::kRight),
+          kVoices + synthChannel));
+
+        // CE-CC: the same post-fader sound to the Asplode bus (silent until a track routes it)
+        connections.push_back(new AudioConnection(
+          synth->getPanningAmplifier(synthChannel, SynthVoice::Channels::kLeft),
+          0,
+          mixerAndFxs->getAsplodeBus(MixerAndFxChannelType::kLeft),
+          kVoices + synthChannel));
+        connections.push_back(new AudioConnection(
+          synth->getPanningAmplifier(synthChannel, SynthVoice::Channels::kRight),
+          0,
+          mixerAndFxs->getAsplodeBus(MixerAndFxChannelType::kRight),
           kVoices + synthChannel));
 
         connections.push_back(

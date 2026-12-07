@@ -14,6 +14,7 @@ void readConfig();
 void resetConfig();
 void checkConfig();
 void resetCassetteConfig();
+void resetAsplodeConfig();
 void recoverConfigFromOldVerison();
 
 #endif /* SOURCE_MTCONFIG_H_ */

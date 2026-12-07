@@ -11,6 +11,16 @@ MixerAndFxs<voicesCount>::MixerAndFxs()
 
     connections.push_back(new AudioConnection(&preFxMixer[FxType::kDelay], &shortDelay));
 
+    // Asplode: nothing on its bus until tracks are armed (asplode::prepareBlock sets the gains).
+    for (int channel = 0; channel < (int)MixerAndFxChannelType::kChannelCount; channel++)
+    {
+        for (int input = 0; input < kTracksAndSynthVoices; input++)
+            asplodeBus[channel].gain(input, 0.0f);
+        connections.push_back(new AudioConnection(&asplodeBus[channel], 0, &asplode, channel));
+        connections.push_back(new AudioConnection(&asplode, channel, &tracksAndSynthMixer[channel], kAsplodeInput));
+        tracksAndSynthMixer[channel].gain(kAsplodeInput, 2.0f);
+    }
+
     for (int channel = 0; channel < (int)MixerAndFxChannelType::kChannelCount; channel++)
     {
         connections.push_back(new AudioConnection(&tracksAndSynthMixer[channel],
@@ -39,10 +49,23 @@ AudioMixer<MixerAndFxs<voicesCount>::kSendsInputsCount>* MixerAndFxs<voicesCount
 }
 
 template<int voicesCount>
-AudioMixer<MixerAndFxs<voicesCount>::kTracksAndSynthVoices>*
+AudioMixer<MixerAndFxs<voicesCount>::kTracksMixerInputs>*
 MixerAndFxs<voicesCount>::getTracksMixer(MixerAndFxChannelType channel)
 {
     return &tracksAndSynthMixer[(int)channel];
+}
+
+template<int voicesCount>
+AudioMixer<MixerAndFxs<voicesCount>::kTracksAndSynthVoices>*
+MixerAndFxs<voicesCount>::getAsplodeBus(MixerAndFxChannelType channel)
+{
+    return &asplodeBus[(int)channel];
+}
+
+template<int voicesCount>
+AudioEffectAsplode* MixerAndFxs<voicesCount>::getAsplode()
+{
+    return &asplode;
 }
 
 template<int voicesCount>

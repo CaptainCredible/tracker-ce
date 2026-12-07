@@ -70,7 +70,8 @@ const uint32_t TOTAL_EXTERNAL_MEMORY = (64 * 1024 * 1024); // 64 MB
 const uint32_t PSYN_RAM_POOL_SIZE = (6 * 1024 * 1024);      // 6 MB for .psyn plugins & synth SamplePool
 // ~53 MB: 60 MB minus 64 KB for pattern buffers, 96 KB for the display lists, 32 KB for USB audio TX buffer,
 // 768 KB for the insert effects (delay lines, reverb pool and state, CE-CC fork), and the pool above
-const uint32_t SAMPLE_MEMORY_SIZE = ((60 * 1024 - 64 - 96 - 32 - 768) * 1024) - PSYN_RAM_POOL_SIZE;
+// and 384 KB for Asplode's 2 s stereo recording (CE-CC fork)
+const uint32_t SAMPLE_MEMORY_SIZE = ((60 * 1024 - 64 - 96 - 32 - 768 - 384) * 1024) - PSYN_RAM_POOL_SIZE;
 #endif
 
 const uint32_t DELAY_MEMORY_SIZE = (3 * 512 * 1024);               // 1,5 MB
@@ -1219,6 +1220,17 @@ struct strMtConfig
         uint8_t cassetteDropout = 20;
         uint8_t cassetteWet = 100;
         uint8_t cassetteStereo = 0; // added after the others: older configs keep 0, one tape head
+
+        // CE-CC Asplode (AudioEngine/asplodeControl), 0-100 each, mapped onto the patch's knobs;
+        // the defaults are the patch's. Configs from before Asplode keep these defaults.
+        uint8_t asplodeLevel = 100;    // envelope peak
+        uint8_t asplodeSpread = 18;    // right loop's extra length
+        uint8_t asplodeTime = 40;      // envelope attack, 100 fastest
+        uint8_t asplodeStart = 100;    // first loop length, 100 tightest
+        uint8_t asplodeCrossfade = 53; // loop-seam crossfade, 10 samples per step
+        uint8_t asplodePitch = 100;    // 100 as recorded, 90 an octave down, below 50 reverse
+        uint8_t asplodeWet = 100;      // wet/dry while Asplode is held (Asplowd sets its own)
+        uint8_t asplodeMacro = 5;      // what Asplode's perform value sets: asplode::Macro, Pitch
 
     } common;
 

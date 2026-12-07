@@ -151,6 +151,35 @@ So every `AudioStream::update()` must be safe before the engine is set up. The i
 Open items: test on hardware (CPU with several reverbs, the Inserts page on the Mini screen, saving
 and reopening a project, opening one on stock CE).
 
+## Asplode (perform-screen loop effect, since 1.1.23)
+
+Captain Credible's own ASPLODE (SynthEdit, 2006), rebuilt from its decoded patch: see
+`for reference/asplode/` (ASPLODE_SPEC.md and the JUCE prototype). That folder is not committed.
+
+- **DSP:** `core/libs/Audio/fx/asplodeEngine.{h,cpp}`, no dependencies. Records a 2 s stereo int16 ring
+  (`effect_asplode.cpp`, EXTERNAL_RAM, 384 KB taken from SAMPLE_MEMORY_SIZE) while idle; pressed, it
+  freezes and loops the tail, which an envelope opens up. Matches the prototype's `AsplodeCore.h` to
+  3 LSB (test harness: compare against the prototype at 44.1 kHz with the gate on block boundaries).
+- **Routing:** `MixerAndFxs` has an `asplodeBus` mixer per side fed by the same post-fader outputs as
+  the tracks mixer (voices 0-7, synth parts 8-10), then `AudioEffectAsplode`, whose output is
+  `mix * (loop - bus) / 2` into the tracks mixer's extra input `kAsplodeInput` at gain 2. Halved
+  because loop and bus are unrelated and their difference needs 17 bits. Bus and node are declared
+  before `tracksAndSynthMixer` so they update first: the change lands on the same block.
+- **Control:** `core/AudioEngine/asplodeControl.cpp`, `prepareBlock()` runs before `update_all()`.
+  Armed perform tracks come from `cPerformEngine::publishArmedTracks()`; a synth part is routed when
+  an armed track's last sent instrument is that synth. Sends stay live (not looped).
+- **Perform FX:** `mtPerfAsplowd` (value = wet/dry) and `mtPerfAsplode` (value = the Config's macro
+  parameter), both global, appended last so saved perform IDs don't move. Either above 0 presses it.
+- **Config:** `mtConfig.common.asplode*` (appended; 0-100 mapped onto the patch's knob ranges in
+  asplodeControl.cpp), menu group "Asplode".
+- The engine's code is in a .cpp because GCC rejects `AUDIO_CORE_RAM` on inline header functions
+  ("section type conflict").
+- **Open item (user, 2026-12-07): Pitch "is not quite working as expected".** Works on the device
+  otherwise. Not yet looked into. Things to check: the Config mapping (0-100 onto K6 -5..5, so 50 is
+  the slowest forward speed, 1/32, and below 50 is reverse, which may not be what a pitch knob is
+  expected to do); the prototype's own guess about speed and direction (README guess 3); and the
+  reverse wrap, which follows the prototype (it computes the position from the new loop start).
+
 ## SD card content and LarkOS synth plugins
 
 Since the 2026-12-02 upstream merge, all SD content lives under `/System/` on the card (see

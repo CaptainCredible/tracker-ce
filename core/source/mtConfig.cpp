@@ -497,6 +497,15 @@ void checkConfig()
         resetCassetteConfig();
     }
 
+    // asplode: out of range means a broken config, so back to the patch's defaults
+    if (mtConfig.common.asplodeLevel > 100 || mtConfig.common.asplodeSpread > 100 ||
+        mtConfig.common.asplodeTime > 100 || mtConfig.common.asplodeStart > 100 ||
+        mtConfig.common.asplodeCrossfade > 100 || mtConfig.common.asplodePitch > 100 ||
+        mtConfig.common.asplodeWet > 100 || mtConfig.common.asplodeMacro > 5)
+    {
+        resetAsplodeConfig();
+    }
+
     // TODO dodac zapis spowrotem do configu jesli np przy sprawdzaniu wazne dane sie nie zgadzały
     // TODO
     // TODO
@@ -612,6 +621,7 @@ void resetConfig()
     mtConfig.common.equalSliceNumber = 8;
     mtConfig.common.usbAudioMode = 0;
     resetCassetteConfig();
+    resetAsplodeConfig();
 }
 
 // The LarkOS defaults: off, and when on, a worn but working deck.
@@ -627,6 +637,19 @@ void resetCassetteConfig()
     mtConfig.common.cassetteDropout = 20;
     mtConfig.common.cassetteWet = 100;
     mtConfig.common.cassetteStereo = 0;
+}
+
+// The ASPLODE patch's own knob settings, on the 0-100 scales of the Config.
+void resetAsplodeConfig()
+{
+    mtConfig.common.asplodeLevel = 100;
+    mtConfig.common.asplodeSpread = 18;
+    mtConfig.common.asplodeTime = 40;
+    mtConfig.common.asplodeStart = 100;
+    mtConfig.common.asplodeCrossfade = 53;
+    mtConfig.common.asplodePitch = 100;
+    mtConfig.common.asplodeWet = 100;
+    mtConfig.common.asplodeMacro = 5;
 }
 
 uint16_t sizes[10];
