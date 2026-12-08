@@ -122,11 +122,13 @@ static constexpr int kCCMinValue = 0;
 static constexpr int kCCMidValue = 63;
 static constexpr int kCCMaxValue = 127;
 
-// Insert effect slots (from Tracker Enhanced's realtime-effects): 8 sample tracks, 3 synth parts and
-// the master. type is an insertfx::Type (append-only). Not part of the project file: they live in
-// mtInsertSlots and the "inserts" file beside it (FileManager/InsertsFile), so projects stay
-// readable by stock CE.
-static constexpr int kInsertChannels = 12;
+// Insert effect slots (from Tracker Enhanced's realtime-effects): 8 sample tracks, 3 synth parts,
+// the master and (CE-CC, 1.1.41b) the line in. type is an insertfx::Type (append-only). Not part of
+// the project file: they live in mtInsertSlots and the "inserts" file beside it
+// (FileManager/InsertsFile), so projects stay readable by stock CE.
+static constexpr int kInsertChannels = 13;
+static constexpr int kInsertMasterChannel = 11; // insertfx::kMaster
+static constexpr int kInsertLineInChannel = 12; // insertfx::kLineIn
 static constexpr int kInsertSlots = 3;
 static constexpr int kInsertParams = 16;
 // No member defaults on purpose: instances live in EXTERNAL_RAM, and a default would give them a
@@ -137,7 +139,20 @@ struct strInsertSlot
     uint8_t type;
     uint8_t reserved;
     int16_t params[kInsertParams];
+    // 1.1.37b (inserts file version 2; version 1's slots load with setInsertLfoDefaults): the LFO
+    uint8_t lfoTo;    // 0 none, 1..kInsertParams: that parameter + 1 (so an empty slot has none)
+    uint8_t lfoShape; // lfo::Shape
+    uint8_t lfoRate;  // 0..127: 0.05..20 Hz
+    int8_t lfoAmount; // -100..100 % of the parameter's range, either way of its value
 };
+// An effect's LFO as it starts: none, sine, about 1 Hz, 50 %.
+inline void setInsertLfoDefaults(strInsertSlot& slot)
+{
+    slot.lfoTo = 0;
+    slot.lfoShape = 0;
+    slot.lfoRate = 64;
+    slot.lfoAmount = 50;
+}
 extern strInsertSlot mtInsertSlots[kInsertChannels][kInsertSlots];
 
 // CE-CC punch-in effects (libs/Audio/fx/punch.h): chains PFX1 and PFX2 of kInsertSlots slots each
@@ -157,6 +172,14 @@ struct strPunchSlot
     uint8_t wet;       // 0..100
     uint8_t release;   // 0..127 (0: let go at once). Was reserved (always 0) until 1.1.27b.
     int16_t params[kInsertParams];
+    // 1.1.34b (punch file version 3; older files load these as the defaults below)
+    uint8_t modMode;   // 0 envelope, 1 LFO, 2 both (they move envTarget)
+    uint8_t lfoShape;  // 0 sine, 1 triangle, 2 square, 3 saw, 4 random, 5 meander (1.1.36b)
+    uint8_t lfoRate;   // 0..127: 0.05..20 Hz
+    int8_t lfoAmount;  // -100..100 % of the target's range, either way of its value
+    // 1.1.35b (punch file version 4)
+    uint8_t envSustain; // 0..100 % (0: attack/decay only, as before)
+    uint8_t spare[3];   // written 0
 };
 struct strPunch
 {

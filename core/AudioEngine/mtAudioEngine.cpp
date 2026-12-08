@@ -180,6 +180,7 @@ void audioEngine::init(Platform* platform, [[maybe_unused]] Synth* synth)
     insertfx::initChannels();
     punch::init();
     output.getMasterInsert()->attach(insertfx::kMaster);
+    input.getLineInsert()->attach(insertfx::kLineIn);
     for (int i = 0; i < 8; i++)
     {
         instrumentPlayer[i].getAudioVoice()->getInsert()->attach(
@@ -440,17 +441,33 @@ void audioEngine::connectInputToMixer(AudioInput* input, MixerAndFxs<kVoices>* m
 
     constexpr int kTracksAndSendsMixerInputIdx = 3;
 
+    // CE-CC: after the line in's inserts
     connections.push_back(
-      new AudioConnection(input->getStereoToMono(),
+      new AudioConnection(input->getLineInsert(),
                           AudioInput::InputChannels::kLeft,
                           mixerAndFxs->getTracksAndSendsMixer(MixerAndFxChannelType::kLeft),
                           kTracksAndSendsMixerInputIdx));
 
     connections.push_back(
-      new AudioConnection(input->getStereoToMono(),
+      new AudioConnection(input->getLineInsert(),
                           AudioInput::InputChannels::kRight,
                           mixerAndFxs->getTracksAndSendsMixer(MixerAndFxChannelType::kRight),
                           kTracksAndSendsMixerInputIdx));
+
+    // CE-CC: and to the punch-in bus, at the line in's volume while it is routed (punchControl)
+    connections.push_back(new AudioConnection(input->getLineInsert(),
+                                              AudioInput::InputChannels::kLeft,
+                                              mixerAndFxs->getPunchBus(MixerAndFxChannelType::kLeft),
+                                              MixerAndFxs<kVoices>::kPunchLineInput));
+    connections.push_back(new AudioConnection(input->getLineInsert(),
+                                              AudioInput::InputChannels::kRight,
+                                              mixerAndFxs->getPunchBus(MixerAndFxChannelType::kRight),
+                                              MixerAndFxs<kVoices>::kPunchLineInput));
+}
+
+float audioEngine::getLineInMixGain()
+{
+    return tracksAndFxsMixer[(int)MixerAndFxChannelType::kLeft]->getGain(3);
 }
 
 void audioEngine::connectVoiceToOutput(AudioVoice* voice, AudioOutput* output, int idx)
@@ -870,6 +887,12 @@ bool audioEngine::setInsertSlot(int channel, int slot, const strInsertSlot& sett
     {
         return false;
     }
+    insertfx::Mod mod;
+    mod.target = settings.lfoTo > 0 ? static_cast<uint8_t>(settings.lfoTo - 1) : insertfx::kParams;
+    mod.shape = settings.lfoShape;
+    mod.rate = settings.lfoRate;
+    mod.amount = settings.lfoAmount;
+    insertfx::setMod(static_cast<insertfx::ChannelId>(channel), slot, mod);
     mtInsertSlots[channel][slot] = settings;
     return true;
 }
@@ -907,6 +930,11 @@ bool audioEngine::setPunchSlot(int slot, const strPunchSlot& settings, uint8_t* 
     ps.envDecay = settings.envDecay;
     ps.wet = settings.wet;
     ps.release = settings.release;
+    ps.modMode = settings.modMode;
+    ps.lfoShape = settings.lfoShape;
+    ps.lfoRate = settings.lfoRate;
+    ps.lfoAmount = settings.lfoAmount;
+    ps.envSustain = settings.envSustain;
     punch::setSettings(slot, ps);
     mtPunch.slot[slot] = settings;
     return true;

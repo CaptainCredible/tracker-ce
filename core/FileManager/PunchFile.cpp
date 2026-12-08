@@ -11,6 +11,7 @@
 #endif
 
 #include <cr_section_macros.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -31,8 +32,14 @@ struct PunchFileData
     strPunch punch;
 };
 
-// 1: 1.1.24b, one chain (3 slots). 2: two chains (6 slots). The header says how many slots follow.
-constexpr uint16_t kVersion = 2;
+// 1: 1.1.24b, one chain (3 slots). 2: two chains (6 slots). 3: 1.1.34b, slots with the LFO (4 bytes
+// more at their end; older slots are the same up to there). 4: 1.1.35b, + the envelope's sustain and 3
+// spare bytes. The header says how many slots follow.
+constexpr uint16_t kVersion = 4;
+constexpr size_t kOldSlotSize = offsetof(strPunchSlot, modMode);
+constexpr size_t kVersion3SlotSize = offsetof(strPunchSlot, envSustain);
+static_assert(sizeof(strPunchSlot) == kVersion3SlotSize + 4, "version 4's slots: sustain and 3 spare bytes");
+static_assert(kOldSlotSize == 8 + 2 * kInsertParams, "versions 1 and 2's slots: the settings and the params");
 constexpr int kVersion1Slots = 3;
 constexpr char kFolder[] = "Punch FX";
 constexpr char kDefaultPath[] = "Punch FX/Default";
@@ -52,6 +59,11 @@ void emptySlot(strPunchSlot& slot)
     slot.envDecay = s.envDecay;
     slot.wet = s.wet;
     slot.release = s.release;
+    slot.modMode = s.modMode;
+    slot.lfoShape = s.lfoShape;
+    slot.lfoRate = s.lfoRate;
+    slot.lfoAmount = s.lfoAmount;
+    slot.envSustain = s.envSustain;
 #endif
 }
 
@@ -106,6 +118,17 @@ void sanitize(strPunchSlot& slot)
         slot.wet = punch::kWetMax;
     if (slot.release > punch::kTimeMax)
         slot.release = punch::kTimeMax;
+    if (slot.modMode >= punch::kModCount)
+        slot.modMode = punch::kModEnvelope;
+    if (slot.lfoShape >= punch::kLfoShapeCount)
+        slot.lfoShape = 0;
+    if (slot.lfoRate > punch::kTimeMax)
+        slot.lfoRate = punch::kTimeMax;
+    if (slot.lfoAmount < -punch::kAmountMax || slot.lfoAmount > punch::kAmountMax)
+        slot.lfoAmount = 0;
+    if (slot.envSustain > punch::kSustainMax)
+        slot.envSustain = punch::kSustainMax;
+    memset(slot.spare, 0, sizeof(slot.spare));
 #else
     (void)slot;
 #endif
@@ -143,8 +166,9 @@ bool read(FileSystem* fileSystem, const char* path)
     }
     memcpy(&header, rawData, sizeof(header));
     const int slots = header.version == 1 ? kVersion1Slots : kPunchSlots;
-    const size_t expected = sizeof(header) + slots * sizeof(strPunchSlot) + sizeof(uint32_t);
-    if (strncmp(header.id, "PNCH", 4) != 0 || (header.version != 1 && header.version != kVersion) ||
+    const size_t slotSize = header.version < 3 ? kOldSlotSize : header.version == 3 ? kVersion3SlotSize : sizeof(strPunchSlot);
+    const size_t expected = sizeof(header) + slots * slotSize + sizeof(uint32_t);
+    if (strncmp(header.id, "PNCH", 4) != 0 || header.version < 1 || header.version > kVersion ||
         header.slots != slots || header.params != kInsertParams || size != expected)
     {
         return false;
@@ -154,7 +178,8 @@ bool read(FileSystem* fileSystem, const char* path)
     {
         if (s < slots)
         {
-            memcpy(&fileData.punch.slot[s], rawData + sizeof(header) + s * sizeof(strPunchSlot), sizeof(strPunchSlot));
+            emptySlot(fileData.punch.slot[s]); // the newer settings' defaults, for an older slot
+            memcpy(&fileData.punch.slot[s], rawData + sizeof(header) + s * slotSize, slotSize);
             sanitize(fileData.punch.slot[s]);
         }
         else
@@ -162,7 +187,7 @@ bool read(FileSystem* fileSystem, const char* path)
             emptySlot(fileData.punch.slot[s]);
         }
     }
-    memcpy(&fileData.punch.armedTracks, rawData + sizeof(header) + slots * sizeof(strPunchSlot), sizeof(uint32_t));
+    memcpy(&fileData.punch.armedTracks, rawData + sizeof(header) + slots * slotSize, sizeof(uint32_t));
     return true;
 }
 

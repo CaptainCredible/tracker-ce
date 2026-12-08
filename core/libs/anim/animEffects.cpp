@@ -563,6 +563,62 @@ void drawCassette(Canvas& c, State& s, const Input& in, float dt)
     c.fill(30, 39, 36, 4, pal(kBlack));
 }
 
+// The effects that share a drawing each have their own colours (palette indexes, by role).
+struct Scheme
+{
+    uint8_t c[5];
+};
+
+const Scheme& scheme(int type)
+{
+    // Dynamics: the blob, its shine, the press, the press's rod
+    static const Scheme kCompS{ { kPink, kWhite, kLightGrey, kDarkGrey, 0 } };
+    static const Scheme kLimitS{ { kRed, kPeach, kWhite, kDarkGrey, 0 } };
+    static const Scheme kGlueS{ { kYellow, kWhite, kOrange, kBrown, 0 } };
+    static const Scheme kFetS{ { kBlue, kLavender, kLightGrey, kNavy, 0 } };
+    // Drive: the rails, the wave, the wave clipped, the sparks
+    static const Scheme kOverdriveS{ { kPurple, kOrange, kRed, kYellow, 0 } };
+    static const Scheme kDigitalS{ { kDarkGrey, kBlue, kWhite, kLavender, 0 } };
+    static const Scheme kCrushS{ { kBrown, kYellow, kPeach, kWhite, 0 } };
+    static const Scheme kSoftClipS{ { kNavy, kLavender, kPink, kWhite, 0 } };
+    static const Scheme kDiodeS{ { kDarkGreen, kGreen, kYellow, kWhite, 0 } };
+    // Warm: the glass's glow (dither), the filament cool, warm and hot, the heat rising
+    static const Scheme kTubeS{ { kBrown, kRed, kOrange, kYellow, kOrange } };
+    static const Scheme kTapeS{ { kDarkGrey, kBrown, kPeach, kWhite, kPeach } };
+    static const Scheme kTransformerS{ { kNavy, kBlue, kLavender, kWhite, kLavender } };
+    static const Scheme kConsoleS{ { kDarkGreen, kDarkGreen, kGreen, kYellow, kGreen } };
+    static const Scheme kSaturateS{ { kPurple, kPurple, kPink, kPeach, kPink } };
+    // Motion: the five bands, dark to light
+    static const Scheme kFlangerS{ { kNavy, kPurple, kLavender, kBlue, kWhite } };
+    static const Scheme kPhaserS{ { kBrown, kRed, kOrange, kPeach, kWhite } };
+    static const Scheme kChorusS{ { kNavy, kDarkGreen, kGreen, kYellow, kWhite } };
+    // EQ: low, mid and high bands
+    static const Scheme kEq3S{ { kRed, kGreen, kBlue, 0, 0 } };
+    static const Scheme kPeqS{ { kPurple, kPink, kPeach, 0, 0 } };
+    switch (type)
+    {
+        case kLimit: return kLimitS;
+        case kGlue: return kGlueS;
+        case kFet: return kFetS;
+        case kOverdrive: return kOverdriveS;
+        case kDigital: return kDigitalS;
+        case kCrush: return kCrushS;
+        case kSoftClip: return kSoftClipS;
+        case kDiode: return kDiodeS;
+        case kTube: return kTubeS;
+        case kTape: return kTapeS;
+        case kTransformer: return kTransformerS;
+        case kConsole: return kConsoleS;
+        case kSaturate: return kSaturateS;
+        case kFlanger: return kFlangerS;
+        case kPhaser: return kPhaserS;
+        case kChorus: return kChorusS;
+        case kEq3: return kEq3S;
+        case kPeq: return kPeqS;
+        default: return kCompS;
+    }
+}
+
 // Compressors and limiters: a blob of sound under a press that comes down past the threshold.
 void drawDynamics(Canvas& c, State& s, const Input& in, float dt)
 {
@@ -578,11 +634,12 @@ void drawDynamics(Canvas& c, State& s, const Input& in, float dt)
     const int floorY = kH - 4;
     const int h = static_cast<int>(out * 34.0f) + 4;
     const int w = 18 + static_cast<int>((level - out) * 40.0f);
-    c.fill(kW / 2 - w / 2, floorY - h, w, h, pal(kPink));
-    c.fill(kW / 2 - w / 2 + 2, floorY - h + 2, 3, 3, pal(kWhite));
+    const Scheme& sc = scheme(in.type);
+    c.fill(kW / 2 - w / 2, floorY - h, w, h, pal(sc.c[0]));
+    c.fill(kW / 2 - w / 2 + 2, floorY - h + 2, 3, 3, pal(sc.c[1]));
     const int plateY = floorY - h - 3;
-    c.fill(kW / 2 - 22, plateY, 44, 3, pal(kLightGrey));
-    c.fill(kW / 2 - 2, 0, 4, plateY, pal(kDarkGrey));
+    c.fill(kW / 2 - 22, plateY, 44, 3, pal(sc.c[2]));
+    c.fill(kW / 2 - 2, 0, 4, plateY, pal(sc.c[3]));
     c.fill(0, floorY, kW, 4, pal(kDarkGrey));
     // in and gain reduction meters
     c.fill(4, floorY - static_cast<int>(level * 40.0f), 3, static_cast<int>(level * 40.0f), pal(kGreen));
@@ -599,8 +656,9 @@ void drawDrive(Canvas& c, State& s, const Input& in, float dt)
     const int mid = kH / 2;
     const float drive = 1.0f + in.p[0] * 4.0f;
     const float amp = (0.4f + in.level * 0.8f) * drive;
-    c.fill(0, mid - 14, kW, 1, pal(kPurple));
-    c.fill(0, mid + 14, kW, 1, pal(kPurple));
+    const Scheme& sc = scheme(in.type);
+    c.fill(0, mid - 14, kW, 1, pal(sc.c[0]));
+    c.fill(0, mid + 14, kW, 1, pal(sc.c[0]));
     int last = -1;
     for (int x = 0; x < kW; x++)
     {
@@ -622,10 +680,10 @@ void drawDrive(Canvas& c, State& s, const Input& in, float dt)
         const int y = mid - static_cast<int>(v * 14.0f);
         const bool clip = std::fabs(v) > 0.9f;
         if (last >= 0)
-            c.line(x - 1, last, x, y, pal(clip ? kRed : kOrange));
+            c.line(x - 1, last, x, y, pal(clip ? sc.c[2] : sc.c[1]));
         last = y;
         if (clip && (hash(static_cast<uint32_t>(x + static_cast<int>(in.t * 30) * 97)) & 3) == 0)
-            c.set(x, y + (v > 0 ? -2 : 2), pal(kYellow));
+            c.set(x, y + (v > 0 ? -2 : 2), pal(sc.c[3]));
     }
 }
 
@@ -640,8 +698,9 @@ void drawWarm(Canvas& c, State& s, const Input& in, float dt)
     c.fill(cx + 11, 6, 1, 1, pal(kBlack));
     c.fill(cx - 14, 42, 28, 4, pal(kDarkGrey));
     const float heat = clamp01(0.3f + in.level * 0.9f + in.p[0] * 0.3f);
-    const int glow = heat > 0.8f ? kYellow : heat > 0.55f ? kOrange : kRed;
-    c.dither(cx - 10, 10, 20, 30, pal(kBrown), static_cast<int>(heat * 6.0f));
+    const Scheme& sc = scheme(in.type);
+    const int glow = heat > 0.8f ? sc.c[3] : heat > 0.55f ? sc.c[2] : sc.c[1];
+    c.dither(cx - 10, 10, 20, 30, pal(sc.c[0]), static_cast<int>(heat * 6.0f));
     for (int y = 14; y < 36; y++)
         c.set(cx + static_cast<int>(sn(y / 6.0f) * 4.0f), y, pal(glow));
     c.fill(cx - 8, 12, 16, 1, pal(kDarkGrey));
@@ -652,7 +711,7 @@ void drawWarm(Canvas& c, State& s, const Input& in, float dt)
         const int x = cx - 10 + static_cast<int>(hash(static_cast<uint32_t>(i) * 31u) % 20) + static_cast<int>(sn(life * 2.0f + i) * 2.0f);
         const int y = 4 - static_cast<int>(life * 8.0f) + 4;
         if (heat > 0.4f)
-            c.set(x, y, pal(life < 0.5f ? kOrange : kDarkGrey));
+            c.set(x, y, pal(life < 0.5f ? sc.c[4] : static_cast<uint8_t>(kDarkGrey)));
     }
     (void)s;
 }
@@ -680,7 +739,7 @@ void drawMotion(Canvas& c, State& s, const Input& in, float dt)
     (void)dt;
     const float rate = 0.1f + in.p[0] * 0.8f;
     const float depth = 0.3f + in.p[1] * 0.7f;
-    static const uint8_t kBands[] = { kNavy, kPurple, kLavender, kBlue, kWhite };
+    const uint8_t* bands = scheme(in.type).c;
     for (int y = 0; y < kH; y++)
     {
         for (int x = 0; x < kW; x++)
@@ -690,7 +749,7 @@ void drawMotion(Canvas& c, State& s, const Input& in, float dt)
                 v = v + 0.5f * sn(y / 16.0f + in.t * rate * 0.5f);
             v = (v / (1.5f + depth) + 1.0f) * 0.5f + in.level * 0.2f;
             const int b = static_cast<int>(clamp01(v) * 4.99f);
-            c.px[y * kW + x] = pal(kBands[b]);
+            c.px[y * kW + x] = pal(bands[b]);
         }
     }
 }
@@ -705,7 +764,7 @@ void drawEq(Canvas& c, State& s, const Input& in, float dt)
         float target = (0.25f + 0.6f * in.level) * (0.5f + 0.5f * sn(in.t * (0.6f + b * 0.07f) + b * 0.21f));
         s.f[kMisc + b] += (target - s.f[kMisc + b]) * 0.3f;
         const int h = static_cast<int>(clamp01(s.f[kMisc + b]) * (kH - 6));
-        const int col = b < 5 ? kRed : b < 11 ? kGreen : kBlue;
+        const int col = scheme(in.type).c[b < 5 ? 0 : b < 11 ? 1 : 2];
         c.fill(2 + b * 6, kH - 2 - h, 5, h, pal(col));
     }
 }

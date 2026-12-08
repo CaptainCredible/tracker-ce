@@ -9,15 +9,20 @@
 // insert channels kPunch and kPunch2's slots (insertChannels); the rest of a slot's settings are here:
 // - Wet, the mix while it is in (it fades in and out over kFadeMs);
 // - the macro: which setting the trigger's value (1..100) sweeps over its whole range;
-// - an attack/decay envelope, started by the trigger, that moves one setting by Amount.
-// The macro can also move the envelope's attack, decay and amount, or the wet. Settings move once
-// per audio block (2.9 ms).
+// - an attack/decay/sustain envelope, started by the trigger, that moves one setting by Amount. With
+//   a sustain it holds there while triggered, then falls with the slot's Release (sustain 0: it runs
+//   attack and decay through, as it always did);
+// - an LFO (sine, triangle, square, saw, random or meander; 0.05..20 Hz, restarted by the trigger) that moves
+//   the same setting either way of its value by up to Amount. Mod mode: the envelope, the LFO or both.
+// The macro can also move the envelope's attack, decay, sustain and amount, the LFO's rate and amount, or the
+// wet. Settings move once per audio block (2.9 ms).
 // - Release: how long the slot takes to let go after the trigger ends. The macro's setting glides
 //   back to the slot's own value over that time (a macro on the wet, or none, fades the wet out),
 //   then the slot crossfades to dry. 0 lets go at once. Asplodes keep looping meanwhile; Tape stop
 //   has its own Spin-up and ignores it.
 
 #include "insertFx.h"
+#include "lfo.h"
 
 #if FEATURE_REALTIME_FX
 
@@ -39,7 +44,31 @@ enum Target : uint8_t
     kTargetDecay,
     kTargetAmount,
     kTargetNone,
+    // 1.1.34b: after None, so the files' targets keep their numbers
+    kTargetLfoRate,
+    kTargetLfoAmount,
+    kTargetSustain, // 1.1.35b
     kTargetCount
+};
+
+enum ModMode : uint8_t
+{
+    kModEnvelope,
+    kModLfo,
+    kModBoth,
+    kModCount
+};
+
+// fx/lfo's shapes (meander from 1.1.36b)
+enum LfoShape : uint8_t
+{
+    kLfoSine = lfo::kSine,
+    kLfoTriangle = lfo::kTriangle,
+    kLfoSquare = lfo::kSquare,
+    kLfoSaw = lfo::kSaw,
+    kLfoRandom = lfo::kRandom,
+    kLfoMeander = lfo::kMeander,
+    kLfoShapeCount = lfo::kShapeCount
 };
 
 struct Settings
@@ -51,11 +80,17 @@ struct Settings
     uint8_t envDecay;    // 0..127: 1 ms..10 s
     uint8_t wet;         // 0..100
     uint8_t release;     // 0: let go at once; 1..127: 10 ms..10 s
+    uint8_t modMode;     // ModMode
+    uint8_t lfoShape;    // LfoShape
+    uint8_t lfoRate;     // 0..127: 0.05..20 Hz
+    int8_t lfoAmount;    // -100..100 % of the target's range, either way
+    uint8_t envSustain;  // 0..100 %
 };
 
 constexpr int kWetMax = 100;
 constexpr int kAmountMax = 100;
 constexpr int kTimeMax = 127;
+constexpr int kSustainMax = 100;
 
 // Range of a target for the given effect (min and max of its parameter, or of the extra setting).
 // False when the target does not exist for that effect.
@@ -67,6 +102,7 @@ Settings defaultSettings(insertfx::Type type);
 // Envelope times, for the UI too.
 float envelopeSeconds(int value);
 float releaseSeconds(int value); // 0 for 0
+float lfoHz(int value);
 // Tape stop's times, for the UI too.
 float tapeStopSeconds(int value);
 float tapeSpinUpSeconds(int value); // 0 for 0: snap back
@@ -97,6 +133,11 @@ struct Status
     float amount; // 0..1: how far it is in (its fade times its wet)
 };
 Status status(int slot);
+// UI side, for the animations: the slot's effect parameters as the last block ran them (the
+// macro, envelope and LFO applied). False when the slot is not in (out is left alone).
+bool liveParams(int slot, int16_t* out);
+// UI side, for the scope: the slot's LFO now (it runs whenever the slot holds an effect).
+lfo::Run lfoState(int slot);
 // UI side: the bus's peak (full scale 1) since the last call.
 float takeBusLevel();
 

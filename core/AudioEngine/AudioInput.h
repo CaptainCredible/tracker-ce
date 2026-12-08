@@ -2,6 +2,7 @@
 #define AUDIOENGINE_AUDIOINPUT_H_
 
 #include "Audio.h"
+#include "effect_insert.h"
 
 class AudioInput
 {
@@ -16,6 +17,10 @@ class AudioInput
     AudioInput();
     AudioEffectDynamics* getGate(InputChannels channel);
     AudioStereoToMono* getStereoToMono();
+    // CE-CC: the line in's inserts (insertfx::kLineIn): after stereoToMono, before the gate. What
+    // monitors the line in (the mix, its sends, the punch-in bus) takes it from here; the recording
+    // queues take it before, dry.
+    AudioEffectInsert* getLineInsert();
     AudioRecordQueue* getRecordingQueueI2s(int channel);
     AudioAnalyzeRMS* getRecordingRmsI2s(int channel);
     AudioRecordQueue* getRecordingQueueUsb(int channel);
@@ -37,6 +42,7 @@ class AudioInput
     // live stream has the setting to pick one of the stereo channels, so it's better to use
     // AudioStereoToMono instead of mixer
     AudioStereoToMono stereoToMono;
+    AudioEffectInsert lineInsert; // declared here so it updates after stereoToMono, before the gate
     AudioEffectDynamics gate[InputChannels::kChannelsCount];
     AudioAnalyzeRMS streamRms[InputChannels::kChannelsCount];
 

@@ -281,6 +281,17 @@ void cMasterParams::initDisplayControls()
     animProperties.data = animPlayer::windowData();
     insertsAnimControl = display.createControl<cAnimView>(&animProperties);
     display.setControlHide(insertsAnimControl);
+
+    // and the LFO's scope, placed by the Inserts page over LFO WAVE's bar
+    strControlProperties scopeProperties;
+    scopeProperties.x = 0;
+    scopeProperties.y = 0;
+    scopeProperties.w = animPlayer::kScopeW * 2;
+    scopeProperties.h = animPlayer::kScopeH * 2;
+    scopeProperties.style = 0;
+    scopeProperties.data = animPlayer::scopeData();
+    insertsScopeControl = display.createControl<cAnimView>(&scopeProperties);
+    display.setControlHide(insertsScopeControl);
 }
 
 void cMasterParams::setFramePlaces(uint8_t count, uint8_t start)

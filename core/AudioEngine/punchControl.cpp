@@ -1,6 +1,7 @@
 #include "punchControl.h"
 
 #include "fx/punch.h"
+#include "MixerAndFxs.h"
 #include "mtAudioEngine.h"
 #include "mtConfig.h"
 #include "mtSequencer.h"
@@ -19,11 +20,15 @@ volatile uint8_t patternSlots[kAllTracks];         // per track, the slots its p
 volatile uint8_t patternValues[kAllTracks][kSlots]; // and their values (0..100)
 
 uint32_t lastRoute = 0; // the bus inputs last switched on
+float lastLineGain = 0.0f;
 
 constexpr int kFirstSynthInstrument = kSampleInstrumentsCount + kMidiInstrumentsCount;
-constexpr int kBusInputs = audioEngine::kVoices + kSynthParts;
+constexpr int kBusInputs = audioEngine::kVoices + kSynthParts; // the tracks' and synths'
+constexpr int kLineInput = MixerAndFxs<audioEngine::kVoices>::kPunchLineInput;
+static_assert(kLineInput == kBusInputs, "the line in comes after the tracks and synths");
+constexpr uint32_t kLineRoute = 1u << kLineInput;
 constexpr uint32_t kEveryInput = (1u << kBusInputs) - 1u;
-static_assert(kBusInputs <= 32, "one bit per bus input");
+static_assert(kBusInputs < 32 && kAllTracks < 31, "one bit per bus input and per track, and kArmLineIn");
 
 int clamp100(int v)
 {
@@ -140,11 +145,11 @@ AUDIO_CORE_RAM void prepareBlock()
     {
         const uint32_t armed = armedTracks | patternTracks; // pattern punch fx arm their tracks meanwhile
         const bool all = armed == 0 || (shiftHeld && mtConfig.common.punchShiftAll);
-        route = all ? kEveryInput : routeOf(armed);
+        route = all ? kEveryInput | kLineRoute : routeOf(armed) | (armed & kArmLineIn ? kLineRoute : 0u);
     }
+    MixerAndFxs<audioEngine::kVoices>* mixer = engine.getMixerAndFx();
     if (route != lastRoute)
     {
-        MixerAndFxs<audioEngine::kVoices>* mixer = engine.getMixerAndFx();
         for (int input = 0; input < kBusInputs; input++)
         {
             const float gain = (route & (1u << input)) ? 1.0f : 0.0f;
@@ -152,6 +157,14 @@ AUDIO_CORE_RAM void prepareBlock()
             mixer->getPunchBus(MixerAndFxChannelType::kRight)->gain(input, gain);
         }
         lastRoute = route;
+    }
+    // the line in at the gain the mix has it at, so the punch-in's change (wet minus this) cancels its dry
+    const float lineGain = (route & kLineRoute) ? engine.getLineInMixGain() : 0.0f;
+    if (lineGain != lastLineGain)
+    {
+        mixer->getPunchBus(MixerAndFxChannelType::kLeft)->gain(kLineInput, lineGain);
+        mixer->getPunchBus(MixerAndFxChannelType::kRight)->gain(kLineInput, lineGain);
+        lastLineGain = lineGain;
     }
 }
 

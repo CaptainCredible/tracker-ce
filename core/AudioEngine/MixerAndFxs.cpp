@@ -14,7 +14,7 @@ MixerAndFxs<voicesCount>::MixerAndFxs()
     // Punch-in: nothing on its bus until an effect is in (punch::prepareBlock sets the gains).
     for (int channel = 0; channel < (int)MixerAndFxChannelType::kChannelCount; channel++)
     {
-        for (int input = 0; input < kTracksAndSynthVoices; input++)
+        for (int input = 0; input < kPunchBusInputs; input++)
             punchBus[channel].gain(input, 0.0f);
         connections.push_back(new AudioConnection(&punchBus[channel], 0, &punch, channel));
         connections.push_back(new AudioConnection(&punch, channel, &tracksAndSynthMixer[channel], kPunchInput));
@@ -56,7 +56,7 @@ MixerAndFxs<voicesCount>::getTracksMixer(MixerAndFxChannelType channel)
 }
 
 template<int voicesCount>
-AudioMixer<MixerAndFxs<voicesCount>::kTracksAndSynthVoices>*
+AudioMixer<MixerAndFxs<voicesCount>::kPunchBusInputs>*
 MixerAndFxs<voicesCount>::getPunchBus(MixerAndFxChannelType channel)
 {
     return &punchBus[(int)channel];

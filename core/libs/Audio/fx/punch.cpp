@@ -51,6 +51,8 @@ enum Stage : uint8_t
     kStageIdle,
     kStageAttack,
     kStageDecay,
+    kStageSustain,
+    kStageRelease,
 };
 
 struct Run
@@ -58,6 +60,8 @@ struct Run
     float fade; // 0..1, how far the slot is in
     float env;  // 0..1
     float rel;  // 1..0 while releasing
+    float envFrom;  // the envelope's level when its release started
+    lfo::Run lfo;
     int16_t macro, lastMacro;
     Stage stage;
     bool gate, wasGate;
@@ -69,9 +73,11 @@ volatile bool ready = false;
 volatile bool cutPending = false; // Panic: no releases, no spin-up
 volatile float busPeak = 0.0f;     // for the animations
 float lastWet[kSlots];             // likewise
+__NOINIT(EXTERNAL_RAM) int16_t liveValues[kSlots][insertfx::kParams]; // likewise
+uint32_t randomSeed = 0x2545f491u;
 
-// The extra targets' values, in Target order from kTargetWet.
-constexpr int kExtras = kTargetNone - kTargetWet;
+// The extra targets' values, in Target order from kTargetWet, None's place unused.
+constexpr int kExtras = kTargetCount - kTargetWet;
 struct Values
 {
     insertfx::Slot slot;
@@ -168,8 +174,24 @@ float peakOf(const float* l, const float* r, uint32_t n)
     return peak;
 }
 
-void advanceEnvelope(Run& run, int attack, int decay, uint32_t n)
+// sustain 0..1; rel: the slot's release ramp (1..0), which the envelope's release follows
+void advanceEnvelope(Run& run, int attack, int decay, float sustain, uint32_t n)
 {
+    if (run.stage == kStageRelease)
+    {
+        run.env = run.envFrom * run.rel;
+        if (run.env <= 0.0f)
+        {
+            run.env = 0.0f;
+            run.stage = kStageIdle;
+        }
+        return;
+    }
+    if (run.stage == kStageSustain)
+    {
+        run.env = sustain;
+        return;
+    }
     if (run.stage == kStageAttack)
     {
         run.env += n / (envelopeSeconds(attack) * kSampleRate);
@@ -182,12 +204,25 @@ void advanceEnvelope(Run& run, int attack, int decay, uint32_t n)
     else if (run.stage == kStageDecay)
     {
         run.env -= n / (envelopeSeconds(decay) * kSampleRate);
-        if (run.env <= 0.0f)
+        if (sustain > 0.0f && run.env <= sustain)
+        {
+            run.env = sustain;
+            run.stage = kStageSustain;
+        }
+        else if (run.env <= 0.0f)
         {
             run.env = 0.0f;
             run.stage = kStageIdle;
         }
     }
+}
+
+// -1..1, then moves the phase on by n samples.
+float advanceLfo(Run& run, int shape, int rate, uint32_t n)
+{
+    const float v = lfo::value(run.lfo, shape);
+    lfo::advance(run.lfo, n * lfo::hz(rate) / kSampleRate, randomSeed);
+    return v;
 }
 } // namespace
 
@@ -207,7 +242,10 @@ bool targetRange(Type type, uint8_t target, int& min, int& max)
         case kTargetWet: min = 0; max = kWetMax; return true;
         case kTargetAttack:
         case kTargetDecay: min = 0; max = kTimeMax; return true;
-        case kTargetAmount: min = -kAmountMax; max = kAmountMax; return true;
+        case kTargetAmount:
+        case kTargetLfoAmount: min = -kAmountMax; max = kAmountMax; return true;
+        case kTargetLfoRate: min = 0; max = kTimeMax; return true;
+        case kTargetSustain: min = 0; max = kSustainMax; return true;
         default: return false;
     }
 }
@@ -222,6 +260,11 @@ Settings defaultSettings(Type type)
     s.envDecay = 64;
     s.wet = kWetMax;
     s.release = 0;
+    s.modMode = kModEnvelope;
+    s.lfoShape = kLfoSine;
+    s.lfoRate = 64; // about 1 Hz
+    s.lfoAmount = 50;
+    s.envSustain = 0;
     if (type == insertfx::kAsplode)
     {
         s.macroTarget = insertfx::kAsplodePitch; // as Asplode's perform FX did in 1.1.23b
@@ -262,6 +305,16 @@ float releaseSeconds(int value)
 {
     value = clampInt(value, 0, kTimeMax);
     return value == 0 ? 0.0f : 0.01f * std::exp2((value - 1) / 126.0f * 9.9658f); // 10 ms..10 s
+}
+
+float lfoHz(int value)
+{
+    return lfo::hz(value);
+}
+
+lfo::Run lfoState(int slot)
+{
+    return slot >= 0 && slot < kSlots ? runs[slot].lfo : lfo::Run{ 0.0f, 0.0f, 0.0f };
 }
 
 float tapeStopSeconds(int value)
@@ -315,6 +368,14 @@ Status status(int slot)
     st.macro = run.gate ? run.macro : (run.rel > 0.0f ? run.lastMacro : -1);
     st.amount = run.fade * lastWet[slot];
     return st;
+}
+
+bool liveParams(int slot, int16_t* out)
+{
+    if (slot < 0 || slot >= kSlots || !status(slot).in)
+        return false;
+    std::memcpy(out, liveValues[slot], sizeof(liveValues[slot]));
+    return true;
 }
 
 float takeBusLevel()
@@ -403,6 +464,7 @@ PUNCH_HOT bool process(float* l, float* r, uint32_t n)
                 run.rel = 0.0f;
                 run.env = 0.0f;
                 run.stage = kStageAttack;
+                lfo::restart(run.lfo, randomSeed);
                 // a fresh start, unless it is still fading out (Asplode and Tape stop start themselves)
                 if (run.fade <= 0.0f && type == insertfx::kFadeToGrey)
                     greyEngine.reset();
@@ -421,6 +483,9 @@ PUNCH_HOT bool process(float* l, float* r, uint32_t n)
             v.extra[kTargetAttack - kTargetWet] = set.envAttack;
             v.extra[kTargetDecay - kTargetWet] = set.envDecay;
             v.extra[kTargetAmount - kTargetWet] = set.envAmount;
+            v.extra[kTargetLfoRate - kTargetWet] = set.lfoRate;
+            v.extra[kTargetLfoAmount - kTargetWet] = set.lfoAmount;
+            v.extra[kTargetSustain - kTargetWet] = set.envSustain;
             int lo, hi;
             const bool macroMoves = macro > 0 && targetRange(type, set.macroTarget, lo, hi);
             if (macroMoves)
@@ -441,14 +506,31 @@ PUNCH_HOT bool process(float* l, float* r, uint32_t n)
                 if (run.rel < 0.0f)
                     run.rel = 0.0f;
             }
-            advanceEnvelope(run, v.extra[kTargetAttack - kTargetWet], v.extra[kTargetDecay - kTargetWet], n);
-            const int amount = v.extra[kTargetAmount - kTargetWet];
-            if (run.env > 0.0f && amount != 0 && set.envTarget < kTargetAttack &&
-                targetRange(type, set.envTarget, lo, hi))
+            // the envelope and the LFO, on one target
+            float offset = 0.0f; // in % of the target's range
+            if (set.modMode != kModLfo)
             {
-                const float moved = getValue(v, set.envTarget) + run.env * amount * (hi - lo) / 100.0f;
+                const float sustain = clampInt(v.extra[kTargetSustain - kTargetWet], 0, kSustainMax) / 100.0f;
+                // let go with a sustain: the envelope falls with the slot's release (at once without one)
+                if (!run.gate && sustain > 0.0f && run.stage != kStageIdle && run.stage != kStageRelease)
+                {
+                    run.envFrom = run.env;
+                    run.stage = kStageRelease;
+                }
+                advanceEnvelope(run, v.extra[kTargetAttack - kTargetWet], v.extra[kTargetDecay - kTargetWet], sustain, n);
+                offset += run.env * v.extra[kTargetAmount - kTargetWet];
+            }
+            if (set.modMode != kModEnvelope)
+            {
+                const float lfo = advanceLfo(run, set.lfoShape, v.extra[kTargetLfoRate - kTargetWet], n);
+                offset += lfo * v.extra[kTargetLfoAmount - kTargetWet] * 0.5f;
+            }
+            if (offset != 0.0f && set.envTarget < kTargetAttack && targetRange(type, set.envTarget, lo, hi))
+            {
+                const float moved = getValue(v, set.envTarget) + offset * (hi - lo) / 100.0f;
                 setValue(v, set.envTarget, clampInt(static_cast<int>(std::lround(moved)), lo, hi));
             }
+            std::memcpy(liveValues[s], v.slot.params, sizeof(liveValues[s]));
             const float wet =
                 wetScale * clampInt(v.extra[kTargetWet - kTargetWet], 0, kWetMax) / static_cast<float>(kWetMax);
             lastWet[s] = wet;

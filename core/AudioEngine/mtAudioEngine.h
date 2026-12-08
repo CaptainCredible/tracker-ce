@@ -76,6 +76,8 @@ class audioEngine
     void refreshAllSends();
     void forceLineInStreamVolume(uint8_t value);
     void refreshLineInStreamVolume();
+    // CE-CC: the line in's gain into the mix now (its volume, 0 while muted or held back), for the punch-in bus
+    float getLineInMixGain();
     void refreshLineInStreamDelaySend();
     void refreshLineInStreamReverbSend();
     void disableLineInImpact();

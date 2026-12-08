@@ -25,6 +25,8 @@ __NOINIT(EXTERNAL_RAM) alignas(Reverb) uint8_t reverbStorage[kReverbPool][sizeof
 __NOINIT(EXTERNAL_RAM) uint16_t reverbBuffers[kReverbPool][2][kReverbLineLength];
 __NOINIT(EXTERNAL_RAM) int16_t reverbScratch[2][128];
 bool reverbInUse[kReverbPool];
+uint32_t lfoSeed = 0x9e3779b9u;
+constexpr float kSampleRate = 44100.0f;
 
 // The platform starts the audio interrupt before the engine (and so initChannels) is set up, and the
 // state above is uninitialised RAM until then. Every audio-side entry point checks this first, so
@@ -111,6 +113,7 @@ void initChannels()
         for (int s = 0; s < kSlots; s++)
         {
             setDefaults(ch.slot[s], kOff);
+            ch.mod[s].target = kParams; // memset left none's amount at 0 too
             ch.state[s].delay = delayLines[c][s];
             reset(ch.state[s]);
         }
@@ -169,6 +172,21 @@ bool setSlot(ChannelId id, int slotIdx, const Slot& slot, SetSlotResult* result)
     if (!ok && result)
         *result = kSetSlotNoReverb;
     return ok;
+}
+
+void setMod(ChannelId id, int slotIdx, const Mod& mod)
+{
+    if (id >= kChannelCount || isPunchChannel(id) || slotIdx < 0 || slotIdx >= kSlots)
+        return;
+    DISABLE_AUDIO_INTERRUPTS();
+    channels[id].mod[slotIdx] = mod;
+    ENABLE_AUDIO_INTERRUPTS();
+}
+
+bool modActive(const Channel& ch, int slotIdx)
+{
+    const Mod& m = ch.mod[slotIdx];
+    return ch.slot[slotIdx].type != kOff && m.amount != 0 && m.target < describe(ch.slot[slotIdx].type).count;
 }
 
 const Slot& getSlot(ChannelId id, int slotIdx)
@@ -239,10 +257,27 @@ void processChannel(Channel& ch, float* l, float* r, uint32_t n)
     ch.inPeak = std::max(ch.inPeak, peakOf(l, r, n));
     for (int s = 0; s < kSlots; s++)
     {
-        if (ch.slot[s].type == kReverb)
-            runReverb(ch.state[s], ch.slot[s], l, r, n);
+        const Slot* slot = &ch.slot[s];
+        Slot moved;
+        if (slot->type != kOff)
+        {
+            const Mod& m = ch.mod[s];
+            const float v = lfo::value(ch.lfo[s], m.shape);
+            lfo::advance(ch.lfo[s], n * lfo::hz(m.rate) / kSampleRate, lfoSeed);
+            if (modActive(ch, s))
+            {
+                const ParamDesc& p = describe(slot->type).p[m.target];
+                moved = *slot;
+                const float to = moved.params[m.target] + v * m.amount * 0.005f * (p.max - p.min);
+                const int k = static_cast<int>(std::lround(to));
+                moved.params[m.target] = static_cast<int16_t>(k < p.min ? p.min : k > p.max ? p.max : k);
+                slot = &moved;
+            }
+        }
+        if (slot->type == kReverb)
+            runReverb(ch.state[s], *slot, l, r, n);
         else
-            run(ch.state[s], ch.slot[s], l, r, n);
+            run(ch.state[s], *slot, l, r, n);
     }
     ch.outPeak = std::max(ch.outPeak, peakOf(l, r, n));
 }

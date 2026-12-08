@@ -139,8 +139,20 @@ void cPerformEngine::publishArmedTracks()
         if (tracksPerformanceState[track] != 0)
             mask |= 1u << track;
     }
+    mask |= mtPunch.armedTracks & punch::kArmLineIn; // the line in is armed on its own
     mtPunch.armedTracks = mask;
     punch::setArmedTracks(mask);
+}
+
+bool cPerformEngine::isLineInArmed() const
+{
+    return (mtPunch.armedTracks & punch::kArmLineIn) != 0;
+}
+
+void cPerformEngine::toggleLineIn()
+{
+    mtPunch.armedTracks ^= punch::kArmLineIn;
+    punch::setArmedTracks(mtPunch.armedTracks);
 }
 
 // prezepisanie aktualnie zaznaczonych wartosci do chwilowych

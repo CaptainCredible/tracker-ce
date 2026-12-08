@@ -958,8 +958,13 @@ static void functMenu(uint8_t state)
     }
 }
 
+// CE-CC: the centre button arms the line in for the punch-in effects (or disarms it)
 static void functMiniMiddle(uint8_t state)
 {
+    if (state != buttonPress)
+        return;
+    performance.toggleLineIn();
+    PM->showTitle();
 }
 
 AUDIO_CORE_RAM void cbkTurnOffPerformanceMode(void)

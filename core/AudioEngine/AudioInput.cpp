@@ -45,9 +45,18 @@ AudioInput::AudioInput()
       &stereoToMono, InputChannels::kRight, &streamRms[InputChannels::kRight], 0));
 
     connections.push_back(
-      new AudioConnection(&stereoToMono, InputChannels::kLeft, &gate[InputChannels::kLeft], 0));
+      new AudioConnection(&stereoToMono, InputChannels::kLeft, &lineInsert, InputChannels::kLeft));
     connections.push_back(
-      new AudioConnection(&stereoToMono, InputChannels::kRight, &gate[InputChannels::kRight], 0));
+      new AudioConnection(&stereoToMono, InputChannels::kRight, &lineInsert, InputChannels::kRight));
+    connections.push_back(
+      new AudioConnection(&lineInsert, InputChannels::kLeft, &gate[InputChannels::kLeft], 0));
+    connections.push_back(
+      new AudioConnection(&lineInsert, InputChannels::kRight, &gate[InputChannels::kRight], 0));
+}
+
+AudioEffectInsert* AudioInput::getLineInsert()
+{
+    return &lineInsert;
 }
 
 AudioEffectDynamics* AudioInput::getGate(InputChannels channel)

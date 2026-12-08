@@ -9,7 +9,8 @@
 // - A track playing a punch fx is routed as if armed while the fx lasts; the armed tracks
 //   themselves do not change.
 // - Routing: the tracks armed on the perform screen, after their faders, or every track when none
-//   is armed. Shift+FX1/FX2 use every track when the Config says so (mtConfig.common.punchShiftAll).
+//   is armed. The line in can be armed too (kArmLineIn, the perform screen's centre button): it goes
+//   in after its inserts, at its mix volume; with nothing armed it goes in with every track. Shift+FX1/FX2 use every track when the Config says so (mtConfig.common.punchShiftAll).
 //   A synth part goes with any routed track whose last note played it.
 
 #include <cstdint>
@@ -29,7 +30,8 @@ enum Source : uint8_t
 void trigger(int slot, Source source, int16_t value);
 // Releases every trigger from source.
 void releaseAll(Source source);
-// UI side (perform engine): which perform tracks are armed, one bit per track.
+// UI side (perform engine): which perform tracks are armed, one bit per track, and kArmLineIn.
+constexpr uint32_t kArmLineIn = 1u << 31; // past the tracks (kAllTracks): older firmware ignores it
 void setArmedTracks(uint32_t mask);
 
 // Sequencer side: a punch fx on a step of track brings slot in (value 0: the macro as set; 1..100:

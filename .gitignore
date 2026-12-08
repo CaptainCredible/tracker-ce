@@ -32,3 +32,6 @@ __pycache__/
 .vscode/
 .idea/
 .DS_Store
+
+# CE-CC: web upload settings (host, user) stay on this computer
+tools/publish/publish.conf

@@ -116,10 +116,17 @@ void cPerformanceMode::initDisplayControls()
     }
 }
 
+// CE-CC: the title says when the line in is armed for the punch-in effects
+void cPerformanceMode::showTitle()
+{
+    titleBar->setTitle(performance.isLineInArmed() ? "Performance FX + LINE IN" : "Performance FX");
+    display.synchronizeRefresh();
+}
+
 void cPerformanceMode::showPerformanceFxes()
 {
     titleBar->show();
-    titleBar->setTitle("Performance FX");
+    titleBar->setTitle(performance.isLineInArmed() ? "Performance FX + LINE IN" : "Performance FX");
 
     for (uint8_t i = 0; i < 8; i++)
     {

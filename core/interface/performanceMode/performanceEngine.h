@@ -68,6 +68,9 @@ class cPerformEngine
     void toggleTrackState(uint8_t track);
     void disarmHiddenTracks(uint8_t maxTracks);
     void publishArmedTracks(); // CE-CC: remembers the armed tracks, for the punch-in effects
+    // CE-CC: the line in, armed for the punch-in effects only (the perform FX are the sequencer's)
+    bool isLineInArmed() const;
+    void toggleLineIn();
 
     void resetAllFx();
     void resetFxOnTrack(uint8_t fx, uint8_t track);

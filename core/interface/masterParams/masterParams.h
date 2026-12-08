@@ -82,13 +82,14 @@ class cMasterParams : public ModuleBase
     void insertsClear();
     void insertsNextPage();
     void insertsPreview(bool on); // the centre button on the punch-in row
-    uint8_t insertsChannel = kInsertChannels - 1; // Master
+    uint8_t insertsChannel = kInsertMasterChannel;
     uint8_t insertsSlot = 0;
     uint8_t insertsPage = 0;
     uint8_t selectedPlaceInserts = 2;
     hControl eqCurveControl = -1;
     hControl insertsOverviewControl = -1;
     hControl insertsAnimControl = -1; // CE-CC: the selected effect's animation
+    hControl insertsScopeControl = -1; // CE-CC: the LFO's scope, in LFO WAVE's place
     void insertsRefreshMeters(); // from update(): levels and gain reduction on the bars
     void hideInsertsControls();  // when leaving the page
 

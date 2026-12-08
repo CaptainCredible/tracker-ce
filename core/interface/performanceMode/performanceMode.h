@@ -108,6 +108,7 @@ class cPerformanceMode : public ModuleBase
     void showPerformaceValue(uint8_t place);
     void showAllPerformanceValues();
     void showTracksState(uint8_t shiftPressed = 0);
+    void showTitle(); // CE-CC
     void showTracksPatterns();
     void showFxNames(uint8_t place);
     void hideFxNames();

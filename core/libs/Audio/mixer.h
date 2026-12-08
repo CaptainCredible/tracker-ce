@@ -86,6 +86,12 @@ class AudioMixer : public AUDIO_MIXER_PARENT
         multiplier[channel] = gain * kUnityGain;
     }
 
+    // CE-CC: the gain last set for an input
+    float getGain(unsigned int channel) const
+    {
+        return channel < mixerSize ? multiplier[channel] / kUnityGain : 0.0f;
+    }
+
     void setSaturationType(SaturationType type) { saturationType = type; }
 
 #ifdef AUDIO_NULL_IS_SILENCE

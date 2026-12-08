@@ -229,6 +229,38 @@ Two chains, PFX1 and PFX2, of three slots each, run in series (PFX1's slots, the
   The Asplodes keep looping meanwhile (pressed = gate or releasing); Tape stop ignores it (Spin-up).
   Stored in `strPunchSlot.release`, the byte that was `reserved` and always written 0, so files
   are unchanged and old ones load as OFF.
+- **LFO** (1.1.34, punch page 3; MOD on page 2 picks ENV, LFO or BOTH, all on the MOD TO target):
+  sine, triangle, square, saw (down), random (a new value each cycle) or meander (1.1.36: an S-curve
+  from the last random value to a new one each cycle, so full depth at any rate), 0.05-20 Hz, restarted by
+  the trigger, moving the target either way of its value by up to Amount/2 of its range; added to
+  the envelope with BOTH. The macro can target LFO RATE and LFO AMT (appended after `kTargetNone`
+  so the stored targets keep their numbers). Stored in 4 bytes at the end of `strPunchSlot`: punch
+  file version 3; versions 1 and 2 (slots 4 bytes shorter, same layout up to there) load with the
+  defaults (ENV, sine, ~1 Hz, 50 %). `punch::liveParams` gives the animations each block's moved
+  parameters; full screen goes as soon as the hand lets go (a release carries on in the window).
+- **Sustain** (1.1.35, punch page 2; pages now WET MACRO MOD-TO ENV-AMT / ATTACK DECAY SUSTAIN
+  RELEASE / MOD LFO-AMT LFO-RATE LFO-WAVE): 0 = the old one-shot attack/decay. Above 0 the decay
+  stops there while held; let go, the envelope follows the slot's release ramp (`envFrom * rel`) to 0.
+  Macro target SUSTAIN appended after LFO AMT. Punch file version 4: `envSustain` + 3 spare bytes
+  (written 0); versions 1-3 load by their slot size. ENV AMT, LFO AMT and effect parameters with a
+  range from minus to plus draw bipolar bars (`controlStyleValueLeftRight_100_100`).
+- **Insert LFO + scope** (1.1.37): `fx/lfo.h` is the one LFO (shapes, `hz`, random, meander) for the
+  punch slots, the insert slots and the scope. Insert slots get one page after the effect's: LFO TO
+  (a parameter or NONE), LFO AMT, LFO RATE, LFO WAVE; free running, it moves `insertfx::Mod.target`
+  per block in `processChannel` (clamped), and runs only while the channel is processed (a sleeping
+  channel's LFO waits). Stored in `strInsertSlot.lfoTo` (0 none, else param + 1, so `strInsertSlot{}`
+  has none) / lfoShape / lfoRate / lfoAmount: inserts file version 2; version 1's slots (4 bytes
+  shorter) load with `setInsertLfoDefaults`. A new effect type resets the LFO. The Inserts page reuses
+  the punch code through `modOf`/`storeMod` (an insert slot as an LFO-only punch slot).
+  The scope (animPlayer, 48x96 at 2x, chip memory 124608) replaces LFO WAVE's bar. Fixed time
+  scale (1.9 s), each row the range the LFO covered in it (12 substeps), so
+  fast rates fill a band. Upright (1.1.39): time runs down the bar, newest at the top (a row per
+  20 ms), the value across it, positive to the right; dim when the LFO moves nothing.
+  A `Follower` (animPlayer) keeps a screen-side copy of a slot's `lfo::Run`, in step with the
+  audio's while it moves (`punch::lfoState`, `Channel.lfo`) and running on alone when a silent
+  channel isn't processed. The insert window's animation computes its LFO'd parameter from one
+  too (1.1.37b read values the audio never wrote on a silent track: cutoff 0). Second Master
+  Params anim control.
 - **Tape stop** (`fx/tapeStop`): records from the trigger into a 1 s int16 ring and plays it back ever
   slower (Time 50 ms-3 s, Curve 1/3..3, linear at 64); the level falls below 12 % speed so a stopped
   tape is silent. Released: snaps back (the slot's fade), or with Spin-up (50 ms-2 s) restarts from
@@ -359,3 +391,14 @@ including `Firmware/TrackerMini_CE-CC_1.1.0b.ptf` (upstream marks 1.1.0 as beta,
 make does not track flag changes. Each build overwrites the previous `.ptf`, while timestamped
 `.axf` files with symbols are kept in `platforms/imx/build-MINI/`. Linking with LTO takes a few
 minutes.
+- **Line in** (1.1.41): insert channel `insertfx::kLineIn` = 12 (PFX1/PFX2 moved to 13/14; stored
+  as `mtInsertSlots[12]`, `kInsertChannels` 13; inserts file version 3 has 13 channels, versions 1-2
+  load with the line in empty). `AudioInput::lineInsert` sits after stereoToMono and before the gate:
+  the mix (tracksAndSends input 3), the delay/reverb sends (from the gate) and the punch bus take the
+  line in after its inserts; the sampler's recording queues and the limiter sidechain take it dry.
+  Inserts page row "IN" between S3 and PFX1. Punch: bus input `kPunchLineInput` (after the tracks and
+  synths); `prepareBlock` sets its gain to the line in's current mix gain (`getLineInMixGain`, read
+  back from the mixer so mute and recording hold-back follow) so the punch's change (wet - bus)
+  cancels the dry exactly. Armed by `punch::kArmLineIn` (bit 31 of `armedTracks`, saved in the punch
+  file; older firmware ignores it) from the perform screen's centre button; the title then reads
+  "Performance FX + LINE IN". Nothing armed = every track and the line in.

@@ -37,12 +37,14 @@ __NOINIT(EXTERNAL_RAM) strInsertsOverview overview;
 uint32_t overviewColors[cInsertsOverview::kColorCount];
 
 // The overview's rows, and the Channel picker's order: Master first, then the tracks, then the synths,
-// then the punch-in chains PFX1 and PFX2 (CE-CC, fx/punch: mtPunch, not mtInsertSlots).
-constexpr uint8_t kMasterChannel = kInsertChannels - 1;
+// the line in (CE-CC), then the punch-in chains PFX1 and PFX2 (CE-CC, fx/punch: mtPunch, not mtInsertSlots).
+constexpr uint8_t kMasterChannel = kInsertMasterChannel;
+constexpr uint8_t kLineInChannel = kInsertLineInChannel;
 constexpr uint8_t kPunchChannel = kInsertChannels; // insertsChannel for PFX1; PFX2 is the next
 constexpr int kPickerPositions = kInsertChannels + kPunchChains;
-constexpr const char* kRowNames[kPickerPositions] = { "M", "1",  "2",  "3",  "4",    "5",   "6",
-                                                      "7", "8", "S1", "S2", "S3", "PFX1", "PFX2" };
+constexpr const char* kRowNames[kPickerPositions] = { "M", "1",  "2",  "3",  "4",  "5",    "6",   "7",
+                                                      "8", "S1", "S2", "S3", "IN", "PFX1", "PFX2" };
+static_assert(kMasterChannel == insertfx::kMaster && kLineInChannel == insertfx::kLineIn);
 static_assert(kPickerPositions == strInsertsOverview::kRows && kInsertSlots == strInsertsOverview::kCols);
 static_assert(kPunchChannel == insertfx::kPunch && kPunchChannel + 1 == insertfx::kPunch2);
 
@@ -57,7 +59,7 @@ int punchIndex(uint8_t ch, uint8_t s)
     return (ch - kPunchChannel) * kInsertSlots + s;
 }
 
-// Picker positions: 0 Master, 1-8 the tracks, 9-11 the synths, then the punch-in rows.
+// Picker positions: 0 Master, 1-8 the tracks, 9-11 the synths, 12 the line in, then the punch-in rows.
 int pickerPosOfChannel(uint8_t ch)
 {
     return ch == kMasterChannel ? 0 : ch < kMasterChannel ? ch + 1 : ch;
@@ -96,25 +98,44 @@ enum PunchParam : uint8_t
     kPunchEnvAmount,
     kPunchAttack,
     kPunchDecay,
+    kPunchSustain,
     kPunchRelease,
+    kPunchMod,
+    kPunchLfoAmount,
+    kPunchLfoRate,
+    kPunchLfoShape,
     kPunchParams
 };
-constexpr const char* kPunchLabels[kPunchParams] = { "WET", "MACRO", "ENV TO", "ENV AMT", "ATTACK", "DECAY", "RELEASE" };
-constexpr int kPunchPages = 2;
+// Pages: WET MACRO MOD TO ENV AMT / ATTACK DECAY SUSTAIN RELEASE / MOD LFO AMT LFO RATE LFO WAVE
+constexpr const char* kPunchLabels[kPunchParams] = { "WET",    "MACRO",   "MOD TO",  "ENV AMT", "ATTACK",   "DECAY",
+                                                     "SUSTAIN", "RELEASE", "MOD",     "LFO AMT", "LFO RATE", "LFO WAVE" };
+constexpr int kPunchPages = 3;
+constexpr const char* kModNames[punch::kModCount] = { "ENV", "LFO", "BOTH" };
+constexpr const char* kLfoShapeNames[punch::kLfoShapeCount] = { "SINE", "TRI", "SQUARE", "SAW", "RANDOM", "MEANDER" };
 
-// The targets the macro (withEnvelope) or the envelope can move, in the order the encoder steps.
-int punchTargets(uint8_t type, bool withEnvelope, uint8_t* out)
+// An insert slot's LFO page (the punch-in rows have all of PunchParam).
+constexpr uint8_t kInsertLfoParams[] = { kPunchEnvTarget, kPunchLfoAmount, kPunchLfoRate, kPunchLfoShape };
+constexpr int kInsertLfoCount = sizeof(kInsertLfoParams);
+constexpr int kInsertLfoPages = 1;
+
+// The targets the macro (withEnvelope) or the envelope can move, in the order the encoder steps
+// (an insert slot's LFO: no wet).
+int punchTargets(uint8_t type, bool withEnvelope, bool withWet, uint8_t* out)
 {
     int n = 0;
     const insertfx::Desc& d = insertfx::describe(static_cast<insertfx::Type>(type));
     for (int p = 0; p < d.count; p++)
         out[n++] = static_cast<uint8_t>(p);
-    out[n++] = punch::kTargetWet;
+    if (withWet)
+        out[n++] = punch::kTargetWet;
     if (withEnvelope)
     {
         out[n++] = punch::kTargetAttack;
         out[n++] = punch::kTargetDecay;
+        out[n++] = punch::kTargetSustain;
         out[n++] = punch::kTargetAmount;
+        out[n++] = punch::kTargetLfoRate;
+        out[n++] = punch::kTargetLfoAmount;
     }
     out[n++] = punch::kTargetNone;
     return n;
@@ -131,6 +152,9 @@ const char* punchTargetName(uint8_t type, uint8_t target)
         case punch::kTargetAttack: return "ATTACK";
         case punch::kTargetDecay: return "DECAY";
         case punch::kTargetAmount: return "ENV AMT";
+        case punch::kTargetLfoRate: return "LFO RATE";
+        case punch::kTargetSustain: return "SUSTAIN";
+        case punch::kTargetLfoAmount: return "LFO AMT";
         default: return "NONE";
     }
 }
@@ -144,6 +168,18 @@ void formatSeconds(float seconds, char* buf, size_t size)
         snprintf(buf, size, "%d.%d s", ms / 1000, (ms % 1000) / 100);
 }
 
+// Without floats in printf: 0.05..20 Hz.
+void formatHz(float hz, char* buf, size_t size)
+{
+    const int c = static_cast<int>(hz * 100.0f + 0.5f); // hundredths
+    if (c < 100)
+        snprintf(buf, size, "0.%02d Hz", c);
+    else if (c < 1000)
+        snprintf(buf, size, "%d.%d Hz", c / 100, (c % 100) / 10);
+    else
+        snprintf(buf, size, "%d Hz", (c + 50) / 100);
+}
+
 void formatPunchValue(const strPunchSlot& p, int param, char* buf, size_t size)
 {
     switch (param)
@@ -154,6 +190,13 @@ void formatPunchValue(const strPunchSlot& p, int param, char* buf, size_t size)
         case kPunchEnvAmount: snprintf(buf, size, "%+d%%", p.envAmount); break;
         case kPunchAttack: formatSeconds(punch::envelopeSeconds(p.envAttack), buf, size); break;
         case kPunchDecay: formatSeconds(punch::envelopeSeconds(p.envDecay), buf, size); break;
+        case kPunchSustain: snprintf(buf, size, "%d%%", p.envSustain); break;
+        case kPunchMod: snprintf(buf, size, "%s", kModNames[p.modMode < punch::kModCount ? p.modMode : 0]); break;
+        case kPunchLfoAmount: snprintf(buf, size, "%+d%%", p.lfoAmount); break;
+        case kPunchLfoRate: formatHz(punch::lfoHz(p.lfoRate), buf, size); break;
+        case kPunchLfoShape:
+            snprintf(buf, size, "%s", kLfoShapeNames[p.lfoShape < punch::kLfoShapeCount ? p.lfoShape : 0]);
+            break;
         default:
             if (p.release == 0)
                 snprintf(buf, size, "OFF");
@@ -163,30 +206,41 @@ void formatPunchValue(const strPunchSlot& p, int param, char* buf, size_t size)
     }
 }
 
-// 0..100 for the parameter's bar, -1 for none (the target lists).
+// The amounts' bars fill from the middle.
+bool punchBipolar(int param)
+{
+    return param == kPunchEnvAmount || param == kPunchLfoAmount;
+}
+
+// The parameter's bar: 0..100, or -100..100 when punchBipolar; -1000 for none (the lists).
+constexpr int kNoBar = -1000;
 int punchBar(const strPunchSlot& p, int param)
 {
     switch (param)
     {
         case kPunchWet: return p.wet;
-        case kPunchEnvAmount: return (p.envAmount + punch::kAmountMax) * 100 / (2 * punch::kAmountMax);
+        case kPunchEnvAmount: return p.envAmount;
+        case kPunchSustain: return p.envSustain;
         case kPunchAttack: return p.envAttack * 100 / punch::kTimeMax;
         case kPunchDecay: return p.envDecay * 100 / punch::kTimeMax;
         case kPunchRelease: return p.release * 100 / punch::kTimeMax;
-        default: return -1;
+        case kPunchLfoAmount: return p.lfoAmount;
+        case kPunchLfoRate: return p.lfoRate * 100 / punch::kTimeMax;
+        default: return kNoBar;
     }
 }
 
-// The frame: around a column, but only around the label under the overview (Channel to Page).
+// The frame: around the label under the overview (Channel to Page), around the bar under the window
+// (the parameters).
 const uint16_t kFramePlaces[8][4] = {
     { 0 + 1, 424, 800 / 8 - 3, 54 },
     { (800 / 8) * 1 + 1, 424, 800 / 8 - 3, 54 },
     { (800 / 8) * 2 + 1, 424, 800 / 8 - 3, 54 },
     { (800 / 8) * 3 + 1, 424, 800 / 8 - 3, 54 },
-    { (800 / 8) * 4 + 1, 31, 800 / 8 - 3, 391 },
-    { (800 / 8) * 5 + 1, 31, 800 / 8 - 3, 391 },
-    { (800 / 8) * 6 + 1, 31, 800 / 8 - 3, 391 },
-    { (800 / 8) * 7 + 1, 31, 800 / 8 - 3, 391 },
+    { (800 / 8) * 4 + 1, 29 + kInsertsWindowH + 5, 800 / 8 - 3, 391 - kInsertsWindowH - 3 },
+    { (800 / 8) * 5 + 1, 29 + kInsertsWindowH + 5, 800 / 8 - 3, 391 - kInsertsWindowH - 3 },
+    { (800 / 8) * 6 + 1, 29 + kInsertsWindowH + 5, 800 / 8 - 3, 391 - kInsertsWindowH - 3 },
+    { (800 / 8) * 7 + 1, 29 + kInsertsWindowH + 5, 800 / 8 - 3, 391 - kInsertsWindowH - 3 },
 };
 
 constexpr float kMeterFloorDb = -48.0f;
@@ -241,7 +295,9 @@ const char* channelName(uint8_t ch, char* buf, size_t size)
         snprintf(buf, size, "PFX%d", ch - kPunchChannel + 1);
     else if (ch < kSampleTracks)
         snprintf(buf, size, "Track %d", ch + 1);
-    else if (ch < kInsertChannels - 1)
+    else if (ch == kLineInChannel)
+        snprintf(buf, size, "Line In");
+    else if (ch < kMasterChannel)
         snprintf(buf, size, "Synth %d", ch - kSampleTracks + 1);
     else
         snprintf(buf, size, "Master");
@@ -257,7 +313,9 @@ int pageCount(const insertfx::Desc& d)
 int pagesFor(uint8_t ch, uint8_t type)
 {
     const int pages = pageCount(insertfx::describe(static_cast<insertfx::Type>(type)));
-    return pages + (isPunch(ch) && type != insertfx::kOff ? kPunchPages : 0);
+    if (type == insertfx::kOff)
+        return pages;
+    return pages + (isPunch(ch) ? kPunchPages : kInsertLfoPages);
 }
 
 // Which setting a parameter place shows: an effect parameter (0..), or -1 - a PunchParam, or
@@ -272,10 +330,45 @@ int paramAt(uint8_t ch, uint8_t type, int page, int i)
         const int param = page * kParamsPerPage + i;
         return param < d.count ? param : kNoParam;
     }
-    if (!isPunch(ch) || type == insertfx::kOff)
+    if (type == insertfx::kOff)
         return kNoParam;
     const int k = (page - effectPages) * kParamsPerPage + i;
+    if (!isPunch(ch))
+        return k < kInsertLfoCount ? -1 - kInsertLfoParams[k] : kNoParam;
     return k < kPunchParams ? -1 - k : kNoParam;
+}
+
+// A slot's modulation settings as a punch-in slot's, so both rows share the code below: the punch-in
+// slot itself, or an insert slot's LFO (as an LFO-only slot, its target as the envelope's).
+strPunchSlot modOf(uint8_t ch, uint8_t s)
+{
+    if (isPunch(ch))
+        return mtPunch.slot[punchIndex(ch, s)];
+    const strInsertSlot& ins = mtInsertSlots[ch][s];
+    strPunchSlot p{};
+    p.type = ins.type;
+    memcpy(p.params, ins.params, sizeof(p.params));
+    p.envTarget = ins.lfoTo > 0 ? static_cast<uint8_t>(ins.lfoTo - 1) : static_cast<uint8_t>(punch::kTargetNone);
+    p.modMode = punch::kModLfo;
+    p.lfoShape = ins.lfoShape;
+    p.lfoRate = ins.lfoRate;
+    p.lfoAmount = ins.lfoAmount;
+    return p;
+}
+
+void storeMod(uint8_t ch, uint8_t s, const strPunchSlot& p)
+{
+    if (isPunch(ch))
+    {
+        engine.setPunchSlot(punchIndex(ch, s), p);
+        return;
+    }
+    strInsertSlot ins = mtInsertSlots[ch][s];
+    ins.lfoTo = p.envTarget < insertfx::kParams ? static_cast<uint8_t>(p.envTarget + 1) : 0;
+    ins.lfoShape = p.lfoShape;
+    ins.lfoRate = p.lfoRate;
+    ins.lfoAmount = p.lfoAmount;
+    engine.setInsertSlot(ch, s, ins);
 }
 
 // The picker skips Asplode and Tape stop outside the punch-in row.
@@ -308,7 +401,10 @@ bool storeSlot(uint8_t ch, uint8_t s, const strInsertSlot& slot, bool typeChange
     }
     else
     {
-        ok = engine.setInsertSlot(ch, s, slot);
+        strInsertSlot stored = slot;
+        if (typeChanged) // the LFO's target was the old effect's parameter
+            setInsertLfoDefaults(stored);
+        ok = engine.setInsertSlot(ch, s, stored);
         why = ok ? insertfx::kSetSlotOk : insertfx::kSetSlotNoReverb;
     }
     if (whyOut)
@@ -470,7 +566,7 @@ void cMasterParams::showInsertsValues()
     if (insertsPage >= pages)
         insertsPage = pages - 1;
     const bool punchRow = isPunch(insertsChannel);
-    const strPunchSlot& punchSlot = mtPunch.slot[punchRow ? punchIndex(insertsChannel, insertsSlot) : 0];
+    const strPunchSlot punchSlot = modOf(insertsChannel, insertsSlot);
 
     snprintf(labelText[kPlaceChannel], sizeof(labelText[0]), "Channel");
     channelName(insertsChannel, valueText[kPlaceChannel], sizeof(valueText[0]));
@@ -488,7 +584,8 @@ void cMasterParams::showInsertsValues()
         char* vt = valueText[kPlaceFirstParam + i];
         if (param < 0)
         {
-            snprintf(lt, sizeof(labelText[0]), "%s", kPunchLabels[-1 - param]);
+            snprintf(lt, sizeof(labelText[0]), "%s",
+                     !punchRow && -1 - param == kPunchEnvTarget ? "LFO TO" : kPunchLabels[-1 - param]);
             formatPunchValue(punchSlot, -1 - param, vt, sizeof(valueText[0]));
         }
         else if (param != kNoParam)
@@ -526,10 +623,15 @@ void cMasterParams::showInsertsValues()
         if (i >= kPlaceFirstParam)
         {
             param = paramAt(insertsChannel, slot.type, insertsPage, i - kPlaceFirstParam);
-            show = !eq && param != kNoParam && (param >= 0 || punchBar(punchSlot, -1 - param) >= 0);
+            show = !eq && param != kNoParam && (param >= 0 || punchBar(punchSlot, -1 - param) != kNoBar);
         }
+        // a range from minus to plus fills from the middle
+        const bool bipolar = i >= kPlaceFirstParam && show &&
+                             (param < 0 ? punchBipolar(-1 - param) : d.p[param].min < 0 && d.p[param].max > 0);
         display.setControlStyle(barControl[i],
-                                (i == kPlaceEffect ? controlStyleReverse_0_100 : controlStyleValue_0_100) |
+                                (i == kPlaceEffect ? controlStyleReverse_0_100
+                                 : bipolar         ? controlStyleValueLeftRight_100_100
+                                                   : controlStyleValue_0_100) |
                                   controlStyleBackground | shadow | gradient);
         barData[i].value = i <= kPlaceSlot   ? display.getTheme().green
                            : i == kPlaceEffect ? display.getTheme().cyan
@@ -542,7 +644,10 @@ void cMasterParams::showInsertsValues()
         {
             const insertfx::ParamDesc& p = d.p[param];
             const int v = std::clamp<int>(slot.params[param], p.min, p.max);
-            display.setControlValue(barControl[i], p.max > p.min ? (v - p.min) * 100 / (p.max - p.min) : 0);
+            if (bipolar) // 0 in the middle, each side to its own end
+                display.setControlValue(barControl[i], v < 0 ? -v * -100 / p.min : v * 100 / p.max);
+            else
+                display.setControlValue(barControl[i], p.max > p.min ? (v - p.min) * 100 / (p.max - p.min) : 0);
         }
         if (show)
             display.setControlShow(barControl[i]);
@@ -576,6 +681,31 @@ void cMasterParams::showInsertsValues()
     {
         display.setControlHide(eqCurveControl);
         display.refreshControl(eqCurveControl);
+    }
+
+    // CE-CC: the LFO's scope in LFO WAVE's place, when the page shows it
+    if (insertsScopeControl >= 0)
+    {
+        int scopePlace = -1;
+        for (int i = 0; i < kParamsPerPage; i++)
+        {
+            if (paramAt(insertsChannel, slot.type, insertsPage, i) == -1 - kPunchLfoShape)
+                scopePlace = kPlaceFirstParam + i;
+        }
+        if (scopePlace >= 0)
+        {
+            // in the bar's place (the bar is 800 / 8 - 3 wide, 394 - kInsertsWindowH - 3 high)
+            display.setControlPosition(insertsScopeControl, (800 / 8) * scopePlace + 2,
+                                       29 + kInsertsWindowH + 3 + (394 - kInsertsWindowH - 3 - animPlayer::kScopeH * 2) / 2);
+            animPlayer::setScope(insertsScopeControl, insertsChannel, insertsSlot);
+            display.setControlShow(insertsScopeControl);
+        }
+        else
+        {
+            animPlayer::setScope(-1, 0, 0);
+            display.setControlHide(insertsScopeControl);
+        }
+        display.refreshControl(insertsScopeControl);
     }
 
     // CE-CC: the selected effect's animation in the same place (an EQ has its curve there)
@@ -692,6 +822,12 @@ void cMasterParams::hideInsertsControls()
         display.setControlHide(insertsAnimControl);
         display.refreshControl(insertsAnimControl);
     }
+    animPlayer::setScope(-1, 0, 0);
+    if (insertsScopeControl >= 0)
+    {
+        display.setControlHide(insertsScopeControl);
+        display.refreshControl(insertsScopeControl);
+    }
 }
 
 void cMasterParams::insertsSelect(uint8_t place)
@@ -741,7 +877,7 @@ void cMasterParams::insertsChange(int16_t value)
     {
         case kPlaceChannel:
         {
-            // Master, Track 1-8, Synth 1-3, PFX1, PFX2; the big +/- keys jump to the ends.
+            // Master, Track 1-8, Synth 1-3, Line In, PFX1, PFX2; the big +/- keys jump to the ends.
             int pos = pickerPosOfChannel(insertsChannel) + dir;
             if (value >= kJumpStep)
                 pos = kPickerPositions - 1;
@@ -822,15 +958,15 @@ void cMasterParams::insertsChange(int16_t value)
                 return;
             if (param < 0)
             {
-                const int punchSlotIdx = punchIndex(insertsChannel, insertsSlot);
-                strPunchSlot p = mtPunch.slot[punchSlotIdx];
+                strPunchSlot p = modOf(insertsChannel, insertsSlot);
+                const bool withWet = isPunch(insertsChannel);
                 auto stepped = [value, dir](int v, int lo, int hi, bool wide) {
                     v += wide ? value : dir;
                     return v < lo ? lo : v > hi ? hi : v;
                 };
-                auto nextTarget = [&p, dir](uint8_t target, bool withEnvelope) {
+                auto nextTarget = [&p, dir, withWet](uint8_t target, bool withEnvelope) {
                     uint8_t list[insertfx::kParams + 8];
-                    const int n = punchTargets(p.type, withEnvelope, list);
+                    const int n = punchTargets(p.type, withEnvelope, withWet, list);
                     int at = n - 1; // an unknown target counts as None
                     for (int k = 0; k < n; k++)
                     {
@@ -850,9 +986,18 @@ void cMasterParams::insertsChange(int16_t value)
                         break;
                     case kPunchAttack: p.envAttack = static_cast<uint8_t>(stepped(p.envAttack, 0, punch::kTimeMax, true)); break;
                     case kPunchDecay: p.envDecay = static_cast<uint8_t>(stepped(p.envDecay, 0, punch::kTimeMax, true)); break;
-                    default: p.release = static_cast<uint8_t>(stepped(p.release, 0, punch::kTimeMax, true)); break;
+                    case kPunchSustain: p.envSustain = static_cast<uint8_t>(stepped(p.envSustain, 0, punch::kSustainMax, true)); break;
+                    case kPunchRelease: p.release = static_cast<uint8_t>(stepped(p.release, 0, punch::kTimeMax, true)); break;
+                    case kPunchMod: p.modMode = static_cast<uint8_t>(stepped(p.modMode, 0, punch::kModCount - 1, false)); break;
+                    case kPunchLfoAmount:
+                        p.lfoAmount = static_cast<int8_t>(stepped(p.lfoAmount, -punch::kAmountMax, punch::kAmountMax, true));
+                        break;
+                    case kPunchLfoRate: p.lfoRate = static_cast<uint8_t>(stepped(p.lfoRate, 0, punch::kTimeMax, true)); break;
+                    default:
+                        p.lfoShape = static_cast<uint8_t>(stepped(p.lfoShape, 0, punch::kLfoShapeCount - 1, false));
+                        break;
                 }
-                engine.setPunchSlot(punchSlotIdx, p);
+                storeMod(insertsChannel, insertsSlot, p);
                 newFileManager.setProjectStructChanged();
                 break;
             }
@@ -887,8 +1032,7 @@ void cMasterParams::insertsClear()
             return;
         if (param < 0)
         {
-            const int punchSlotIdx = punchIndex(insertsChannel, insertsSlot);
-            strPunchSlot p = mtPunch.slot[punchSlotIdx];
+            strPunchSlot p = modOf(insertsChannel, insertsSlot);
             const punch::Settings d = punch::defaultSettings(static_cast<insertfx::Type>(p.type));
             switch (-1 - param)
             {
@@ -898,9 +1042,14 @@ void cMasterParams::insertsClear()
                 case kPunchEnvAmount: p.envAmount = d.envAmount; break;
                 case kPunchAttack: p.envAttack = d.envAttack; break;
                 case kPunchDecay: p.envDecay = d.envDecay; break;
-                default: p.release = d.release; break;
+                case kPunchSustain: p.envSustain = d.envSustain; break;
+                case kPunchRelease: p.release = d.release; break;
+                case kPunchMod: p.modMode = d.modMode; break;
+                case kPunchLfoAmount: p.lfoAmount = d.lfoAmount; break;
+                case kPunchLfoRate: p.lfoRate = d.lfoRate; break;
+                default: p.lfoShape = d.lfoShape; break;
             }
-            engine.setPunchSlot(punchSlotIdx, p);
+            storeMod(insertsChannel, insertsSlot, p);
         }
         else
         {

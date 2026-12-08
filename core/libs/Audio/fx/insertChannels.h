@@ -4,6 +4,7 @@
 // Insert slots of every audio channel: settings, state and delay lines (EXTERNAL_RAM).
 
 #include "insertFx.h"
+#include "lfo.h"
 
 #if FEATURE_REALTIME_FX
 
@@ -15,16 +16,29 @@ enum ChannelId : uint8_t
     kTrack0 = 0, // 8 sample tracks
     kSynth0 = 8, // 3 synth parts
     kMaster = 11,
-    kPunch = 12, // CE-CC: punch-in chain PFX1 (fx/punch), on the bus of the armed tracks
-    kPunch2 = 13, // and PFX2, after it
+    kLineIn = 12, // CE-CC: the line in, before everything that monitors it (not the sampler's recording)
+    kPunch = 13, // CE-CC: punch-in chain PFX1 (fx/punch), on the bus of the armed tracks
+    kPunch2 = 14, // and PFX2, after it
     kChannelCount
 };
 inline bool isPunchChannel(ChannelId id) { return id == kPunch || id == kPunch2; }
+
+// CE-CC: an insert slot's LFO (the punch-in slots have their own, in fx/punch). It moves one of the
+// effect's parameters either way of its value by up to amount/2 % of its range, clamped.
+struct Mod
+{
+    uint8_t target; // a parameter, or kParams and up for none
+    uint8_t shape;  // lfo::Shape
+    uint8_t rate;   // 0..127 (lfo::hz)
+    int8_t amount;  // -100..100
+};
 
 struct Channel
 {
     Slot slot[kSlots];
     State state[kSlots];
+    Mod mod[kSlots];
+    lfo::Run lfo[kSlots]; // runs while the channel is processed and the slot holds an effect
     bool sleeping;          // input silent and the tails have died out
     float inPeak, outPeak;  // since the UI last read them (0..1 full scale)
 };
@@ -49,6 +63,10 @@ enum SetSlotResult : uint8_t
 // punch-only effect is refused (result says why).
 bool setSlot(ChannelId id, int slotIdx, const Slot& slot, SetSlotResult* result = nullptr);
 const Slot& getSlot(ChannelId id, int slotIdx);
+// UI side: an insert slot's LFO (not for the punch-in channels).
+void setMod(ChannelId id, int slotIdx, const Mod& mod);
+// True when the slot's LFO moves a parameter now.
+bool modActive(const Channel& ch, int slotIdx);
 
 bool hasActiveSlot(const Channel& ch);
 

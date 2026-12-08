@@ -40,12 +40,16 @@ class MixerAndFxs
     // change to the armed tracks, which arrives halved and is added at gain 2 (effect_punch.h).
     static constexpr int kPunchInput = kTracksAndSynthVoices;
     static constexpr int kTracksMixerInputs = kTracksAndSynthVoices + 1;
+    // The punch-in bus: the tracks and synths, then the line in (after its inserts, CE-CC 1.1.41b).
+    static constexpr int kPunchLineInput = kTracksAndSynthVoices;
+    static constexpr int kPunchBusInputs = kTracksAndSynthVoices + 1;
 
     MixerAndFxs();
     AudioMixer<kSendsInputsCount>* getPreFxMixer(FxType type);
     AudioMixer<kTracksMixerInputs>* getTracksMixer(MixerAndFxChannelType channel);
-    // The armed tracks' bus into the punch-in effects: same inputs as the tracks mixer, gain 1 while routed.
-    AudioMixer<kTracksAndSynthVoices>* getPunchBus(MixerAndFxChannelType channel);
+    // The armed tracks' bus into the punch-in effects: same inputs as the tracks mixer, gain 1 while
+    // routed, and the line in at its mix volume.
+    AudioMixer<kPunchBusInputs>* getPunchBus(MixerAndFxChannelType channel);
     AudioEffectPunch* getPunch();
     AudioMixer<kTrackAndSendsMixerInputs>* getTracksAndSendsMixer(MixerAndFxChannelType channel);
     AudioEffectShortDelay* getDelay();
@@ -61,7 +65,7 @@ class MixerAndFxs
     AudioMixer<kSendsInputsCount> preFxMixer[FxType::kFxCount];
     // Declared before the tracks mixer so they update first in each block: the mixer then adds
     // the punch-in change to the very block it was made from.
-    AudioMixer<kTracksAndSynthVoices> punchBus[(int)MixerAndFxChannelType::kChannelCount];
+    AudioMixer<kPunchBusInputs> punchBus[(int)MixerAndFxChannelType::kChannelCount];
     AudioEffectPunch punch;
     AudioMixer<kTracksMixerInputs>
       tracksAndSynthMixer[(int)MixerAndFxChannelType::kChannelCount];

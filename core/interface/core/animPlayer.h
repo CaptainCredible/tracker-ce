@@ -4,7 +4,7 @@
 // CE-CC: plays the effects' animations (libs/anim) on the screen, from the main loop.
 // - The Inserts page's window: the selected slot's effect, 4x (setWindow).
 // - Full screen, 8x: while a punch-in is held by hand (perform, Shift+FX1/FX2 or the preview),
-//   and until it has faded out. Not for the pattern's punch fx (they would hide the pattern).
+//   gone as soon as it is let go. Not for the pattern's punch fx (they would hide the pattern).
 // Each frame (kFps a second) is drawn in software and its 4.6 KB written into the display chip's
 // memory; the controls showing it are not refreshed for that, so the screen's lists stay as they
 // are. Nothing of this runs in the audio interrupt.
@@ -27,6 +27,13 @@ strAnimView* windowData();
 void setWindow(hControl control, int channel, int slot);
 // The Inserts page's meter for the window's channel (0..1).
 void setWindowLevel(float level);
+
+// The Inserts page's LFO scope (in LFO WAVE's place): the data for its control (cAnimView, 2x,
+// kScopeW x kScopeH), and which slot it follows (insertfx::ChannelId); control -1 stops it.
+constexpr int kScopeW = 48;
+constexpr int kScopeH = 96;
+strAnimView* scopeData();
+void setScope(hControl control, int channel, int slot);
 
 // From the main loop.
 void update(uint32_t ms);

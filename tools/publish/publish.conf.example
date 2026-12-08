@@ -1,0 +1,12 @@
+# Copy to tools/publish/publish.conf and fill in. publish.conf is gitignored and stays on
+# this computer. No password goes in here: publish_manual.sh asks for it each time, or uses
+# your SSH key if SFTP_KEY=yes.
+
+SFTP_HOST=
+SFTP_USER=
+
+# The folder the manual goes in, as seen when you log in over SFTP. Case matters on the server.
+REMOTE_DIR=
+
+# yes = log in with your SSH key
+SFTP_KEY=no
