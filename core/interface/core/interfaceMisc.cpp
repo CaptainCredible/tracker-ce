@@ -83,6 +83,8 @@ void Interface::initStartScreen()
     prop.w = 420;
     startScreenLogoLevel = 255;
     startScreenSplashLevel = 0;
+    startScreenTrail = 0;
+    startScreenHue = 0;
 
     prop.data = interfaceGlobals.currentFirmwareVersion;
     startScreenControl = display.createControl<cStartScreen>(&prop);
@@ -110,10 +112,18 @@ void Interface::refreshStartScreen()
         const int tick = splashTick < 1000 ? splashTick++ : splashTick;
         const int logo = tick < 10 ? 255 : tick < 20 ? 255 - (tick - 9) * 255 / 10 : 0;
         const int splash = tick < 14 ? 0 : tick < 34 ? (tick - 13) * 255 / 20 : 255;
-        if (logo != startScreenLogoLevel || splash != startScreenSplashLevel)
+        // the rainbow copies: as many as the progress so far, one more per refresh at most so they
+        // grow smoothly; their colours turn all the while
+        const int progress = fileManagerLastProgress < 0 ? 0 : fileManagerLastProgress > 100 ? 100 : fileManagerLastProgress;
+        const int target = progress * kStartScreenTrailMax / 100;
+        const int trail = startScreenTrail < target ? startScreenTrail + 1 : startScreenTrail;
+        const bool turning = splash > 0 && trail > 0;
+        if (logo != startScreenLogoLevel || splash != startScreenSplashLevel || trail != startScreenTrail || turning)
         {
             startScreenLogoLevel = static_cast<uint8_t>(logo);
             startScreenSplashLevel = static_cast<uint8_t>(splash);
+            startScreenTrail = static_cast<uint8_t>(trail);
+            startScreenHue = static_cast<uint8_t>(startScreenHue + 6);
             display.refreshControl(startScreenControl);
         }
     }

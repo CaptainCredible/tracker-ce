@@ -32,6 +32,9 @@ a{color:inherit}
 .dl:hover{filter:brightness(1.1)}.dl:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
 .dl small{font:400 14px/1 Barlow,sans-serif;opacity:.85}
 .top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;align-items:end}
+.bootwrap{position:relative}
+.bootwrap canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:6px;background:#000;image-rendering:pixelated;transition:opacity .4s}
+.bootwrap canvas.done{opacity:0}
 .lede{font-size:18px;color:var(--dim);margin:12px 0 0}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px}
 .fact{border-top:3px solid var(--ink);padding-top:8px}
@@ -103,7 +106,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
 </header>
 
 <div class="screenband">
-  <div class="device"><svg id="screen" viewBox="0 0 800 480" role="img" aria-label="The Tracker Mini song screen with coloured pattern blocks, pattern lengths and the Length buttons"></svg></div>
+  <div class="device"><div class="bootwrap"><svg id="screen" viewBox="0 0 800 480" role="img" aria-label="The Tracker Mini song screen with coloured pattern blocks, pattern lengths and the Length buttons"></svg><canvas id="boot" width="800" height="480" aria-hidden="true"></canvas></div></div>
   <div class="callouts">
     <div><b>Colour is a fingerprint.</b> Blocks with identical steps share a colour, so copies and repeats stand out at a glance.</div>
     <div><b>The dark bar is the content.</b> It runs from the first to the last used step; the higher it sits, the higher the notes.</div>
@@ -497,6 +500,50 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     ['Overdrive','overdrive'],['Digiclip','digiclip'],['Bit Crush','bitcrush'],['Soft Clip','softclip'],['Diode','diode'],['Tape','tape'],['Tube','tube'],['Brick','brick'],
     ['Console','console'],['Saturator','saturator'],['Exciter','exciter'],['Cassette','cassette'],['Flanger','flanger'],['Phaser','phaser'],['Chorus','chorus'],['Reverb','reverb'],
     ['Asplode','asplode','punch-in'],['Asplode2','asplode2','punch-in'],['Tape Stop','tapestop','punch-in'],['Grey','grey','punch-in']];
+  // The Mini's boot splash (startScreen.cpp), played once over the song screen and then faded away:
+  // the lettering fades in, then copies of it grow behind, 2 px further down and right each, round
+  // the rainbow, as the project loads, the colours turning all the while. 40 ms a frame, as on the Mini.
+  {
+    const cv = document.getElementById('boot'), g = cv.getContext('2d');
+    const ink = new Image();
+    const X = 318, Y = 215, MAX = 24, STEP = 2, HUE_STEP = 11, HUE_SPEED = 6;
+    const FADE = 20, GROW_FROM = 22, END = 85;
+    const tint = document.createElement('canvas'), tg = tint.getContext('2d');
+    const rainbow = h => {
+      h &= 255; const s = (h * 6) >> 8, up = (h * 6) & 255, dn = 255 - up;
+      return 'rgb(' + [[255,up,0],[dn,255,0],[0,255,up],[0,dn,255],[up,0,255],[255,0,dn]][s] + ')';
+    };
+    const finish = () => { cv.classList.add('done'); setTimeout(() => cv.remove(), 500); };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { cv.remove(); }
+    else {
+      let frame = 0, timer = 0;
+      const draw = () => {
+        const trail = Math.min(MAX, Math.max(0, frame - GROW_FROM)), hue = frame * HUE_SPEED;
+        g.clearRect(0, 0, cv.width, cv.height);
+        g.globalAlpha = Math.min(1, frame / FADE);
+        for (let i = trail; i >= 1; i--) {
+          tg.globalCompositeOperation = 'source-over';
+          tg.clearRect(0, 0, tint.width, tint.height);
+          tg.drawImage(ink, 0, 0);
+          tg.globalCompositeOperation = 'source-in';
+          tg.fillStyle = rainbow(hue + i * HUE_STEP);
+          tg.fillRect(0, 0, tint.width, tint.height);
+          g.drawImage(tint, X + i * STEP, Y + i * STEP);
+        }
+        g.drawImage(ink, X, Y);
+        if (++frame > END) { clearInterval(timer); finish(); }
+      };
+      ink.onload = () => {
+        tint.width = ink.width; tint.height = ink.height;
+        g.imageSmoothingEnabled = false;
+        draw();
+        timer = setInterval(draw, 40);
+      };
+      ink.onerror = () => cv.remove();
+      ink.src = 'img/cc-logo.png';
+    }
+  }
+
   document.getElementById('gallery').innerHTML = anims.map(([n,f,k]) =>
     `<figure><img class="px" src="img/anim/${f}.gif" alt="${n}'s animation" width="192" height="96" loading="lazy"><figcaption>${n}${k ? ' <span>· ' + k + '</span>' : ''}</figcaption></figure>`).join('');
   const famColor = {EQ:'#4FA8E8',Dynamics:'#F0A030',Drive:'#E8505B',Colour:'#E0C050',Motion:'#A080E8',Space:'#40C8A8'};

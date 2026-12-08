@@ -10,6 +10,12 @@
 // interface fades them while the project loads (refresh the control after a change).
 extern uint8_t startScreenLogoLevel;
 extern uint8_t startScreenSplashLevel;
+// CE-CC: the splash's rainbow copies, behind its lettering and stepping down and to the right. They
+// grow with the loading progress instead of a bar: startScreenTrail copies (up to kStartScreenTrailMax),
+// their colours starting at startScreenHue (0..255 round the rainbow), which the interface turns.
+constexpr int kStartScreenTrailMax = 24;
+extern uint8_t startScreenTrail;
+extern uint8_t startScreenHue;
 
 class cStartScreen : public cDisplayControl
 {
