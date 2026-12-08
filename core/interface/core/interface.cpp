@@ -1,6 +1,7 @@
 #include <string.h>
 
 #include "core/interface.h"
+#include "core/animPlayer.h"
 #include "SdPaths.h"
 #include "ThemeManager.h"
 #include "configEditor/configEditor.h"
@@ -157,6 +158,8 @@ void Interface::update()
         onScreenModule->update();
 
     mtPopups.update();
+    if (operatingMode == mtOperatingModeRun && platform != nullptr)
+        animPlayer::update(platform->getTimer()->millis()); // CE-CC: effect animations
 
     mtTest.testLoop();
 
@@ -281,6 +284,7 @@ void Interface::processStartScreen()
             destroyStartScreen();
             hideDisplayNoSdCard();
             operatingMode = mtOperatingModeRun;
+            animPlayer::init(); // CE-CC: its full screen view, over the modules' controls
             display.setModulesControlDestroyPoint();
 #ifdef TRACKER_MINI
             initSpecialMiniTrackerButtons();

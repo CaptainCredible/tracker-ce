@@ -259,6 +259,31 @@ Grey, empty, empty.
   knob is expected to do); the prototype's own guess about speed and direction (README guess 3); and
   the reverse wrap, which follows the prototype (it computes the position from the new loop start).
 
+## Effect animations (1.1.32)
+
+- `core/libs/anim/`: no dependencies. `anim::Canvas` is 96x48 RGB332 (one byte a pixel, shown as is
+  by the FT812), a 16-colour palette (`Colour`), a 3x5 font (`text`), ordered dither, sprites.
+  `animEffects.cpp`: one draw function per effect or family, keyed by insertfx::Type's numbers
+  (append only, like the enum). `anim::Input` carries the params (0..1), held/since/amount/macro,
+  the level and `big` (full screen: name and macro bar on top). `State` is plain data per view.
+- Sprites: PNGs in `assets/sprites/` -> `tools/png_to_sprite.py` -> `core/libs/anim/sprites.h`
+  (nearest palette colour, alpha < 128 see-through; `name_WxH.png` is a sheet of frames).
+- Simulator: `python3 tools/animsim/animsim.py` (Tk + PIL): builds the library into a dylib
+  (`tools/animsim/bridge.cpp`), rebuilds on save of any anim source or sprite PNG, effects and
+  param sliders read from insertFx.cpp's kDescs, PUNCH button/space, macro, level with a beat,
+  4x/8x, 4 s GIF to build/. `--frames` renders contact sheets of every effect to build/anim_check.
+- Device: `interface/core/animPlayer` renders from the main loop (`Interface::update`), 25 fps,
+  only when shown, and writes the frame with `writeDataRAMG` at chip address 120000 (free: fonts
+  end by ~112000 worst case, icons 110000-115162, the screenshot buffer starts at 150000); it skips
+  a pass while a display list DMA is in flight. `cAnimView` (NewDisplay/animView.cpp) draws that
+  bitmap with BITMAP_TRANSFORM 1/scale, NEAREST; the control is not refreshed per frame (the chip
+  rereads its memory every scan), so the screen's lists do not change.
+- Inserts page: param bars in the bottom half (y 226), the window (4x, 384x192) or an EQ's curve
+  in the top half. Full screen (8x, 768x384 on black): `animPlayer::init` creates it before the
+  modules' controls (drawn over them, under popups); shown while `punch::handSlot()` (perform,
+  Shift, preview; not pattern fx) holds a slot, until `punch::status(slot).in` ends.
+- Cost: render ~4608 pixel writes a frame in the main loop; the sine table (1 KB) is in DTCM.
+
 ## Boot logo and splash (1.1.26)
 
 The power-on logo is Polyend's original again (`core/libs/images/poly_logo_172x172_L8.h` from the

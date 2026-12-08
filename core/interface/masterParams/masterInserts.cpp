@@ -20,10 +20,12 @@
 #include "fx/punch.h"
 #include "mtAudioEngine.h"
 #include "punchControl.h"
+#include "core/animPlayer.h"
 
 namespace
 {
 constexpr int kParamsPerPage = 4;
+constexpr int kInsertsWindowH = 194; // the animation's (or an EQ curve's) height above the bars
 constexpr uint8_t kPlaceChannel = 0, kPlaceSlot = 1, kPlaceEffect = 2, kPlacePage = 3,
                   kPlaceFirstParam = 4, kPlaces = 8;
 
@@ -393,6 +395,12 @@ void cMasterParams::showInsertsScreen()
 
     resizeToDefaultMaster();
     resizeBarControl(displayMode::masterValues);
+    // the parameters' bars in the bottom half: the animation or an EQ's curve is above them
+    for (uint8_t i = kPlaceFirstParam; i < kPlaces; i++)
+    {
+        display.setControlPosition(barControl[i], (800 / 8) * i + 2, 29 + kInsertsWindowH + 3);
+        display.setControlSize(barControl[i], 800 / 8 - 3, 394 - kInsertsWindowH - 3);
+    }
 
     for (uint8_t i = 0; i < kPlaces; i++)
     {
@@ -570,6 +578,22 @@ void cMasterParams::showInsertsValues()
         display.refreshControl(eqCurveControl);
     }
 
+    // CE-CC: the selected effect's animation in the same place (an EQ has its curve there)
+    if (insertsAnimControl >= 0)
+    {
+        if (eq)
+        {
+            animPlayer::setWindow(-1, 0, 0);
+            display.setControlHide(insertsAnimControl);
+        }
+        else
+        {
+            animPlayer::setWindow(insertsAnimControl, insertsChannel, insertsSlot);
+            display.setControlShow(insertsAnimControl);
+        }
+        display.refreshControl(insertsAnimControl);
+    }
+
     if (insertsOverviewControl >= 0)
     {
         for (int row = 0; row < kPickerPositions; row++)
@@ -629,6 +653,8 @@ void cMasterParams::insertsRefreshMeters()
         }
     }
 
+    animPlayer::setWindowLevel(outMeter[insertsChannel] / 100.0f);
+
     const strInsertSlot slot = slotAt(insertsChannel, insertsSlot);
     if (insertfx::isDynamics(static_cast<insertfx::Type>(slot.type)))
     {
@@ -659,6 +685,12 @@ void cMasterParams::hideInsertsControls()
     {
         display.setControlHide(eqCurveControl);
         display.refreshControl(eqCurveControl);
+    }
+    animPlayer::setWindow(-1, 0, 0);
+    if (insertsAnimControl >= 0)
+    {
+        display.setControlHide(insertsAnimControl);
+        display.refreshControl(insertsAnimControl);
     }
 }
 

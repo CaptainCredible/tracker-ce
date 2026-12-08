@@ -88,6 +88,7 @@ class cMasterParams : public ModuleBase
     uint8_t selectedPlaceInserts = 2;
     hControl eqCurveControl = -1;
     hControl insertsOverviewControl = -1;
+    hControl insertsAnimControl = -1; // CE-CC: the selected effect's animation
     void insertsRefreshMeters(); // from update(): levels and gain reduction on the bars
     void hideInsertsControls();  // when leaving the page
 

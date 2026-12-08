@@ -4,6 +4,7 @@
 #include "Synth.h"
 #endif
 #include "util_math.h"
+#include "core/animPlayer.h"
 #include <cmath>
 #include <masterParams/masterParams.h>
 #include "eqCurveControl.h"
@@ -246,15 +247,17 @@ void cMasterParams::initDisplayControls()
     saturationListProperties.colors = nullptr;
     saturationList = display.createControl<cList>(&saturationListProperties);
 
-    // The Inserts page draws an EQ's response here, over the parameter columns.
+    // The Inserts page draws an EQ's response here, over the parameter columns' top half (their
+    // bars use the bottom half); other effects show their animation there.
     strControlProperties eqCurveProperties;
     eqCurveProperties.x = (800 / 8) * 4 + 2;
     eqCurveProperties.y = 29;
     eqCurveProperties.w = (800 / 8) * 4 - 5;
-    eqCurveProperties.h = 300;
+    eqCurveProperties.h = 194;
     eqCurveProperties.data = insertsEqCurveData();
     eqCurveControl = display.createControl<cEqCurve>(&eqCurveProperties);
     display.setControlHide(eqCurveControl);
+
 
     // CE-CC: the Inserts page's overview of every channel's slots, over the Channel, Slot, Effect and
     // Page columns: the channel meters in the first two, the slot grid in the other two.
@@ -266,6 +269,18 @@ void cMasterParams::initDisplayControls()
     overviewProperties.data = insertsOverviewData();
     insertsOverviewControl = display.createControl<cInsertsOverview>(&overviewProperties);
     display.setControlHide(insertsOverviewControl);
+
+    // CE-CC: the selected effect's animation, above the parameters' bars (created last: if the
+    // display ever ran out of controls, this is the one to go without)
+    strControlProperties animProperties;
+    animProperties.x = (800 / 8) * 4 + 2;
+    animProperties.y = 29;
+    animProperties.w = (800 / 8) * 4 - 5;
+    animProperties.h = 194;
+    animProperties.style = 0;
+    animProperties.data = animPlayer::windowData();
+    insertsAnimControl = display.createControl<cAnimView>(&animProperties);
+    display.setControlHide(insertsAnimControl);
 }
 
 void cMasterParams::setFramePlaces(uint8_t count, uint8_t start)

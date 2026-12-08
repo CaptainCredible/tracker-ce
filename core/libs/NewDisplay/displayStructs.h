@@ -18,7 +18,7 @@ extern "C"
 //							DEFINICJE
 // #########################################################################
 
-const uint8_t controlsCount = 65;
+const uint8_t controlsCount = 80; // CE-CC: was 65; the Inserts page and the animations need more
 
 const uint32_t imgRamAddress = 670000;
 // CE-CC: the boot splash (800x480 L8, 384000 bytes), unpacked here at power-on and shown on the start
@@ -157,6 +157,7 @@ typedef enum enControlId
     controlIdNotesKeyboardLabel,
     controlIdEqCurve,
     controlIdInsertsOverview,
+    controlIdAnimView, // CE-CC
 
     /*
      *

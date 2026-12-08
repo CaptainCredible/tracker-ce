@@ -42,6 +42,9 @@ void patternReleaseAll();
 // at once (no Release, no Spin-up).
 void panic();
 
+// UI side: the first slot held by hand (perform, Shift or the preview), or -1. Not the pattern's.
+int handSlot();
+
 // Audio side, once per block before the graph runs.
 void prepareBlock();
 

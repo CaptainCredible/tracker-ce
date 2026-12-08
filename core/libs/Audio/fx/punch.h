@@ -88,6 +88,18 @@ void setGate(int slot, bool on, int macro);
 // The triggers are released by the caller (punchControl's panic).
 void cutAll();
 
+// UI side, for the animations: a slot's state now.
+struct Status
+{
+    bool in;      // fading in, in, releasing or fading out
+    bool held;    // triggered
+    int macro;    // the macro's value (1..100; while releasing, the trigger's), or -1
+    float amount; // 0..1: how far it is in (its fade times its wet)
+};
+Status status(int slot);
+// UI side: the bus's peak (full scale 1) since the last call.
+float takeBusLevel();
+
 // Audio side: true when the bus is needed: a slot is triggered or still fading out, or an Asplode
 // is waiting (it records all the time).
 bool needsInput();

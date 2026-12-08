@@ -86,6 +86,19 @@ void patternReleaseAll()
         patternSlots[track] = 0;
 }
 
+int handSlot()
+{
+    for (int slot = 0; slot < kSlots; slot++)
+    {
+        for (int source = 0; source < kSourceCount; source++)
+        {
+            if (triggers[slot][source] > 0)
+                return slot;
+        }
+    }
+    return -1;
+}
+
 void panic()
 {
     for (int source = 0; source < kSourceCount; source++)

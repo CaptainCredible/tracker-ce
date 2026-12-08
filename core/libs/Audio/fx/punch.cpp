@@ -67,6 +67,8 @@ Settings settings[kSlots];
 Run runs[kSlots];
 volatile bool ready = false;
 volatile bool cutPending = false; // Panic: no releases, no spin-up
+volatile float busPeak = 0.0f;     // for the animations
+float lastWet[kSlots];             // likewise
 
 // The extra targets' values, in Target order from kTargetWet.
 constexpr int kExtras = kTargetNone - kTargetWet;
@@ -302,6 +304,26 @@ void cutAll()
     cutPending = true;
 }
 
+Status status(int slot)
+{
+    Status st{ false, false, -1, 0.0f };
+    if (slot < 0 || slot >= kSlots)
+        return st;
+    const Run& run = runs[slot];
+    st.held = run.gate;
+    st.in = run.fade > 0.0f || run.gate || run.rel > 0.0f;
+    st.macro = run.gate ? run.macro : (run.rel > 0.0f ? run.lastMacro : -1);
+    st.amount = run.fade * lastWet[slot];
+    return st;
+}
+
+float takeBusLevel()
+{
+    const float v = busPeak;
+    busPeak = 0.0f;
+    return v;
+}
+
 void setTempo(float bpm)
 {
     tempo = bpm;
@@ -353,6 +375,8 @@ PUNCH_HOT bool process(float* l, float* r, uint32_t n)
             // the Inserts page's meters for this chain's row: its input here, its output below
             const float inPeak = peakOf(l, r, n);
             ch.inPeak = inPeak > ch.inPeak ? inPeak : ch.inPeak;
+            if (s == 0 && inPeak > busPeak)
+                busPeak = inPeak;
         }
 
         const Type type = ch.slot[idx].type;
@@ -427,6 +451,7 @@ PUNCH_HOT bool process(float* l, float* r, uint32_t n)
             }
             const float wet =
                 wetScale * clampInt(v.extra[kTargetWet - kTargetWet], 0, kWetMax) / static_cast<float>(kWetMax);
+            lastWet[s] = wet;
 
             // the Asplodes keep looping while the slot releases
             const bool pressed = run.gate || (releasing && run.rel > 0.0f);
