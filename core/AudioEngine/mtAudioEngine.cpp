@@ -906,6 +906,7 @@ bool audioEngine::setPunchSlot(int slot, const strPunchSlot& settings, uint8_t* 
     ps.envAttack = settings.envAttack;
     ps.envDecay = settings.envDecay;
     ps.wet = settings.wet;
+    ps.release = settings.release;
     punch::setSettings(slot, ps);
     mtPunch.slot[slot] = settings;
     return true;

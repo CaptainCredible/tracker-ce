@@ -116,6 +116,10 @@ const Desc kDescs[kTypeCount] = {
     { "Comb", "COMB", kFamilyEq, kCombParamCount,
       { list("TYPE", 1, 0, kCombTypes), pct("FREQ", 64), pct("FEEDBK", 100), pct("DAMP", 30),
         pct("MIX", 100) } },
+    // Punch-in only, on trial. Asplode's defaults, with LENGTH for START (0: the shortest loop).
+    { "Asplode2", "ASP2", kFamilyMotion, kAsplode2ParamCount,
+      { pct("LEVEL", 127), pct("SPREAD", 23), pct("TIME", 51), pct("LENGTH", 0), pct("XFADE", 67),
+        pct("PITCH", 127), pct("DRIFT", 0) } },
 };
 
 using polysynth::sdk::fastPow2;

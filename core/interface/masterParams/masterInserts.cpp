@@ -94,9 +94,10 @@ enum PunchParam : uint8_t
     kPunchEnvAmount,
     kPunchAttack,
     kPunchDecay,
+    kPunchRelease,
     kPunchParams
 };
-constexpr const char* kPunchLabels[kPunchParams] = { "WET", "MACRO", "ENV TO", "ENV AMT", "ATTACK", "DECAY" };
+constexpr const char* kPunchLabels[kPunchParams] = { "WET", "MACRO", "ENV TO", "ENV AMT", "ATTACK", "DECAY", "RELEASE" };
 constexpr int kPunchPages = 2;
 
 // The targets the macro (withEnvelope) or the envelope can move, in the order the encoder steps.
@@ -150,7 +151,13 @@ void formatPunchValue(const strPunchSlot& p, int param, char* buf, size_t size)
         case kPunchEnvTarget: snprintf(buf, size, "%s", punchTargetName(p.type, p.envTarget)); break;
         case kPunchEnvAmount: snprintf(buf, size, "%+d%%", p.envAmount); break;
         case kPunchAttack: formatSeconds(punch::envelopeSeconds(p.envAttack), buf, size); break;
-        default: formatSeconds(punch::envelopeSeconds(p.envDecay), buf, size); break;
+        case kPunchDecay: formatSeconds(punch::envelopeSeconds(p.envDecay), buf, size); break;
+        default:
+            if (p.release == 0)
+                snprintf(buf, size, "OFF");
+            else
+                formatSeconds(punch::releaseSeconds(p.release), buf, size);
+            break;
     }
 }
 
@@ -163,6 +170,7 @@ int punchBar(const strPunchSlot& p, int param)
         case kPunchEnvAmount: return (p.envAmount + punch::kAmountMax) * 100 / (2 * punch::kAmountMax);
         case kPunchAttack: return p.envAttack * 100 / punch::kTimeMax;
         case kPunchDecay: return p.envDecay * 100 / punch::kTimeMax;
+        case kPunchRelease: return p.release * 100 / punch::kTimeMax;
         default: return -1;
     }
 }
@@ -313,7 +321,7 @@ void showRefusal(uint8_t why)
     char text[40];
     if (why == insertfx::kSetSlotPunchTaken)
     {
-        mtPopups.show(0, "Already a punch-in", "One of each at most");
+        mtPopups.show(0, "Already a punch-in", "One of each, 1 Asplode");
     }
     else if (why == insertfx::kSetSlotPunchOnly)
     {
@@ -809,7 +817,8 @@ void cMasterParams::insertsChange(int16_t value)
                         p.envAmount = static_cast<int8_t>(stepped(p.envAmount, -punch::kAmountMax, punch::kAmountMax, true));
                         break;
                     case kPunchAttack: p.envAttack = static_cast<uint8_t>(stepped(p.envAttack, 0, punch::kTimeMax, true)); break;
-                    default: p.envDecay = static_cast<uint8_t>(stepped(p.envDecay, 0, punch::kTimeMax, true)); break;
+                    case kPunchDecay: p.envDecay = static_cast<uint8_t>(stepped(p.envDecay, 0, punch::kTimeMax, true)); break;
+                    default: p.release = static_cast<uint8_t>(stepped(p.release, 0, punch::kTimeMax, true)); break;
                 }
                 engine.setPunchSlot(punchSlotIdx, p);
                 newFileManager.setProjectStructChanged();
@@ -856,7 +865,8 @@ void cMasterParams::insertsClear()
                 case kPunchEnvTarget: p.envTarget = d.envTarget; break;
                 case kPunchEnvAmount: p.envAmount = d.envAmount; break;
                 case kPunchAttack: p.envAttack = d.envAttack; break;
-                default: p.envDecay = d.envDecay; break;
+                case kPunchDecay: p.envDecay = d.envDecay; break;
+                default: p.release = d.release; break;
             }
             engine.setPunchSlot(punchSlotIdx, p);
         }

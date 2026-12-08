@@ -10,6 +10,7 @@
 
 #include "Platform.h"
 #include "TrackerImpl.h"
+#include "punchControl.h"
 #include "core/interface.h"
 #include "util_math.h"
 #include <cmath>
@@ -863,6 +864,22 @@ void sendMidiNoteOff(uint8_t note, [[maybe_unused]] uint8_t velo, uint8_t channe
     {
         uartMidi->sendNoteOff(note, 0, channel);
     }
+}
+
+void panicAll()
+{
+    sequencer.panicNotes();
+    for (uint8_t channel = 1; channel <= 16; channel++)
+    {
+        sendCC(123, 0, channel, false); // All Notes Off
+        sendCC(120, 0, channel, false); // All Sound Off
+        sendCC(64, 0, channel, false);  // Sustain Off
+    }
+#ifdef FEATURE_SYNTH
+    for (int part = 0; part < kSynthParts; part++)
+        TrackerImpl::getInstance()->getSynth().silencePart(part);
+#endif
+    punch::panic();
 }
 
 void resetMidi()

@@ -7,6 +7,7 @@
 #include "fileManager.h"
 #include "log.h"
 #include "mtAudioEngine.h"
+#include "punchControl.h"
 #include "mtSequencer.h"
 #include "subPatterns.h"
 #include "mtStructs.h"
@@ -297,6 +298,37 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
 
         //		playerRow.micromove.isActive = 0;
         playerRow.cancelStep = 0;
+
+        // CE-CC: a punch-in fx brings its slot in on this track until a PFX Off there (offs first,
+        // so a step can end one slot and start another); a muted or inactive track lets go of
+        // all. The rest of the step never sees them.
+        constexpr uint8_t kAllPunchSlots = (1u << punch::kPatternSlots) - 1u;
+        const bool punchQuiet = !playerRow.isActive || isTrackEngineMuted(row);
+        if (punchQuiet)
+            punch::patternOff(row, kAllPunchSlots);
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (auto& stepFx : stepToSend.fx)
+            {
+                if (pass == 0 && stepFx.type == fx.FX_TYPE_PUNCH_OFF)
+                {
+                    punch::patternOff(row, stepFx.value == 0 || stepFx.value > punch::kPatternSlots
+                                             ? kAllPunchSlots
+                                             : static_cast<uint8_t>(1u << (stepFx.value - 1)));
+                }
+                else if (pass == 1 && stepFx.type >= fx.FX_TYPE_PUNCH_1A && stepFx.type <= fx.FX_TYPE_PUNCH_2C)
+                {
+                    if (!punchQuiet)
+                        punch::patternOn(row, stepFx.type - fx.FX_TYPE_PUNCH_1A, stepFx.value);
+                }
+                else
+                {
+                    continue;
+                }
+                stepFx.type = fx.FX_TYPE_NONE;
+                stepFx.value = 0;
+            }
+        }
     }
 
     //	******************************************************************************
@@ -1787,6 +1819,7 @@ void Sequencer::stop(StopContext context)
     songTimer.stop();
     stopAllOpenNotes();
     cancelFxes();
+    punch::patternReleaseAll();
 
     player.isPlay = 0;
     player.isStop = 1;

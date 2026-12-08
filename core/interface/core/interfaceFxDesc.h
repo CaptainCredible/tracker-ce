@@ -50,6 +50,13 @@ constexpr const char* const fxHintKeys[FX_COUNT] = {
     "SEND_CC_F",         // FX_TYPE_SEND_CC_F
     "MIDI_CHORD",        // FX_TYPE_MIDI_CHORD
     "SUB_PATTERN",       // FX_TYPE_SUB_PATTERN (CE-CC)
+    "PUNCH_1A",          // FX_TYPE_PUNCH_1A (CE-CC)
+    "PUNCH_1B",          // FX_TYPE_PUNCH_1B (CE-CC)
+    "PUNCH_1C",          // FX_TYPE_PUNCH_1C (CE-CC)
+    "PUNCH_2A",          // FX_TYPE_PUNCH_2A (CE-CC)
+    "PUNCH_2B",          // FX_TYPE_PUNCH_2B (CE-CC)
+    "PUNCH_2C",          // FX_TYPE_PUNCH_2C (CE-CC)
+    "PUNCH_OFF",         // FX_TYPE_PUNCH_OFF (CE-CC)
     "BREAK_PATTERN",     // FX_TYPE_BREAK_PATTERN
 };
 

@@ -155,7 +155,7 @@ struct strPunchSlot
     uint8_t envAttack; // 0..127
     uint8_t envDecay;  // 0..127
     uint8_t wet;       // 0..100
-    uint8_t reserved;
+    uint8_t release;   // 0..127 (0: let go at once). Was reserved (always 0) until 1.1.27b.
     int16_t params[kInsertParams];
 };
 struct strPunch
@@ -171,8 +171,8 @@ const uint8_t SYNTH_INSTRUMENTS_START_IDX = MIDI_INSTRUMENTS_START_IDX + kMidiIn
 const uint8_t PATTERN_INDEX_MIN = 1;
 const uint8_t PATTERN_INDEX_MAX = 255;
 
-const uint8_t FX_MAX = 49;
-const uint8_t FX_COUNT = 47; // CE-CC: + Sub-pattern
+const uint8_t FX_MAX = 55; // CE-CC: was 49; the fx list's indexes go up to FX_COUNT - 1
+const uint8_t FX_COUNT = 54; // CE-CC: + Sub-pattern, + Punch FX1A-FX2C, + PFX Off
 const uint8_t FX_COUNT_HIDDEN_FXes = 1; // ile fxów na końcu listy jest ukrytych
 
 const uint8_t FX_VALUE_MAX = 127;

@@ -51,6 +51,7 @@ static void functPastePattern();
 static void functNamePattern();
 static void functNameTrack();
 static void functGrid();
+static void functPanic();
 static void functSubPatternPreview(uint8_t state);
 
 static void functClockWarningPopupButtons(uint8_t button, uint8_t state);
@@ -4150,6 +4151,14 @@ void cPatternEditor::changeSubPatternPreview(int16_t value)
     display.synchronizeRefresh();
 }
 
+// CE-CC: Panic (third button page): every note off (sequencer, MIDI, synths) and every punch-in
+// effect off at once. Playback carries on.
+static void functPanic()
+{
+    panicAll();
+    mtPopups.show(0, "Panic", "Notes and punch FX off");
+}
+
 // Grid (third button page): the pattern's steps flip between 1/16 and 1/16T.
 static void functGrid()
 {
@@ -5448,6 +5457,7 @@ void cPatternEditor::setActionButtonPage3Funct()
     {
         ip->setButtonObj(interfaceButton3, functSubPatternPreview);
     }
+    ip->setButtonObj(interfaceButton6, buttonPress, functPanic);
 
     ip->setButtonObj(interfaceButton7, buttonPress, functNextActionButtonPage);
 }

@@ -12,6 +12,10 @@
 // - an attack/decay envelope, started by the trigger, that moves one setting by Amount.
 // The macro can also move the envelope's attack, decay and amount, or the wet. Settings move once
 // per audio block (2.9 ms).
+// - Release: how long the slot takes to let go after the trigger ends. The macro's setting glides
+//   back to the slot's own value over that time (a macro on the wet, or none, fades the wet out),
+//   then the slot crossfades to dry. 0 lets go at once. Asplodes keep looping meanwhile; Tape stop
+//   has its own Spin-up and ignores it.
 
 #include "insertFx.h"
 
@@ -46,6 +50,7 @@ struct Settings
     uint8_t envAttack;   // 0..127: 1 ms..10 s
     uint8_t envDecay;    // 0..127: 1 ms..10 s
     uint8_t wet;         // 0..100
+    uint8_t release;     // 0: let go at once; 1..127: 10 ms..10 s
 };
 
 constexpr int kWetMax = 100;
@@ -61,6 +66,7 @@ Settings defaultSettings(insertfx::Type type);
 
 // Envelope times, for the UI too.
 float envelopeSeconds(int value);
+float releaseSeconds(int value); // 0 for 0
 // Tape stop's times, for the UI too.
 float tapeStopSeconds(int value);
 float tapeSpinUpSeconds(int value); // 0 for 0: snap back
@@ -77,6 +83,10 @@ void setTempo(float bpm);
 // Audio side, once per block before process: whether the slot is triggered, and the macro's value
 // (1..100), or -1 to leave the macro's target as set.
 void setGate(int slot, bool on, int macro);
+
+// UI side (Panic): every slot that is releasing or spinning up stops at once (the 5 ms fade).
+// The triggers are released by the caller (punchControl's panic).
+void cutAll();
 
 // Audio side: true when the bus is needed: a slot is triggered or still fading out, or an Asplode
 // is waiting (it records all the time).

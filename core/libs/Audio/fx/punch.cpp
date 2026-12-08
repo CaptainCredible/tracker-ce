@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "asplode2Engine.h"
 #include "asplodeEngine.h"
 #include "fadeToGrey.h"
 #include "insertChannels.h"
@@ -32,7 +33,7 @@ constexpr int kMaxBlock = 128;
 constexpr float kFadeStep = 1.0f / (kFadeMs * 0.001f * kSampleRate);
 
 // The engines' recordings: Asplode's 2 s and Tape stop's 1 s, int16 per channel. Not cleared: each
-// engine only reads what it recorded. Plain arrays, so no initialiser touches SDRAM before main().
+// engine only reads what it recorded. Asplode2 uses Asplode's (only one of them can be in a slot). Plain arrays, so no initialiser touches SDRAM before main().
 __NOINIT(EXTERNAL_RAM) int16_t asplodeRing[2][asplode::kCapacity];
 __NOINIT(EXTERNAL_RAM) int16_t tapeRing[2][tapestop::kCapacity];
 __NOINIT(EXTERNAL_RAM) int16_t greyRing[2][fadetogrey::kCapacity];
@@ -40,6 +41,7 @@ __NOINIT(EXTERNAL_RAM) float dryL[kMaxBlock];
 __NOINIT(EXTERNAL_RAM) float dryR[kMaxBlock];
 
 asplode::Engine asplodeEngine;
+asplode2::Engine asplode2Engine;
 tapestop::Engine tapeEngine;
 fadetogrey::Engine greyEngine;
 float tempo = 120.0f;
@@ -55,7 +57,8 @@ struct Run
 {
     float fade; // 0..1, how far the slot is in
     float env;  // 0..1
-    int16_t macro;
+    float rel;  // 1..0 while releasing
+    int16_t macro, lastMacro;
     Stage stage;
     bool gate, wasGate;
 };
@@ -63,6 +66,7 @@ struct Run
 Settings settings[kSlots];
 Run runs[kSlots];
 volatile bool ready = false;
+volatile bool cutPending = false; // Panic: no releases, no spin-up
 
 // The extra targets' values, in Target order from kTargetWet.
 constexpr int kExtras = kTargetNone - kTargetWet;
@@ -105,6 +109,20 @@ asplode::Params asplodeParams(const insertfx::Slot& slot)
     p.start = 9.4f + 0.6f * fraction(slot, insertfx::kAsplodeStart);   // K4 9.4..10
     p.xfade = 1000.0f * fraction(slot, insertfx::kAsplodeCrossfade);  // K5 0..1000 samples
     p.pitch = -5.0f + 10.0f * fraction(slot, insertfx::kAsplodePitch); // K6 -5..5, top: as recorded
+    return p;
+}
+
+asplode2::Params asplode2Params(const insertfx::Slot& slot)
+{
+    asplode2::Params p;
+    p.level = 0.01f + 9.99f * fraction(slot, insertfx::kAsplode2Level);
+    p.spread = 1.5f * fraction(slot, insertfx::kAsplode2Spread);
+    p.time = 15.0f - 9.0f * fraction(slot, insertfx::kAsplode2Time);
+    p.length = 0.6f * fraction(slot, insertfx::kAsplode2Length); // Asplode's START range, the other way up
+    p.xfade = 1000.0f * fraction(slot, insertfx::kAsplode2Crossfade);
+    p.pitch = -5.0f + 10.0f * fraction(slot, insertfx::kAsplode2Pitch);
+    const float d = fraction(slot, insertfx::kAsplode2Drift);
+    p.drift = d * d; // finer at the slow end
     return p;
 }
 
@@ -201,9 +219,14 @@ Settings defaultSettings(Type type)
     s.envAttack = 0;
     s.envDecay = 64;
     s.wet = kWetMax;
+    s.release = 0;
     if (type == insertfx::kAsplode)
     {
         s.macroTarget = insertfx::kAsplodePitch; // as Asplode's perform FX did in 1.1.23b
+    }
+    else if (type == insertfx::kAsplode2)
+    {
+        s.macroTarget = insertfx::kAsplode2Pitch;
     }
     else if (type == insertfx::kTapeStop)
     {
@@ -233,6 +256,12 @@ float envelopeSeconds(int value)
     return 0.001f * std::exp2(clampInt(value, 0, kTimeMax) / 127.0f * 13.2877f); // 1 ms..10 s
 }
 
+float releaseSeconds(int value)
+{
+    value = clampInt(value, 0, kTimeMax);
+    return value == 0 ? 0.0f : 0.01f * std::exp2((value - 1) / 126.0f * 9.9658f); // 10 ms..10 s
+}
+
 float tapeStopSeconds(int value)
 {
     return 0.05f * std::exp2(clampInt(value, 0, 127) / 127.0f * 5.9069f); // 50 ms..3 s
@@ -247,6 +276,7 @@ float tapeSpinUpSeconds(int value)
 void init()
 {
     asplodeEngine.init(asplodeRing[0], asplodeRing[1]); // only the pointers; the rings stay as they are
+    asplode2Engine.init(asplodeRing[0], asplodeRing[1]);
     tapeEngine.init(tapeRing[0], tapeRing[1]);
     greyEngine.init(greyRing[0], greyRing[1]);
     for (int s = 0; s < kSlots; s++)
@@ -265,6 +295,11 @@ void setSettings(int slot, const Settings& value)
     DISABLE_AUDIO_INTERRUPTS();
     settings[slot] = value;
     ENABLE_AUDIO_INTERRUPTS();
+}
+
+void cutAll()
+{
+    cutPending = true;
 }
 
 void setTempo(float bpm)
@@ -302,6 +337,12 @@ PUNCH_HOT bool process(float* l, float* r, uint32_t n)
     if (!ready || !insertfx::ready() || n > kMaxBlock)
         return false;
     bool changed = false;
+    const bool cut = cutPending;
+    if (cut)
+    {
+        cutPending = false;
+        tapeEngine.reset(); // no spin-up
+    }
 
     for (int s = 0; s < kSlots; s++)
     {
@@ -317,15 +358,25 @@ PUNCH_HOT bool process(float* l, float* r, uint32_t n)
         const Type type = ch.slot[idx].type;
         Run& run = runs[s];
         const bool rising = run.gate && !run.wasGate;
+        const bool falling = !run.gate && run.wasGate;
         run.wasGate = run.gate;
         if (type == insertfx::kOff || type >= insertfx::kTypeCount)
         {
             run.fade = 0.0f;
+            run.rel = 0.0f;
         }
         else
         {
+            const Settings& set = settings[s];
+            if (run.gate)
+                run.lastMacro = run.macro;
+            if (falling && set.release > 0 && type != insertfx::kTapeStop)
+                run.rel = 1.0f;
+            if (cut)
+                run.rel = 0.0f;
             if (rising)
             {
+                run.rel = 0.0f;
                 run.env = 0.0f;
                 run.stage = kStageAttack;
                 // a fresh start, unless it is still fading out (Asplode and Tape stop start themselves)
@@ -335,8 +386,11 @@ PUNCH_HOT bool process(float* l, float* r, uint32_t n)
                     insertfx::reset(ch.state[idx]);
             }
 
-            // This block's settings: the macro first, then the envelope on top.
-            const Settings& set = settings[s];
+            // This block's settings: the macro first, then the envelope on top. Releasing, the macro's
+            // setting glides from the trigger's value back to the slot's own (the wet fades out).
+            const bool releasing = !run.gate && run.rel > 0.0f;
+            const int macro = run.gate ? run.macro : releasing ? run.lastMacro : -1;
+            float wetScale = 1.0f;
             Values v;
             v.slot = ch.slot[idx];
             v.extra[kTargetWet - kTargetWet] = set.wet;
@@ -344,8 +398,25 @@ PUNCH_HOT bool process(float* l, float* r, uint32_t n)
             v.extra[kTargetDecay - kTargetWet] = set.envDecay;
             v.extra[kTargetAmount - kTargetWet] = set.envAmount;
             int lo, hi;
-            if (run.macro > 0 && targetRange(type, set.macroTarget, lo, hi))
-                setValue(v, set.macroTarget, lo + ((hi - lo) * run.macro + 50) / 100);
+            const bool macroMoves = macro > 0 && targetRange(type, set.macroTarget, lo, hi);
+            if (macroMoves)
+            {
+                int to = lo + ((hi - lo) * macro + 50) / 100;
+                if (releasing && set.macroTarget != kTargetWet)
+                {
+                    const int from = getValue(v, set.macroTarget);
+                    to = from + static_cast<int>(std::lround((to - from) * run.rel));
+                }
+                setValue(v, set.macroTarget, to);
+            }
+            if (releasing && (!macroMoves || set.macroTarget == kTargetWet))
+                wetScale = run.rel;
+            if (releasing)
+            {
+                run.rel -= n / (releaseSeconds(set.release) * kSampleRate);
+                if (run.rel < 0.0f)
+                    run.rel = 0.0f;
+            }
             advanceEnvelope(run, v.extra[kTargetAttack - kTargetWet], v.extra[kTargetDecay - kTargetWet], n);
             const int amount = v.extra[kTargetAmount - kTargetWet];
             if (run.env > 0.0f && amount != 0 && set.envTarget < kTargetAttack &&
@@ -354,9 +425,12 @@ PUNCH_HOT bool process(float* l, float* r, uint32_t n)
                 const float moved = getValue(v, set.envTarget) + run.env * amount * (hi - lo) / 100.0f;
                 setValue(v, set.envTarget, clampInt(static_cast<int>(std::lround(moved)), lo, hi));
             }
-            const float wet = clampInt(v.extra[kTargetWet - kTargetWet], 0, kWetMax) / static_cast<float>(kWetMax);
+            const float wet =
+                wetScale * clampInt(v.extra[kTargetWet - kTargetWet], 0, kWetMax) / static_cast<float>(kWetMax);
 
-            const bool held = run.gate || (type == insertfx::kTapeStop && tapeEngine.busy());
+            // the Asplodes keep looping while the slot releases
+            const bool pressed = run.gate || (releasing && run.rel > 0.0f);
+            const bool held = pressed || (type == insertfx::kTapeStop && tapeEngine.busy());
             if (!held && run.fade <= 0.0f)
             {
                 run.fade = 0.0f;
@@ -366,6 +440,8 @@ PUNCH_HOT bool process(float* l, float* r, uint32_t n)
                     changed = true;
                 else if (type == insertfx::kTapeStop)
                     tapeEngine.reset();
+                else if (type == insertfx::kAsplode2)
+                    asplode2Engine.reset();
             }
             else
             {
@@ -374,7 +450,10 @@ PUNCH_HOT bool process(float* l, float* r, uint32_t n)
                 switch (type)
                 {
                     case insertfx::kAsplode:
-                        asplodeEngine.process(l, r, static_cast<int>(n), run.gate, 1.0f, asplodeParams(v.slot));
+                        asplodeEngine.process(l, r, static_cast<int>(n), pressed, 1.0f, asplodeParams(v.slot));
+                        break;
+                    case insertfx::kAsplode2:
+                        asplode2Engine.process(l, r, static_cast<int>(n), pressed, asplode2Params(v.slot));
                         break;
                     case insertfx::kTapeStop:
                         tapeEngine.process(l, r, static_cast<int>(n), run.gate, tapeParams(v.slot));
@@ -397,6 +476,8 @@ PUNCH_HOT bool process(float* l, float* r, uint32_t n)
                 changed = true;
                 if (!held && fade <= 0.0f && type == insertfx::kTapeStop)
                     tapeEngine.reset();
+                if (!held && fade <= 0.0f && type == insertfx::kAsplode2)
+                    asplode2Engine.reset();
             }
         }
 

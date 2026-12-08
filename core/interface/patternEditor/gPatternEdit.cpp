@@ -1619,7 +1619,7 @@ void cPatternEditor::showActionButtonPage3Labels()
     display.setControlText(label[3], "");
     display.setControlText(label[4], "");
     display.setControlText(label[5], "");
-    display.setControlText(label[6], "");
+    display.setControlText(label[6], "Panic"); // CE-CC
     display.setControlText(label[7], "More");
 
     display.setControlText2(label[0], "Name");
@@ -1657,6 +1657,8 @@ void cPatternEditor::showActionButtonPage3Labels()
     display.setControlData(label[1], &labelDataGreen);
     display.setControlData(label[2], &labelDataGreen);
     display.setControlData(label[7], &labelDataMore);
+    display.setControlColors(label[6], display.getTheme().activeButtonLabelsColors);
+    display.setControlData(label[6], &labelDataGreen);
 
     // CE-CC: on a sub-pattern page, Preview: the instrument its notes play with
     const uint8_t usedButtons = sequencer.isSubPatternEditing() ? 4 : 3;
@@ -1680,7 +1682,7 @@ void cPatternEditor::showActionButtonPage3Labels()
           label[i],
           controlStyleCenterX | controlStyleCenterY | controlStyleFont3 | controlStyleShow |
             (i == 7 ? controlStyleSpecialFx2
-                    : (i < usedButtons && (usedButtons == 3 || i >= 2)
+                    : ((i == 6 || (i < usedButtons && (usedButtons == 3 || i >= 2)))
                          ? (display.getTheme().patternEditorBottomButtonsLines
                                   ? controlStyleSpecialFx
                                   : 0)

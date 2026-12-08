@@ -1848,6 +1848,7 @@ AUDIO_CORE_RAM int16_t Sequencer::getFxMax(uint8_t fxID, bool forRandom)
 
         case fx.FX_TYPE_BREAK_PATTERN: return 1;
         case fx.FX_TYPE_SUB_PATTERN: return subPatterns::kCount;
+        case fx.FX_TYPE_PUNCH_OFF: return 6;
 
         case fx.FX_TYPE_MICROMOVE: return 100;
         case fx.FX_TYPE_TEMPO: return MAX_TEMPO_FX;
@@ -2077,6 +2078,16 @@ void Sequencer::makeFxValLabelWithAlgin(char* ptr,
         case fx.FX_TYPE_BREAK_PATTERN:
             strncpy(ptr, valAfterCorrection > 0 ? "BRK" : "---", len);
             break;
+        case fx.FX_TYPE_PUNCH_OFF:
+        {
+            static const char* const kPunchOffLabels[] = { "ALL", "1A", "1B", "1C", "2A", "2B", "2C" };
+            const char* label = kPunchOffLabels[valueFromFx <= 6 ? valueFromFx : 0];
+            if (align == fxValLabelAlign_right)
+                snprintf(ptr, len, "%3s", label);
+            else
+                strncpy(ptr, label, len);
+            break;
+        }
         case fx.FX_TYPE_CHANCE:
         {
             if (valueFromFx <= fx.CHANCE_PROB_MAX)

@@ -111,6 +111,10 @@ void sendMidiNoteOn(uint8_t note, uint8_t velo, uint8_t channel, bool toSynth);
 void sendMidiNoteOff(uint8_t note, uint8_t velo, uint8_t channel, bool toSynth);
 
 void resetMidi();
+// CE-CC: Panic (pattern editor): the sequencer's open notes off; All Notes Off, All Sound Off and
+// Sustain Off on all 16 MIDI channels (as notes go out: USB and/or jack); every synth part
+// silenced; every punch-in effect off at once.
+void panicAll();
 void setHandleNoteOnAction(void (*action)(uint8_t, uint8_t, uint8_t));
 void sendNoteOnRaw(uint8_t note, uint8_t velo, uint8_t channel);
 

@@ -587,6 +587,73 @@ last row, or until the track plays a note or OFF of its own.
 
 Edit sub-patterns below pattern 1 (SP1 to SP16).
 
+[PUNCH_1A]
+Destination: Punch-in FX (PFX1 slot 1)
+
+Brings in the punch-in effect in PFX1 slot 1 on this
+track until a PFX Off (O) on this track, or Stop. The
+track is added to the armed tracks meanwhile; the others
+stay as they are, and an armed track stays armed.
+1-100 sets the slot's macro, as on the perform screen,
+and a later step can change it; 0 plays the slot as set.
+
+[PUNCH_1B]
+Destination: Punch-in FX (PFX1 slot 2)
+
+Brings in the punch-in effect in PFX1 slot 2 on this
+track until a PFX Off (O) on this track, or Stop. The
+track is added to the armed tracks meanwhile; the others
+stay as they are, and an armed track stays armed.
+1-100 sets the slot's macro, as on the perform screen,
+and a later step can change it; 0 plays the slot as set.
+
+[PUNCH_1C]
+Destination: Punch-in FX (PFX1 slot 3)
+
+Brings in the punch-in effect in PFX1 slot 3 on this
+track until a PFX Off (O) on this track, or Stop. The
+track is added to the armed tracks meanwhile; the others
+stay as they are, and an armed track stays armed.
+1-100 sets the slot's macro, as on the perform screen,
+and a later step can change it; 0 plays the slot as set.
+
+[PUNCH_2A]
+Destination: Punch-in FX (PFX2 slot 1)
+
+Brings in the punch-in effect in PFX2 slot 1 on this
+track until a PFX Off (O) on this track, or Stop. The
+track is added to the armed tracks meanwhile; the others
+stay as they are, and an armed track stays armed.
+1-100 sets the slot's macro, as on the perform screen,
+and a later step can change it; 0 plays the slot as set.
+
+[PUNCH_2B]
+Destination: Punch-in FX (PFX2 slot 2)
+
+Brings in the punch-in effect in PFX2 slot 2 on this
+track until a PFX Off (O) on this track, or Stop. The
+track is added to the armed tracks meanwhile; the others
+stay as they are, and an armed track stays armed.
+1-100 sets the slot's macro, as on the perform screen,
+and a later step can change it; 0 plays the slot as set.
+
+[PUNCH_2C]
+Destination: Punch-in FX (PFX2 slot 3)
+
+Brings in the punch-in effect in PFX2 slot 3 on this
+track until a PFX Off (O) on this track, or Stop. The
+track is added to the armed tracks meanwhile; the others
+stay as they are, and an armed track stays armed.
+1-100 sets the slot's macro, as on the perform screen,
+and a later step can change it; 0 plays the slot as set.
+
+[PUNCH_OFF]
+Destination: Punch-in FX
+
+Ends the punch-in FX (1-6) this track brought in: ALL of
+them, or only the one shown (1A to 2C). The slot then lets
+go over its Release. Muting the track ends them too.
+
 [BREAK_PATTERN]
 Destination: Pattern 
 

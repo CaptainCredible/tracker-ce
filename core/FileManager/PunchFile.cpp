@@ -51,6 +51,7 @@ void emptySlot(strPunchSlot& slot)
     slot.envAttack = s.envAttack;
     slot.envDecay = s.envDecay;
     slot.wet = s.wet;
+    slot.release = s.release;
 #endif
 }
 
@@ -103,7 +104,8 @@ void sanitize(strPunchSlot& slot)
         slot.envDecay = punch::kTimeMax;
     if (slot.wet > punch::kWetMax)
         slot.wet = punch::kWetMax;
-    slot.reserved = 0;
+    if (slot.release > punch::kTimeMax)
+        slot.release = punch::kTimeMax;
 #else
     (void)slot;
 #endif

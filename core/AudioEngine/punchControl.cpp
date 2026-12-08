@@ -13,6 +13,11 @@ namespace
 volatile int16_t triggers[kSlots][kSourceCount];
 volatile uint32_t armedTracks = 0;
 
+static_assert(kPatternSlots == kSlots, "one punch fx per slot");
+static_assert(kAllTracks <= 32, "one bit per track");
+volatile uint8_t patternSlots[kAllTracks];         // per track, the slots its punch fx hold
+volatile uint8_t patternValues[kAllTracks][kSlots]; // and their values (0..100)
+
 uint32_t lastRoute = 0; // the bus inputs last switched on
 
 constexpr int kFirstSynthInstrument = kSampleInstrumentsCount + kMidiInstrumentsCount;
@@ -61,17 +66,58 @@ void setArmedTracks(uint32_t mask)
     armedTracks = mask;
 }
 
+void patternOn(int track, int slot, int value)
+{
+    if (track < 0 || track >= kAllTracks || slot < 0 || slot >= kSlots)
+        return;
+    patternValues[track][slot] = static_cast<uint8_t>(clamp100(value));
+    patternSlots[track] = static_cast<uint8_t>(patternSlots[track] | (1u << slot));
+}
+
+void patternOff(int track, uint8_t slots)
+{
+    if (track >= 0 && track < kAllTracks)
+        patternSlots[track] = static_cast<uint8_t>(patternSlots[track] & ~slots);
+}
+
+void patternReleaseAll()
+{
+    for (int track = 0; track < kAllTracks; track++)
+        patternSlots[track] = 0;
+}
+
+void panic()
+{
+    for (int source = 0; source < kSourceCount; source++)
+        releaseAll(static_cast<Source>(source));
+    patternReleaseAll();
+    cutAll();
+}
+
 AUDIO_CORE_RAM void prepareBlock()
 {
     setTempo(sequencer.getCurrentTempo());
     bool shiftHeld = false;
+    uint32_t patternTracks = 0;
     for (int slot = 0; slot < kSlots; slot++)
     {
         const int perform = triggers[slot][kSourcePerform];
         const int shift = triggers[slot][kSourceShift];
         const int preview = triggers[slot][kSourcePreview];
-        const bool on = perform > 0 || shift > 0 || preview > 0;
+        bool pattern = false;
+        int patternMacro = 0;
+        for (int track = 0; track < kAllTracks; track++)
+        {
+            if ((patternSlots[track] & (1u << slot)) == 0)
+                continue;
+            pattern = true;
+            patternTracks |= 1u << track;
+            const int value = patternValues[track][slot];
+            patternMacro = value > patternMacro ? value : patternMacro;
+        }
+        const bool on = perform > 0 || shift > 0 || preview > 0 || pattern;
         int macro = perform > shift ? perform : shift;
+        macro = patternMacro > macro ? patternMacro : macro;
         shiftHeld = shiftHeld || shift > 0;
         setGate(slot, on, macro > 0 ? macro : -1);
     }
@@ -79,7 +125,7 @@ AUDIO_CORE_RAM void prepareBlock()
     uint32_t route = 0;
     if (needsInput())
     {
-        const uint32_t armed = armedTracks;
+        const uint32_t armed = armedTracks | patternTracks; // pattern punch fx arm their tracks meanwhile
         const bool all = armed == 0 || (shiftHeld && mtConfig.common.punchShiftAll);
         route = all ? kEveryInput : routeOf(armed);
     }

@@ -406,6 +406,13 @@ class InterfaceGlobals
         Sequencer::strFxConsts::enFxType::FX_TYPE_SEND_CC_F,
         Sequencer::strFxConsts::enFxType::FX_TYPE_MIDI_CHORD,
         Sequencer::strFxConsts::enFxType::FX_TYPE_SUB_PATTERN, // CE-CC
+        Sequencer::strFxConsts::enFxType::FX_TYPE_PUNCH_1A, // CE-CC
+        Sequencer::strFxConsts::enFxType::FX_TYPE_PUNCH_1B, // CE-CC
+        Sequencer::strFxConsts::enFxType::FX_TYPE_PUNCH_1C, // CE-CC
+        Sequencer::strFxConsts::enFxType::FX_TYPE_PUNCH_2A, // CE-CC
+        Sequencer::strFxConsts::enFxType::FX_TYPE_PUNCH_2B, // CE-CC
+        Sequencer::strFxConsts::enFxType::FX_TYPE_PUNCH_2C, // CE-CC
+        Sequencer::strFxConsts::enFxType::FX_TYPE_PUNCH_OFF, // CE-CC
         Sequencer::strFxConsts::enFxType::FX_TYPE_BREAK_PATTERN,
 
     };
@@ -467,6 +474,13 @@ class InterfaceGlobals
 #endif
                                                                   "0 - MIDI Chord",
                                                                   "Q - Sub-pattern",
+                                                                  "1 - Punch FX1A",
+                                                                  "2 - Punch FX1B",
+                                                                  "3 - Punch FX1C",
+                                                                  "4 - Punch FX2A",
+                                                                  "5 - Punch FX2B",
+                                                                  "6 - Punch FX2C",
+                                                                  "O - PFX Off",
                                                                   "x - Break pattern" };
 
     static constexpr char fxShortNames[FX_COUNT][FX_NAME_SIZE + 4] = { "None",
@@ -524,6 +538,13 @@ class InterfaceGlobals
 #endif
                                                                        "MIDI Chord",
                                                                        "Sub-pattern",
+                                                                       "Punch FX1A",
+                                                                       "Punch FX1B",
+                                                                       "Punch FX1C",
+                                                                       "Punch FX2A",
+                                                                       "Punch FX2B",
+                                                                       "Punch FX2C",
+                                                                       "PFX Off",
                                                                        "Break pattern" };
 
     static constexpr const char* ptrAllFxNames[FX_COUNT + 1] = {
@@ -536,7 +557,9 @@ class InterfaceGlobals
         &fxNames[29][0], &fxNames[30][0], &fxNames[31][0], &fxNames[32][0], &fxNames[33][0],
         &fxNames[34][0], &fxNames[35][0], &fxNames[36][0], &fxNames[37][0], &fxNames[38][0],
         &fxNames[39][0], &fxNames[40][0], &fxNames[41][0], &fxNames[42][0],
-        &fxNames[43][0], &fxNames[44][0], &fxNames[45][0], &fxNames[46][0]
+        &fxNames[43][0], &fxNames[44][0], &fxNames[45][0], &fxNames[46][0], &fxNames[47][0],
+        &fxNames[48][0], &fxNames[49][0], &fxNames[50][0], &fxNames[51][0], &fxNames[52][0],
+        &fxNames[53][0]
     };
 
     static constexpr const char* ptrAllFxNamesShort[FX_COUNT + 1] = {
@@ -587,7 +610,14 @@ class InterfaceGlobals
         &fxShortNames[43][0],
         &fxShortNames[44][0],
         &fxShortNames[45][0],
-        &fxShortNames[46][0]
+        &fxShortNames[46][0],
+        &fxShortNames[47][0],
+        &fxShortNames[48][0],
+        &fxShortNames[49][0],
+        &fxShortNames[50][0],
+        &fxShortNames[51][0],
+        &fxShortNames[52][0],
+        &fxShortNames[53][0]
     };
 
     static constexpr const char* const* ptrFxNames = &ptrAllFxNames[1];

@@ -137,7 +137,7 @@ bool setSlot(ChannelId id, int slotIdx, const Slot& slot, SetSlotResult* result)
         {
             for (int s = 0; s < kSlots && refused == kSetSlotOk; s++)
             {
-                if ((other != id || s != slotIdx) && channels[other].slot[s].type == slot.type)
+                if ((other != id || s != slotIdx) && punchKind(channels[other].slot[s].type) == punchKind(slot.type))
                     refused = kSetSlotPunchTaken;
             }
         }

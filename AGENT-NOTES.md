@@ -202,6 +202,33 @@ Two chains, PFX1 and PFX2, of three slots each, run in series (PFX1's slots, the
 - **Asplode** (`fx/asplodeEngine`): float in place now; 2 s int16 ring. Parameters 0-127 map onto the
   patch's knobs as the 0-100 Config values did in 1.1.23b (`asplodeParams` in punch.cpp). Default macro:
   Pitch. Its old Config values (`mtConfig.common.asplode*`) are unused, kept for the config layout.
+- **Asplode2** (`fx/asplode2Engine`, 1.1.27, on trial until the user confirms it): the user's intended
+  Asplode. Records from the press and loops from that exact moment; the loop starts at LENGTH (0-120
+  ms, Asplode's START range the other way up) and the envelope only moves its end outwards. Each pass
+  keeps the length the loop had when it began (a loop whose end moved continuously would, growing as
+  fast as time passes, never come round at all). DRIFT (0..1 x real time, squared knob) moves the
+  start of each new pass forward. LEVEL, SPREAD, TIME, XFADE and PITCH as Asplode. Shares Asplode's
+  ring, so only one of the two can be in the chains (`insertfx::punchKind`). Positions are rebased
+  every second so the floats stay exact; without drift it stops recording after 2 s and keeps
+  looping. Needs input only while held or fading (not all the time, unlike Asplode).
+- **Pattern fx** (1.1.29-30): Punch FX1A-FX2C (`FX_TYPE_PUNCH_1A..2C`, enum 52-57, grid symbols
+  1-6, value 0-100) and PFX Off (`FX_TYPE_PUNCH_OFF`, 58, symbol O, 0 = ALL, 1-6 = 1A-2C);
+  FX_COUNT 54, FX_MAX raised to 55 since it bounds list indexes. `play_microStep` takes them out of
+  `stepToSend` at uStep 1 (nothing else sees them): offs first, then `punch::patternOn`. They latch
+  (the user's choice over holding while consecutive steps carry them) until PFX Off on that track;
+  a muted/inactive track or stop (`patternReleaseAll`) lets go. `prepareBlock` ORs
+  the tracks holding one into the route (armed | pattern tracks), never into `armedTracks`; the
+  highest macro of all sources wins, 0 leaves the macro. Hints in `fx_hints.txt` [PUNCH_1A]...
+- **Panic** (1.1.31, pattern editor's third button page, button 7): `panicAll()` in mtMidi.cpp:
+  `sequencer.panicNotes()` (open notes), CC 123/120/64 on all 16 channels as notes go out, every
+  synth part `silencePart` (All Notes Off + voice reset), `punch::panic()` (all trigger sources and
+  pattern latches released; `punch::cutAll` skips Release and tape spin-up). Playback carries on.
+- **Release** (1.1.28, slot setting RELEASE on the second punch page, 0 = off, 10 ms-10 s): after the
+  trigger ends the slot stays in; the macro's parameter glides from the trigger's value back to the
+  slot's own, or, with the macro on Wet or None, the wet fades out; then the usual 5 ms fade to dry.
+  The Asplodes keep looping meanwhile (pressed = gate or releasing); Tape stop ignores it (Spin-up).
+  Stored in `strPunchSlot.release`, the byte that was `reserved` and always written 0, so files
+  are unchanged and old ones load as OFF.
 - **Tape stop** (`fx/tapeStop`): records from the trigger into a 1 s int16 ring and plays it back ever
   slower (Time 50 ms-3 s, Curve 1/3..3, linear at 64); the level falls below 12 % speed so a stopped
   tape is silent. Released: snaps back (the slot's fade), or with Spin-up (50 ms-2 s) restarts from

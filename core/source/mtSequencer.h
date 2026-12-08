@@ -187,6 +187,15 @@ class Sequencer
 
             // CE-CC (stock CE does not know these and ignores them)
             FX_TYPE_SUB_PATTERN, // value 1 to 16: plays that sub-pattern (subPatterns.h)
+            // value 0 to 100: brings in punch-in slot FX1A..FX2C (PFX1/PFX2 slot 1-3) on this track
+            // until a PFX Off there; 1-100 is the macro, 0 leaves it (punchControl.h)
+            FX_TYPE_PUNCH_1A,
+            FX_TYPE_PUNCH_1B,
+            FX_TYPE_PUNCH_1C,
+            FX_TYPE_PUNCH_2A,
+            FX_TYPE_PUNCH_2B,
+            FX_TYPE_PUNCH_2C,
+            FX_TYPE_PUNCH_OFF, // value 0: every punch slot the track holds; 1-6: FX1A..FX2C
 
         };
 
@@ -824,6 +833,8 @@ class Sequencer
     void startRecOnExtClk_Reset(void);
     void recEnable(bool enable);
     void stop(void);
+    // CE-CC: Panic: every note the sequencer has open, off (playback carries on)
+    void panicNotes() { stopAllOpenNotes(); }
     void stopManualNotes(void);
     void onMaxTracksChanged(uint8_t maxTracks);
     void continueSong(uint8_t songPos);

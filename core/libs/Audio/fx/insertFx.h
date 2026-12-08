@@ -45,6 +45,7 @@ enum Type : uint8_t
     kFadeToGrey, // punch-in only: likewise
     kFilter, // multimode: LP/HP/BP, 6/12/24 dB, clean (SVF), ladder or dirty
     kComb,   // feedback comb, + or -, on the slot's delay line
+    kAsplode2, // punch-in only, on trial: Asplode looping from the press (fx/asplode2Engine)
     kTypeCount
 };
 
@@ -151,7 +152,12 @@ float responseDb(const Slot& slot, float hz);
 inline bool isEq(Type type) { return type == kEq3 || type == kPq; }
 inline bool isDynamics(Type type) { return type == kComp || type == kLimit || type == kGlue || type == kFet; }
 // Effects that only the punch-in slots can hold (fx/punch), one of each at most.
-inline bool isPunchOnly(Type type) { return type == kAsplode || type == kTapeStop || type == kFadeToGrey; }
+inline bool isPunchOnly(Type type)
+{
+    return type == kAsplode || type == kTapeStop || type == kFadeToGrey || type == kAsplode2;
+}
+// Punch-only effects that count as one for the one-of-each rule: the two Asplodes share a ring.
+inline Type punchKind(Type type) { return type == kAsplode2 ? kAsplode : type; }
 
 // Asplode's and Tape stop's parameters, in order.
 enum AsplodeParam : uint8_t
@@ -163,6 +169,17 @@ enum AsplodeParam : uint8_t
     kAsplodeCrossfade,
     kAsplodePitch,
     kAsplodeParamCount
+};
+enum Asplode2Param : uint8_t
+{
+    kAsplode2Level,
+    kAsplode2Spread,
+    kAsplode2Time,
+    kAsplode2Length,
+    kAsplode2Crossfade,
+    kAsplode2Pitch,
+    kAsplode2Drift,
+    kAsplode2ParamCount
 };
 enum TapeStopParam : uint8_t
 {
