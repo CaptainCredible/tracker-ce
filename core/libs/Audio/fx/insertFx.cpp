@@ -1,4 +1,5 @@
 #include "insertFx.h"
+#include "sidechain.h"
 
 #if FEATURE_REALTIME_FX
 
@@ -25,6 +26,10 @@ const char* const kFilterModes[] = { "LP", "HP", "BP" };
 const char* const kFilterSlopes[] = { "6dB", "12dB", "24dB" };
 const char* const kFilterFlavours[] = { "CLEAN", "LADDER", "DIRTY" };
 const char* const kCombTypes[] = { "COMB+", "COMB-" };
+const char* const kTwinShapes[] = { "SINE", "TRI", "RANDOM" };
+const char* const kScBuses[] = { "SC1", "SC2", "SC3" };
+const char* const kScInputs[] = { "OFF", "SC1", "SC2", "SC3" };
+const char* const kTwinSlopes[] = { "12dB", "24dB" };
 
 constexpr ParamDesc pct(const char* l, int16_t d)
 {
@@ -34,6 +39,16 @@ constexpr ParamDesc num(const char* l, int16_t lo, int16_t hi, int16_t d, const 
 {
     return { l, kFormatInt, lo, hi, d, nullptr, unit };
 }
+constexpr ParamDesc hz(const char* l, int16_t d)
+{
+    return { l, kFormatHz, 0, 127, d, nullptr, nullptr };
+}
+
+constexpr ParamDesc lfoRate(const char* l, int16_t d)
+{
+    return { l, kFormatLfoHz, 0, lfo::kRateMax, d, nullptr, nullptr };
+}
+
 constexpr ParamDesc list(const char* l, int16_t hi, int16_t d, const char* const* names)
 {
     return { l, kFormatEnum, 0, hi, d, names, nullptr };
@@ -52,18 +67,21 @@ const Desc kDescs[kTypeCount] = {
         num("HM GAIN", -15, 15, 0, "dB"), pct("HM Q", 50), pct("HF FRQ", 90),
         num("HF GAIN", -15, 15, 0, "dB"), pct("HF Q", 50), pct("LOW CUT", 0), pct("HIGH CUT", 127),
         num("OUT", -12, 12, 0, "dB") } },
-    { "Comp", "COMP", kFamilyDynamics, 7,
+    // CE-CC: the compressors' last parameter, SIDECHAIN (OFF: 0, as in files from before it)
+    { "Comp", "COMP", kFamilyDynamics, 8,
       { num("THRESH", -60, 0, -18, "dB"), pct("RATIO", 40), pct("ATTACK", 40), pct("RELEASE", 60),
-        num("KNEE", 0, 24, 6, "dB"), num("MAKEUP", 0, 24, 0, "dB"), pct("MIX", 127) } },
-    { "Limiter", "LIM", kFamilyDynamics, 3,
-      { num("CEILING", -24, 0, -1, "dB"), pct("RELEASE", 50), num("GAIN", 0, 24, 0, "dB") } },
-    { "Glue Comp", "GLUE", kFamilyDynamics, 6,
+        num("KNEE", 0, 24, 6, "dB"), num("MAKEUP", 0, 24, 0, "dB"), pct("MIX", 127),
+        list("SIDECHN", 3, 0, kScInputs) } },
+    { "Limiter", "LIM", kFamilyDynamics, 4,
+      { num("CEILING", -24, 0, -1, "dB"), pct("RELEASE", 50), num("GAIN", 0, 24, 0, "dB"),
+        list("SIDECHN", 3, 0, kScInputs) } },
+    { "Glue Comp", "GLUE", kFamilyDynamics, 7,
       { num("THRESH", -30, 0, -12, "dB"), list("RATIO", 2, 1, kGlueRatio),
         list("ATTACK", 5, 3, kGlueAttack), list("RELEASE", 5, 5, kGlueRelease),
-        num("MAKEUP", 0, 20, 0, "dB"), pct("MIX", 127) } },
-    { "FET Comp", "FET", kFamilyDynamics, 5,
+        num("MAKEUP", 0, 20, 0, "dB"), pct("MIX", 127), list("SIDECHN", 3, 0, kScInputs) } },
+    { "FET Comp", "FET", kFamilyDynamics, 6,
       { pct("INPUT", 50), num("OUTPUT", -24, 12, 0, "dB"), num("ATTACK", 1, 7, 3),
-        num("RELEASE", 1, 7, 4), list("RATIO", 4, 0, kFetRatio) } },
+        num("RELEASE", 1, 7, 4), list("RATIO", 4, 0, kFetRatio), list("SIDECHN", 3, 0, kScInputs) } },
     { "Overdrive", "OD", kFamilyDrive, 4,
       { pct("DRIVE", 50), pct("TONE", 80), num("LEVEL", -12, 12, 0, "dB"), pct("MIX", 127) } },
     { "Digiclip", "DIG", kFamilyDrive, 4,
@@ -120,6 +138,20 @@ const Desc kDescs[kTypeCount] = {
     { "Asplode2", "ASP2", kFamilyMotion, kAsplode2ParamCount,
       { pct("LEVEL", 127), pct("SPREAD", 23), pct("TIME", 51), pct("LENGTH", 0), pct("XFADE", 67),
         pct("PITCH", 127), pct("DRIFT", 0) } },
+    // TwinBand's defaults (80-600 Hz and 1.5-9 kHz on the left, 100-700 Hz and 1.2-8 kHz on the right,
+    // 0.13-0.21 Hz LFOs, the right a quarter turn ahead)
+    { "TwinBand", "TWIN", kFamilyEq, kTwinBandParamCount,
+      { hz("L HP MIN", 25), hz("L HP MAX", 63), hz("L LP MIN", 79), hz("L LP MAX", 112),
+        hz("R HP MIN", 30), hz("R HP MAX", 65), hz("R LP MIN", 75), hz("R LP MAX", 110),
+        lfoRate("L HP RATE", 20), lfoRate("L LP RATE", 30), lfoRate("R HP RATE", 26),
+        lfoRate("R LP RATE", 28), list("SHAPE", 2, 0, kTwinShapes), pct("PHASE", 32),
+        list("SLOPE", 1, 0, kTwinSlopes), pct("MIX", 127) } },
+    { "SC Send", "SEND", kFamilyDynamics, kScSendParamCount,
+      { list("BUS", 2, 0, kScBuses), pct("LEVEL", 127) } },
+    { "Vocoder", "VOCO", kFamilyMotion, kVocoderParamCount,
+      { list("CARRIER", 2, 0, kScBuses), pct("ATTACK", 20), pct("RELEASE", 45),
+        num("FORMANT", -12, 12, 0, "st"), pct("WIDTH", 50), pct("SIBILANT", 30),
+        num("GAIN", 0, 24, 12, "dB"), pct("MIX", 127) } },
 };
 
 using polysynth::sdk::fastPow2;
@@ -323,6 +355,17 @@ void prepare(State& e, const Slot& slot)
             cassette::setParams(e.tape, cp);
             break;
         }
+        case kVocoder: e.count = 0; break; // runVocoder sets its bands up again
+        case kTwinBand:
+            if (e.twinSeed[0] == 0) // since reset(): each LFO its own random sequence
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    e.twinSeed[i] = 0x1234u + static_cast<uint32_t>(i) * 7919u;
+                    lfo::restart(e.twin[i], e.twinSeed[i]);
+                }
+            }
+            break;
         case kChorus: // TONE: the wet one-pole low pass
             e.gain = 1.0f - std::exp(-kTwoPi * lerpLog(1500.0f, 18000.0f, p[5]) / kFs);
             break;
@@ -431,13 +474,27 @@ void runDynamics(State& e, Type type, float* l, float* r, uint32_t n)
     const float slowCoef = coefFromMs(2000.0f), fastRel = coefFromMs(120.0f),
                 slowRel = coefFromMs(900.0f);
     const float hpA = scHp > 0.0f ? std::exp(-kTwoPi * scHp / kFs) : 0.0f;
+    // CE-CC: SIDECHAIN: the detector listens to a bus (nothing sent there: nothing to react to)
+    const int scParam = type == kComp ? kCompSidechain : type == kLimit ? kLimitSidechain
+                        : type == kGlue ? kGlueSidechain : kFetSidechain;
+    const int scBus = static_cast<int>(p[scParam]) - 1;
+    const float* scL = nullptr;
+    const float* scR = nullptr;
+    static const float kSilence[sidechain::kBlock] = {};
+    if (scBus >= 0)
+    {
+        scL = sidechain::left(scBus);
+        scR = sidechain::right(scBus);
+        if (scL == nullptr || n > static_cast<uint32_t>(sidechain::kBlock))
+            scL = scR = kSilence;
+    }
     const float ceiling = limit ? dbToGain(thr) : 1.0f;
     float grPeak = 0.0f;
 
     for (uint32_t i = 0; i < n; i++)
     {
         const float xl = l[i] * gIn, xr = r ? r[i] * gIn : xl;
-        float dl = xl, dr = xr, g, grDb;
+        float dl = scL ? scL[i] * gIn : xl, dr = scL ? scR[i] * gIn : xr, g, grDb;
         if (hpA > 0.0f) // sidechain high pass
         {
             e.hp[0] = hpA * e.hp[0] + (1.0f - hpA) * dl;
@@ -912,6 +969,193 @@ void setDefaults(Slot& slot, Type type)
     }
 }
 
+// CE-CC: TwinBand (ported from the TwinBand plugin). Per side a high pass, then a low pass (TPT
+// state-variable filters, one or two each for 12 or 24 dB/oct), their cutoffs swept by four LFOs
+// between each one's MIN and MAX on a log scale. The cutoffs move every 32 samples.
+// e.ap[side]: the filters' states, [stage * 2 + 0/1] (HP stages 0-1, LP stages 2-3).
+float twinLfo01(const lfo::Run& run, int shape, float offset)
+{
+    float ph = run.phase + offset;
+    ph -= std::floor(ph);
+    switch (shape)
+    {
+        case 1: return ph < 0.5f ? 2.0f * ph : 2.0f - 2.0f * ph;                  // triangle
+        case 2: return 0.5f + 0.5f * lfo::value(run, lfo::kMeander);              // smooth random
+        default: return 0.5f - 0.5f * std::cos(6.2831853f * ph);                 // sine from MIN
+    }
+}
+
+void runTwinBand(State& e, float* l, float* r, uint32_t n)
+{
+    const float* p = e.param;
+    const int shape = static_cast<int>(p[kTwinShape]);
+    const bool steep = p[kTwinSlope] >= 0.5f;
+    const float mix = p[kTwinMix] / 127.0f;
+    const float phase = p[kTwinPhase] / 127.0f;
+    static const float q12[2] = { 0.70710678f, 0.70710678f }, q24[2] = { 0.54119610f, 1.30656296f };
+    const float* q = steep ? q24 : q12;
+    constexpr uint32_t kChunk = 32;
+
+    for (uint32_t at = 0; at < n; at += kChunk)
+    {
+        const uint32_t len = std::min(kChunk, n - at);
+        float cut[4];
+        for (int i = 0; i < 4; i++)
+        {
+            const float lo = p[kTwinLhpMin + 2 * i], hi = p[kTwinLhpMin + 2 * i + 1];
+            const float v = twinLfo01(e.twin[i], shape, i >= 2 ? phase : 0.0f);
+            cut[i] = std::min(hzOf(lo + (hi - lo) * v), 0.45f * kFs);
+            lfo::advance(e.twin[i], lfo::hz(static_cast<int>(p[kTwinLhpRate + i])) * len / kFs, e.twinSeed[i]);
+        }
+        for (int side = 0; side < (r ? 2 : 1); side++)
+        {
+            float* x = (side ? r : l) + at;
+            const float hpHz = std::min(cut[side * 2], cut[side * 2 + 1]);
+            const float lpHz = std::max(cut[side * 2], cut[side * 2 + 1]);
+            float a[4][3]; // per stage: a1, a2, a3 (k folded into the high pass's output)
+            float k[4];
+            const int stages = steep ? 2 : 1;
+            for (int s = 0; s < stages; s++)
+            {
+                for (int which = 0; which < 2; which++)
+                {
+                    const int idx = which * 2 + s;
+                    const float g = std::tan(3.14159265f * (which ? lpHz : hpHz) / kFs);
+                    k[idx] = 1.0f / q[s];
+                    a[idx][0] = 1.0f / (1.0f + g * (g + k[idx]));
+                    a[idx][1] = g * a[idx][0];
+                    a[idx][2] = g * a[idx][1];
+                }
+            }
+            float* st = e.ap[side];
+            for (uint32_t i = 0; i < len; i++)
+            {
+                const float dry = x[i];
+                float y = dry;
+                for (int which = 0; which < 2; which++)
+                {
+                    for (int s = 0; s < stages; s++)
+                    {
+                        const int idx = which * 2 + s;
+                        float& ic1 = st[idx * 2];
+                        float& ic2 = st[idx * 2 + 1];
+                        const float v3 = y - ic2;
+                        const float v1 = a[idx][0] * ic1 + a[idx][1] * v3;
+                        const float v2 = ic2 + a[idx][1] * ic1 + a[idx][2] * v3;
+                        ic1 = 2.0f * v1 - ic1;
+                        ic2 = 2.0f * v2 - ic2;
+                        y = which ? v2 : y - k[idx] * v1 - v2; // low pass : high pass
+                    }
+                }
+                x[i] = dry + (y - dry) * mix;
+            }
+        }
+    }
+}
+
+// CE-CC: the vocoder. 16 bands from 110 Hz to 7.5 kHz. The channel's sound (the modulator, as mono)
+// is split into them and each band's level followed; the carrier, from a sidechain bus, is split the
+// same way (FORMANT semitones up or down) and each of its bands sent out at the modulator's level for
+// it. SIBILANT adds the modulator's highs back, so S and T sounds stay clear. All its state lives in
+// the slot's delay line (reset() clears it):
+namespace vocoder
+{
+constexpr int kCoefA = 0;    // the modulator's bands: a1, a2, a3, k
+constexpr int kCoefC = 64;   // the carrier's
+constexpr int kStateA = 128; // per band ic1, ic2
+constexpr int kStateC = 160; // per side and band ic1, ic2
+constexpr int kEnv = 224;
+constexpr int kHiss = 240;   // the sibilance high pass's states (2)
+constexpr int kSize = 244;
+static_assert(kSize <= 2 * kDelayLength, "the vocoder's state fits the slot's delay line");
+
+void setBand(float* c, float hz, float q)
+{
+    const float g = std::tan(3.14159265f * clampf(hz, 20.0f, 0.45f * kFs) / kFs);
+    const float k = 1.0f / q;
+    c[0] = 1.0f / (1.0f + g * (g + k));
+    c[1] = g * c[0];
+    c[2] = g * c[1];
+    c[3] = k;
+}
+
+// One TPT state-variable band pass, unity at its centre.
+inline float band(const float* c, float* s, float x)
+{
+    const float v3 = x - s[1];
+    const float v1 = c[0] * s[0] + c[1] * v3;
+    const float v2 = s[1] + c[1] * s[0] + c[2] * v3;
+    s[0] = 2.0f * v1 - s[0];
+    s[1] = 2.0f * v2 - s[1];
+    return c[3] * v1;
+}
+} // namespace vocoder
+
+void runVocoder(State& e, float* l, float* r, uint32_t n)
+{
+    using namespace vocoder;
+    float* m = e.delay;
+    const int bus = static_cast<int>(e.param[kVocoderCarrier]);
+    const float* cl = sidechain::left(bus);
+    const float* cr = sidechain::right(bus);
+    if (m == nullptr || n > static_cast<uint32_t>(sidechain::kBlock))
+        return;
+
+    // the bands, set up again when the parameters change (prepare() zeroes e.count)
+    const float q = 1.5f + 10.5f * (1.0f - e.param[kVocoderWidth] / 127.0f); // narrow: Q 12
+    const float shift = std::exp2(e.param[kVocoderFormant] / 12.0f);
+    if (e.count == 0)
+    {
+        for (int b = 0; b < kVocoderBands; b++)
+        {
+            const float hz = 110.0f * std::pow(68.18f, b / 15.0f); // 110 Hz .. 7.5 kHz
+            setBand(&m[kCoefA + 4 * b], hz, q);
+            setBand(&m[kCoefC + 4 * b], hz * shift, q);
+        }
+        e.count = 1;
+    }
+    const float att = coefFromMs(lerpLog(0.5f, 60.0f, e.param[kVocoderAttack]));
+    const float rel = coefFromMs(lerpLog(5.0f, 800.0f, e.param[kVocoderRelease]));
+    const float sib = e.param[kVocoderSibilant] / 127.0f;
+    const float gain = dbToGain(e.param[kVocoderGain]) * 2.0f * std::sqrt(q); // narrower bands, less level
+    const float mix = e.param[kVocoderMix] / 127.0f;
+    const float hissA = std::exp(-kTwoPi * 4500.0f / kFs);
+    const bool stereo = r != nullptr;
+
+    for (uint32_t i = 0; i < n; i++)
+    {
+        const float dryL = l[i], dryR = stereo ? r[i] : dryL;
+        const float mod = 0.5f * (dryL + dryR);
+        const float carL = cl ? cl[i] : 0.0f;
+        const float carR = cl ? cr[i] : 0.0f;
+        float outL = 0.0f, outR = 0.0f;
+        for (int b = 0; b < kVocoderBands; b++)
+        {
+            const float a = std::fabs(band(&m[kCoefA + 4 * b], &m[kStateA + 2 * b], mod));
+            float& env = m[kEnv + b];
+            const float c = a > env ? att : rel;
+            env = c * env + (1.0f - c) * a;
+            const float* cc = &m[kCoefC + 4 * b];
+            outL += env * band(cc, &m[kStateC + 2 * b], stereo ? carL : 0.5f * (carL + carR));
+            if (stereo)
+                outR += env * band(cc, &m[kStateC + 2 * kVocoderBands + 2 * b], carR);
+        }
+        // the highs of the modulator (two one-pole high passes)
+        float& h1 = m[kHiss];
+        float& h2 = m[kHiss + 1];
+        h1 = hissA * h1 + (1.0f - hissA) * mod;
+        const float x1 = mod - h1;
+        h2 = hissA * h2 + (1.0f - hissA) * x1;
+        const float hiss = (x1 - h2) * sib;
+
+        const float wetL = outL * gain + hiss;
+        const float wetR = (stereo ? outR : outL) * gain + hiss;
+        l[i] = dryL + (wetL - dryL) * mix;
+        if (stereo)
+            r[i] = dryR + (wetR - dryR) * mix;
+    }
+}
+
 void reset(State& e)
 {
     float* delay = e.delay;
@@ -979,6 +1223,11 @@ void run(State& e, const Slot& slot, float* l, float* r, uint32_t n)
         case kChorus: runChorus(e, l, r, n); break;
         case kFilter: runFilter(e, l, r, n); break;
         case kComb: runComb(e, l, r, n); break;
+        case kTwinBand: runTwinBand(e, l, r, n); break;
+        case kScSend:
+            sidechain::send(static_cast<int>(e.param[kScSendBus]), l, r, n, e.param[kScSendLevel] / 127.0f);
+            break;
+        case kVocoder: runVocoder(e, l, r, n); break;
         case kCassette:
             if (e.delay)
                 cassette::process(e.tape, e.delay, l, r, n);

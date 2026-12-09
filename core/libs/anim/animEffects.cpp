@@ -3,6 +3,7 @@
 // rebuilds this file as you save it.
 
 #include <cmath>
+#include <initializer_list>
 
 #include "anim.h"
 #include "sprites.h"
@@ -43,6 +44,9 @@ enum Effect
     kFilter,
     kComb,
     kAsplode2,
+    kTwinBand,
+    kScSend,
+    kVocoder,
 };
 
 constexpr float kTwoPi = 6.2831853f;
@@ -473,6 +477,160 @@ void drawFilter(Canvas& c, State& s, const Input& in, float dt)
 }
 
 // Comb: the teeth of the comb's response, + on the note's harmonics, - between them.
+// TwinBand: its plugin's picture. Left cutoff across, right cutoff up (both log, 20 Hz to 20 kHz):
+// the rectangle spans the left band (its HP to its LP) by the right one, and leaves a fading trail.
+// The four LFOs run here as in the effect (fx/insertFx.cpp), from the same parameters.
+float twinLfo(int shape, float x, int seed)
+{
+    const float fl = std::floor(x), f = x - fl;
+    if (shape == 1)
+        return f < 0.5f ? 2.0f * f : 2.0f - 2.0f * f;
+    if (shape == 2)
+    {
+        auto hash = [seed](int n) {
+            uint32_t h = static_cast<uint32_t>(n) * 0x9E3779B1u ^ static_cast<uint32_t>(seed) * 0x85EBCA6Bu;
+            h ^= h >> 15;
+            h *= 0x2C1B3C6Du;
+            h ^= h >> 12;
+            return (h & 0xFFFF) / 65535.0f;
+        };
+        const int k = static_cast<int>(fl);
+        const float a = hash(k), b = hash(k + 1);
+        return a + (b - a) * (0.5f - 0.5f * std::cos(3.14159265f * f));
+    }
+    return 0.5f - 0.5f * std::cos(kTwoPi * f);
+}
+
+void drawTwinBand(Canvas& c, State& s, const Input& in, float dt)
+{
+    (void)dt;
+    constexpr int kTrail = 12, kTrailAt = kMisc; // kTrail rectangles of 4 (x0, x1, y0, y1), 0..1
+    const int shape = in.p[12] < 0.25f ? 0 : in.p[12] < 0.75f ? 1 : 2;
+    float pos[4];
+    for (int i = 0; i < 4; i++)
+    {
+        const float lo = in.p[2 * i], hi = in.p[2 * i + 1];
+        const float hz = 0.05f * std::exp2(in.p[8 + i] * 8.6439f);
+        const float x = in.t * hz + (i >= 2 ? in.p[13] : 0.0f);
+        pos[i] = lo + (hi - lo) * twinLfo(shape, x, 0x1234 + i * 7919);
+    }
+    const float lx0 = std::fmin(pos[0], pos[1]), lx1 = std::fmax(pos[0], pos[1]);
+    const float ry0 = std::fmin(pos[2], pos[3]), ry1 = std::fmax(pos[2], pos[3]);
+
+    if (!s.started)
+    {
+        for (int i = 0; i < kTrail * 4; i++)
+            s.f[kTrailAt + i] = -1.0f;
+        s.i[0] = 0;
+        s.started = true;
+    }
+    float* h = &s.f[kTrailAt + s.i[0] * 4];
+    h[0] = lx0, h[1] = lx1, h[2] = ry0, h[3] = ry1;
+    s.i[0] = static_cast<int16_t>((s.i[0] + 1) % kTrail);
+
+    c.clear(pal(kBlack));
+    // the plane: grid at 100 Hz, 1 kHz and 10 kHz, and the diagonal where both sides match
+    auto px = [](float v) { return 1 + static_cast<int>(v * (kW - 3)); };
+    auto py = [](float v) { return kH - 2 - static_cast<int>(v * (kH - 3)); };
+    for (float g : { 0.233f, 0.566f, 0.9f })
+    {
+        for (int y = 0; y < kH; y += 2)
+            c.set(px(g), y, pal(kNavy));
+        for (int x = 0; x < kW; x += 2)
+            c.set(x, py(g), pal(kNavy));
+    }
+    for (int x = 0; x < kW; x += 3)
+        c.set(x, py(static_cast<float>(x) / (kW - 1)), pal(kNavy));
+
+    // the trail, oldest first
+    for (int n = 1; n < kTrail; n++)
+    {
+        const float* r = &s.f[kTrailAt + ((s.i[0] + n - 1) % kTrail) * 4];
+        if (r[0] < 0.0f)
+            continue;
+        const int x0 = px(r[0]), x1 = px(r[1]), y0 = py(r[3]), y1 = py(r[2]);
+        c.frame(x0, y0, x1 - x0 + 1, y1 - y0 + 1, pal(n > kTrail * 2 / 3 ? kLavender : kBlue));
+    }
+    // now: filled by the input's level, outlined, its centre marked
+    const int x0 = px(lx0), x1 = px(lx1), y0 = py(ry1), y1 = py(ry0);
+    c.dither(x0, y0, x1 - x0 + 1, y1 - y0 + 1, pal(kBlue), 3 + static_cast<int>(in.level * 6.0f));
+    c.frame(x0, y0, x1 - x0 + 1, y1 - y0 + 1, pal(kWhite));
+    c.fill((x0 + x1) / 2 - 1, (y0 + y1) / 2 - 1, 2, 2, pal(kYellow));
+}
+
+// SC Send: the channel's wave runs on to the right and drips down into its bus.
+void drawScSend(Canvas& c, State& s, const Input& in, float dt)
+{
+    (void)s;
+    (void)dt;
+    c.clear(pal(kBlack));
+    const int bus = in.p[0] < 0.25f ? 0 : in.p[0] < 0.75f ? 1 : 2;
+    static const int kBusColour[3] = { kOrange, kGreen, kLavender };
+    const int colour = kBusColour[bus];
+    const float amp = 2.0f + 8.0f * in.level;
+    int last = -1;
+    for (int x = 0; x < kW; x++)
+    {
+        const int y = 12 + static_cast<int>(amp * sn(in.t * 1.5f + x / 16.0f) * sn(x / 40.0f + in.t * 0.2f));
+        if (last >= 0)
+            c.line(x - 1, last, x, y, pal(kLightGrey));
+        last = y;
+    }
+    // the tap: drops falling into the bus, as many as the level sends
+    const int tapX = 40;
+    c.line(tapX, 14, tapX, 30, pal(darker(colour)));
+    const float level = in.p[1];
+    for (int d = 0; d < 4; d++)
+    {
+        const float ph = in.t * (1.0f + level) + d * 0.25f;
+        const float f = ph - std::floor(ph);
+        if (level > 0.05f)
+            c.fill(tapX - 1, 15 + static_cast<int>(f * 16.0f), 2, 2, pal(colour));
+    }
+    c.fill(18, 32, 46, 13, pal(darker(colour)));
+    c.frame(18, 32, 46, 13, pal(colour));
+    const char* names[3] = { "SC1", "SC2", "SC3" };
+    c.text(names[bus], 41 - Canvas::textWidth(names[bus]) / 2, 36, pal(kWhite));
+    // how much it sends
+    c.fill(70, 44 - static_cast<int>(level * 30.0f), 4, 1 + static_cast<int>(level * 30.0f), pal(colour));
+}
+
+// Vocoder: 16 bands. The modulator's levels in grey from the bottom, the carrier's sound in its bus's
+// colour shaped by them; the formant shift slides the coloured bars across.
+void drawVocoder(Canvas& c, State& s, const Input& in, float dt)
+{
+    (void)s;
+    (void)dt;
+    c.clear(pal(kBlack));
+    const int bus = in.p[0] < 0.25f ? 0 : in.p[0] < 0.75f ? 1 : 2;
+    static const int kBusColour[3] = { kOrange, kGreen, kLavender };
+    const int colour = kBusColour[bus];
+    const float shift = (in.p[3] - 0.5f) * 2.0f; // -1..1 = -12..+12 st
+    const float speed = 0.6f + 2.0f * (1.0f - in.p[2]);
+    for (int b = 0; b < 16; b++)
+    {
+        // a voice-like moving spectrum: two formants wandering, scaled by the input's level
+        const float f1 = 4.0f + 3.0f * sn(in.t * 0.31f * speed);
+        const float f2 = 10.0f + 3.0f * sn(in.t * 0.23f * speed + 0.3f);
+        const float d1 = (b - f1) / 2.0f, d2 = (b - f2) / 2.5f;
+        float v = std::exp(-d1 * d1) + 0.8f * std::exp(-d2 * d2);
+        v *= 0.25f + 0.75f * in.level;
+        v = clamp01(v);
+        const int x = 2 + b * 6;
+        const int h = static_cast<int>(v * 40.0f);
+        c.fill(x, kH - 2 - h, 4, h, pal(kDarkGrey));
+        // the carrier's bar, moved by the formant
+        const int cx = x + static_cast<int>(shift * 6.0f);
+        c.fill(cx + 1, kH - 2 - h, 2, h, pal(colour));
+        if (h > 0)
+            c.fill(cx, kH - 3 - h, 4, 1, pal(kWhite));
+    }
+    // the sibilance: specks up high
+    const int specks = static_cast<int>(in.p[5] * 10.0f * in.level);
+    for (int k = 0; k < specks; k++)
+        c.set(70 + static_cast<int>(random(s) % 24), 2 + static_cast<int>(random(s) % 10), pal(kWhite));
+}
+
 void drawComb(Canvas& c, State& s, const Input& in, float dt)
 {
     (void)s;
@@ -814,6 +972,9 @@ void render(Canvas& c, State& s, const Input& in)
         case kFilter: drawFilter(c, s, in, dt); break;
         case kComb: drawComb(c, s, in, dt); break;
         case kAsplode2: drawAsplode2(c, s, in, dt); break;
+        case kTwinBand: drawTwinBand(c, s, in, dt); break;
+        case kScSend: drawScSend(c, s, in, dt); break;
+        case kVocoder: drawVocoder(c, s, in, dt); break;
         default: drawOff(c, s, in); break;
     }
 

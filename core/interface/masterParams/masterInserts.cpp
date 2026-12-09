@@ -441,6 +441,16 @@ void formatValue(const insertfx::ParamDesc& p, int16_t v, char* buf, size_t size
     {
         case insertfx::kFormatPercent: snprintf(buf, size, "%d%%", (v * 100 + 63) / 127); break;
         case insertfx::kFormatEnum: snprintf(buf, size, "%s", p.names ? p.names[v - p.min] : ""); break;
+        case insertfx::kFormatHz:
+        {
+            const float hz = insertfx::hzOf(v);
+            if (hz >= 1000.0f)
+                snprintf(buf, size, "%d.%dk", static_cast<int>(hz / 1000.0f), static_cast<int>(hz / 100.0f) % 10);
+            else
+                snprintf(buf, size, "%d Hz", static_cast<int>(hz + 0.5f));
+            break;
+        }
+        case insertfx::kFormatLfoHz: formatHz(lfo::hz(v), buf, size); break;
         default: snprintf(buf, size, "%d%s%s", v, p.unit ? " " : "", p.unit ? p.unit : ""); break;
     }
 }

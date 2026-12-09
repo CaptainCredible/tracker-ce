@@ -1,3 +1,4 @@
+#include "fx/sidechain.h"
 #include "mtAudioEngine.h"
 #include "Platform.h"
 #include "VoiceStreamManager.h"
@@ -335,6 +336,7 @@ AUDIO_CORE_RAM void audioEngine::updateAudioBuffers(void* left, void* right, int
     output.getUsbStream()->syncActive();
     output.getStream()->setOutBuffers(left, right);
     punch::prepareBlock();
+    sidechain::nextBlock(); // CE-CC: last block's sidechain sends become readable
     AudioStream::update_all();
 }
 

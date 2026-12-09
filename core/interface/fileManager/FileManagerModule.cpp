@@ -813,17 +813,30 @@ int cFileManagerModule::gatherTargetItems(int paneIdx,
 // Audio Preview
 // =========================================================================
 
+// CE-CC: what Preview plays at pos: a wav file, or a folder's preview.wav (a project's song
+// preview, recorded after a save).
+bool cFileManagerModule::getPreviewPathAt(int paneIdx, int pos, char* outPath, int outSize) const
+{
+    if (isWavFileAt(paneIdx, pos))
+    {
+        return getItemFullPath(paneIdx, pos, outPath, outSize);
+    }
+    if (!isFolderAt(paneIdx, pos))
+    {
+        return false;
+    }
+    char folder[kMaxFilePathLen + 1];
+    FileSystem* fs = newFileManager.getFileSystem();
+    return fs != nullptr && getItemFullPath(paneIdx, pos, folder, sizeof(folder)) &&
+           FileOpsWorker::joinPath(folder, "preview.wav", outPath, outSize) && fs->exists(outPath);
+}
+
 void cFileManagerModule::startFilePreview()
 {
     PaneState& p = panes[activePane];
     int pos = p.browserData.browserListPosition;
-    if (!isWavFileAt(activePane, pos))
-    {
-        return;
-    }
-
     char fullPath[kMaxFilePathLen + 1];
-    if (!getItemFullPath(activePane, pos, fullPath, sizeof(fullPath)))
+    if (!getPreviewPathAt(activePane, pos, fullPath, sizeof(fullPath)))
     {
         return;
     }
@@ -935,7 +948,8 @@ void cFileManagerModule::refreshActionButtonLabels()
     const bool onFolder = hasItem && isFolderAt(activePane, pos);
     const bool onFile = hasItem && !onParent && !onFolder;
     const bool hasActionable = (p.selectionCount > 0) || (hasItem && !onParent);
-    const bool wavSelected = hasItem && isWavFileAt(activePane, pos);
+    char previewPath[kMaxFilePathLen + 1];
+    const bool wavSelected = hasItem && getPreviewPathAt(activePane, pos, previewPath, sizeof(previewPath));
     const bool viewableSelected = hasItem && isViewableFileAt(activePane, pos);
 
     for (uint8_t i = 0; i < 8; ++i)
@@ -1198,10 +1212,7 @@ void cFileManagerModule::handleEncoderOrArrows(int16_t delta, bool isEncoder)
     if (previewHeld)
     {
         stopFilePreview();
-        if (isWavFileAt(activePane, nextPos))
-        {
-            startFilePreview();
-        }
+        startFilePreview(); // plays only a wav or a project's preview
     }
 
     refreshBrowseUI();

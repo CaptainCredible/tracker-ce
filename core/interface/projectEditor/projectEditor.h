@@ -185,6 +185,20 @@ class cProjectEditor : public ModuleBase
     char* recentProjectNameList[kRecentProjectListLength];
     int recentProjectListPos = 0;
     void changeRecentListPos(int value);
+
+    // CE-CC: after a Save or Save As, "Record a new preview?": the pattern it starts at and its
+    // length, then No or Yes (fProjEdit.cpp, gProjEdit.cpp)
+    bool previewPromptActive = false;
+    bool previewPopupPending = false; // the question waits for the save's progress popup to go
+    bool previewRendering = false;
+    uint8_t previewPattern = 1;
+    uint8_t previewSeconds = 5;
+    uint8_t previewField = 0; // 0: pattern, 1: length
+    void openPreviewPrompt();
+    void closePreviewPrompt();
+    void showPreviewPrompt();
+    void changePreviewValue(int delta);
+    void startPreviewRender();
 };
 
 extern cProjectEditor projectEditor;

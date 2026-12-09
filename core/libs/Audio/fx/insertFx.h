@@ -7,9 +7,11 @@
 
 #if FEATURE_REALTIME_FX
 
+#include <cmath>
 #include <cstdint>
 
 #include "cassette.h"
+#include "lfo.h"
 
 namespace insertfx
 {
@@ -46,6 +48,9 @@ enum Type : uint8_t
     kFilter, // multimode: LP/HP/BP, 6/12/24 dB, clean (SVF), ladder or dirty
     kComb,   // feedback comb, + or -, on the slot's delay line
     kAsplode2, // punch-in only, on trial: Asplode looping from the press (fx/asplode2Engine)
+    kTwinBand, // a high pass and a low pass per side, each cutoff swept by its own LFO
+    kScSend,   // adds the channel to a sidechain bus (fx/sidechain), passes it on unchanged
+    kVocoder,  // the channel's sound (the modulator) shapes a sidechain bus's (the carrier)
     kTypeCount
 };
 
@@ -66,7 +71,15 @@ enum ParamFormat : uint8_t
     kFormatPercent, // 0..127 shown as a percentage
     kFormatInt,
     kFormatEnum,
+    kFormatHz,    // CE-CC: 0..127 is 20 Hz..20 kHz, logarithmic (hzOf)
+    kFormatLfoHz, // CE-CC: 0..127 is lfo::hz, 0.05..20 Hz
 };
+
+// CE-CC: kFormatHz's frequency
+inline float hzOf(float v)
+{
+    return 20.0f * std::exp2(v * (9.9657843f / 127.0f)); // 20 * 1000^(v/127)
+}
 
 constexpr int kParams = 16;
 constexpr int kSlots = 3;
@@ -119,6 +132,8 @@ struct State
     float param[kParams];
     uint8_t reverb; // pool entry + 1, 0 for none (managed by insertChannels)
     cassette::Machine tape; // kCassette; its tape is the delay line
+    lfo::Run twin[4];       // kTwinBand: its four LFOs (L HP, L LP, R HP, R LP)
+    uint32_t twinSeed[4];
 };
 static_assert(cassette::kTapeLength == kDelayLength, "the cassette's tape is the slot's delay line");
 
@@ -181,6 +196,50 @@ enum Asplode2Param : uint8_t
     kAsplode2Drift,
     kAsplode2ParamCount
 };
+// kTwinBand's parameters: the left side's ranges, the right side's, the four LFO rates, then the rest
+// (four to a page). Each cutoff sweeps between its MIN and MAX; a side's high pass and low pass swap
+// if they cross, so the band is never empty.
+enum TwinBandParam : uint8_t
+{
+    kTwinLhpMin,
+    kTwinLhpMax,
+    kTwinLlpMin,
+    kTwinLlpMax,
+    kTwinRhpMin,
+    kTwinRhpMax,
+    kTwinRlpMin,
+    kTwinRlpMax,
+    kTwinLhpRate,
+    kTwinLlpRate,
+    kTwinRhpRate,
+    kTwinRlpRate,
+    kTwinShape, // SINE, TRI, RANDOM (a smooth one)
+    kTwinPhase, // how far the right side's LFOs run ahead of the left's
+    kTwinSlope, // 12 or 24 dB/oct
+    kTwinMix,
+    kTwinBandParamCount
+};
+// The compressors' last parameter: OFF, or the sidechain bus their detector listens to.
+constexpr int kCompSidechain = 7, kLimitSidechain = 3, kGlueSidechain = 6, kFetSidechain = 5;
+enum ScSendParam : uint8_t
+{
+    kScSendBus, // SC1, SC2, SC3
+    kScSendLevel,
+    kScSendParamCount
+};
+enum VocoderParam : uint8_t
+{
+    kVocoderCarrier,  // SC1, SC2, SC3
+    kVocoderAttack,
+    kVocoderRelease,
+    kVocoderFormant,  // semitones the carrier's bands sit from the modulator's
+    kVocoderWidth,    // the bands' width (narrow .. wide)
+    kVocoderSibilant, // the modulator's highs let through, for S and T
+    kVocoderGain,
+    kVocoderMix,
+    kVocoderParamCount
+};
+constexpr int kVocoderBands = 16;
 enum TapeStopParam : uint8_t
 {
     kTapeStopTime,

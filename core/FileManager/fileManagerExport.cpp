@@ -140,8 +140,137 @@ bool cFileManager::exportSoundRenderSelection(char* filePath)
     return true;
 }
 
+//------------------------------------------------------------------------------------------------
+// CE-CC: the project's preview
+
+namespace
+{
+constexpr const char* kPreviewWavName = "preview.wav";
+constexpr const char* kPreviewSettingsName = "preview.cfg";
+
+// What was open before the preview played the song, put back after it.
+bool previewRestorePending = false;
+uint8_t previewRestorePattern = 1;
+uint8_t previewRestoreSongPos = 0;
+} // namespace
+
+// preview.cfg: "pattern=N" and "seconds=N" lines. Missing or out of range: pattern 1, 5 s.
+void cFileManager::readPreviewSettings(uint8_t& pattern, uint8_t& seconds)
+{
+    pattern = 1;
+    seconds = kPreviewSecondsDefault;
+
+    char path[PATCH_SIZE];
+    getCurrentProjectPathWithName(path, PATCH_SIZE - 16);
+    strcat(path, "/");
+    strcat(path, kPreviewSettingsName);
+    if (!fileSystem->exists(path))
+        return;
+
+    auto [isOpen, file] = fileSystem->openFile(path, FileSystem::FileOpenMode::kRead);
+    if (!isOpen)
+        return;
+    char text[64]{};
+    const int32_t n = fileSystem->readFile(text, sizeof(text) - 1, file);
+    fileSystem->closeFile(file);
+    text[n > 0 ? n : 0] = 0;
+
+    auto valueOf = [&text](const char* key) -> int
+    {
+        const char* at = strstr(text, key);
+        if (at == nullptr)
+            return -1;
+        at += strlen(key);
+        int v = 0;
+        bool any = false;
+        while (*at >= '0' && *at <= '9')
+        {
+            v = v * 10 + (*at++ - '0');
+            any = true;
+        }
+        return any ? v : -1;
+    };
+    const int p = valueOf("pattern=");
+    const int s = valueOf("seconds=");
+    if (p >= 1 && p <= PATTERN_INDEX_MAX)
+        pattern = static_cast<uint8_t>(p);
+    if (s >= kPreviewSecondsMin && s <= kPreviewSecondsMax)
+        seconds = static_cast<uint8_t>(s);
+}
+
+bool cFileManager::recordPreview(uint8_t pattern, uint8_t seconds)
+{
+    stopAutosave();
+
+    if (status != fmIdle && status != fmSavingProjectToWorkspace)
+        return false;
+    if (currentOperation != fmNoOperation && currentOperation != fmSaveWorkspaceProject)
+        return false;
+
+    const auto songPos = getPatternPosInSong(pattern);
+    if (!songPos.has_value())
+        return false;
+    seconds = seconds < kPreviewSecondsMin ? kPreviewSecondsMin
+              : seconds > kPreviewSecondsMax ? kPreviewSecondsMax
+                                             : seconds;
+
+    char folder[PATCH_SIZE];
+    getCurrentProjectPathWithName(folder, PATCH_SIZE - 16);
+    if (folder[0] == 0 || !fileSystem->exists(folder))
+        return false;
+
+    // the settings first, so the next save offers the same
+    char path[PATCH_SIZE];
+    snprintf(path, sizeof(path), "%s/%s", folder, kPreviewSettingsName);
+    {
+        auto [isOpen, file] = fileSystem->openFile(path, FileSystem::FileOpenMode::kWriteCreateNew);
+        if (isOpen)
+        {
+            char text[40];
+            const int n = snprintf(text, sizeof(text), "pattern=%d\nseconds=%d\n", pattern, seconds);
+            fileSystem->writeFile(text, n, file);
+            fileSystem->closeFile(file);
+        }
+    }
+
+    snprintf(path, sizeof(path), "%s/%s", folder, kPreviewWavName);
+    if (fileSystem->exists(path))
+        fileSystem->remove(path);
+
+    previewRestorePending = true;
+    previewRestorePattern = mtProject.values.actualPattern;
+    previewRestoreSongPos = mtProject.song.playlistPos;
+
+    exporter.setPreview(static_cast<uint8_t>(songPos.value()), seconds);
+    exporter.start(path, exportPreview);
+
+    // as a song export: the song's patterns load as it plays, and the progress popup shows
+    status = fmExportingSoundSong;
+    currentOperationStep = 0;
+    currentOperation = fmExportSound;
+    return true;
+}
+
 void cFileManager::exportSoundEnd()
 {
+    // CE-CC: after a preview, the pattern and song position that were open
+    if (previewRestorePending)
+    {
+        previewRestorePending = false;
+        if (mtProject.values.actualPattern != previewRestorePattern &&
+            loadWorkspacePatternNow(previewRestorePattern))
+        {
+            DISABLE_GLOBAL_INTERRUPTS();
+            setSongPos(previewRestoreSongPos);
+            sequencer.switchRamPatternsNow();
+            ENABLE_GLOBAL_INTERRUPTS();
+        }
+        else
+        {
+            setSongPos(previewRestoreSongPos);
+        }
+    }
+
     status = fmExportSoundEnd;
     currentOperationStep = 0;
     currentOperation = fmNoOperation;

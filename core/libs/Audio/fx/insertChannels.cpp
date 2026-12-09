@@ -1,4 +1,5 @@
 #include "insertChannels.h"
+#include "sidechain.h"
 
 #if FEATURE_REALTIME_FX
 
@@ -118,6 +119,7 @@ void initChannels()
             reset(ch.state[s]);
         }
     }
+    sidechain::init();
     asm volatile("dmb" ::: "memory"); // the state is written before the audio interrupt may use it
     channelsReady = true;
 }
@@ -212,7 +214,7 @@ bool widensStereo(const Channel& ch)
         return false;
     for (const Slot& s : ch.slot)
     {
-        if (s.type == kChorus || s.type == kReverb)
+        if (s.type == kChorus || s.type == kReverb || s.type == kTwinBand || s.type == kVocoder)
             return true;
         // Cassette widens when its second tape head is on (Stereo above 0).
         if (s.type == kCassette && s.params[kCassetteStereo] > 0)

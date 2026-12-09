@@ -98,6 +98,7 @@ class cFileManagerModule : public ModuleBase
     bool isWavFileAt(int paneIdx, int pos) const;
     bool isViewableFileAt(int paneIdx, int pos) const;
     bool getItemFullPath(int paneIdx, int pos, char* outPath, int outSize) const;
+    bool getPreviewPathAt(int paneIdx, int pos, char* outPath, int outSize) const;
     void openSelectedInViewer();
     void getActiveProjectPath(char* outPath, int outSize) const;
 

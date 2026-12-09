@@ -1,3 +1,4 @@
+#include "fx/sidechain.h"
 #include "mtAudioExport.h"
 #include "VoiceStreamManager.h"
 #include "fileManager.h"
@@ -63,6 +64,42 @@ void mtAudioExport::init(FileSystem* fileSystem)
     this->fileSystem = fileSystem;
 }
 
+void mtAudioExport::setPreview(uint8_t songPos, uint8_t seconds)
+{
+    previewSongPos = songPos;
+    previewBlocks = static_cast<uint32_t>(seconds * kAudioSampleRate / AUDIO_BLOCK_SAMPLES);
+}
+
+// CE-CC: counts a preview's block, fades the last of them out and ends the render at its length
+// (true then: the file is closed, nothing more may be written).
+bool mtAudioExport::previewBlockWritten(int16_t* block)
+{
+    if (selectedMode != exportPreview || renderFinished)
+        return false;
+
+    const uint32_t left = previewBlocks > previewBlocksDone ? previewBlocks - previewBlocksDone : 0;
+    if (left <= kPreviewFadeBlocks)
+    {
+        const float total = static_cast<float>(kPreviewFadeBlocks * AUDIO_BLOCK_SAMPLES);
+        float remaining = static_cast<float>(left * AUDIO_BLOCK_SAMPLES);
+        for (int a = 0; a < AUDIO_BLOCK_SAMPLES; a++)
+        {
+            const float gain = remaining > 0.0f ? remaining / total : 0.0f;
+            block[a * 2] = static_cast<int16_t>(block[a * 2] * gain);
+            block[a * 2 + 1] = static_cast<int16_t>(block[a * 2 + 1] * gain);
+            remaining -= 1.0f;
+        }
+    }
+
+    if (++previewBlocksDone >= previewBlocks)
+    {
+        lastSequenceStep = false;
+        finishRender();
+        return true;
+    }
+    return false;
+}
+
 void mtAudioExport::setOnLastStep()
 {
     sequencer.stop();
@@ -91,6 +128,7 @@ void mtAudioExport::setExternalSettings()
     {
             // @formatter:off
         case exportSongStems:
+        case exportPreview:
         case exportSong: sequencer.setOnSongEnd(cbkSetCurrentExporterOnLastStep); break;
         case exportPatternStems:
         case exportPattern:
@@ -170,6 +208,7 @@ void mtAudioExport::start(const char* path, uint8_t mode)
     buffersAfterStop = 0;
 
     renderFinished = false;
+    previewBlocksDone = 0;
 
     setExternalSettings();
 
@@ -188,7 +227,7 @@ void mtAudioExport::start(const char* path, uint8_t mode)
         switch (stemIdx)
         {
             case stem_master:
-                if (mode == exportPatternSelection)
+                if (mode == exportPatternSelection || mode == exportPreview)
                 {
                     sprintf(stemsPaths[stemIdx], "%s", path);
                 }
@@ -293,6 +332,7 @@ void mtAudioExport::runSequence()
             sendSelection();
             sequencer.playSelection();
             break;
+        case exportPreview: sequencer.playSongFromPosition(previewSongPos); break;
         default: sequencer.playPattern(); break;
     }
 }
@@ -314,6 +354,7 @@ bool mtAudioExport::isStemActive(int stemIdx)
         case enExportType::exportSong:
         case enExportType::exportPattern:
         case enExportType::exportPatternSelection:
+        case enExportType::exportPreview:
         {
             return stemIdx == stem_master;
         }
@@ -326,7 +367,8 @@ bool mtAudioExport::exportOnlyMaster()
 {
     return selectedMode == enExportType::exportSong ||
            selectedMode == enExportType::exportPattern ||
-           selectedMode == enExportType::exportPatternSelection;
+           selectedMode == enExportType::exportPatternSelection ||
+           selectedMode == enExportType::exportPreview;
 }
 
 void mtAudioExport::saveMasterBufferToSD(uint8_t closeFile)
@@ -625,6 +667,13 @@ void mtAudioExport::handleStem(uint8_t idx)
 
         bufferedBlocks[idx]++;
 
+        if (previewBlockWritten(writeBuff))
+        {
+            queue[ExportQueues::ExportChannels::kLeft]->freeBuffer();
+            queue[ExportQueues::ExportChannels::kRight]->freeBuffer();
+            return;
+        }
+
         if (idx == maxStemInCurrentExport && bufferedBlocks[idx] >= maxBlocksForStem)
         {
             // zrzut calego bufora na SD
@@ -700,6 +749,11 @@ void mtAudioExport::handleStem(uint8_t idx)
         memset(writeBuff, 0, sizeofAudioBlock);
 
         bufferedBlocks[idx]++;
+
+        if (previewBlockWritten(writeBuff))
+        {
+            return;
+        }
         if (idx == maxStemInCurrentExport && bufferedBlocks[idx] >= maxBlocksForStem)
         {
             // zrzut calego bufora na SD
@@ -735,6 +789,7 @@ void mtAudioExport::updateRender()
         voiceStreamManager.updateSynchronous();
 
         engine.update();
+        sidechain::nextBlock(); // CE-CC: as live (mtAudioEngine::updateAudioBuffers)
         artificial_isr();
 
         if (exportOnlyMaster())
@@ -854,6 +909,8 @@ uint8_t mtAudioExport::getProgress()
 
         case exportPatternSelection:
             return (!lastSequenceStep) ? sequencer.getPlaySelectionProgress() : 100;
+
+        case exportPreview: return previewBlocks ? previewBlocksDone * 100 / previewBlocks : 100;
 
             break;
         default:

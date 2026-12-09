@@ -377,7 +377,7 @@ void Interface::commonThingsUpdate()
                 case fmSavingProjectToWorkspace: break;
                 case fmSavingProjectToProjects: text_index = 11; break;
                 case fmLoadingPatternFromWorkspace: break;
-                case fmExportingSoundSong: text_index = 13; break;
+                case fmExportingSoundSong: text_index = exporter.isPreview() ? 25 : 13; break;
                 case fmExportingSoundSongStems: text_index = 14; break;
                 case fmExportingSoundPattern: text_index = 15; break;
                 case fmExportingSoundPatternStems: text_index = 16; break;

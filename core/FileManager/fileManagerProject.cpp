@@ -796,6 +796,15 @@ bool cFileManager::validateRecentListFile()
     return correct;
 }
 
+const char* cFileManager::getRecentProjectPath(int indexOnRecentList)
+{
+    if (indexOnRecentList < 0 || indexOnRecentList >= kRecentProjectListLength)
+    {
+        return "";
+    }
+    return externalRamRecentProjectsList.project[indexOnRecentList].fullPath;
+}
+
 bool cFileManager::openRecentProject(int indexOnRecentList)
 {
     assert(indexOnRecentList >= 0 && indexOnRecentList < kRecentProjectListLength);

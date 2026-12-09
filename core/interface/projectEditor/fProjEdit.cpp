@@ -120,8 +120,31 @@ static void makeMoveOnActiveList(int16_t moveDir);
 
 void cProjectEditor::update()
 {
+    // CE-CC: the preview prompt's question shares the popup with the save's progress, which closes
+    // just after the save ends and would take the question with it: show it once that has gone
+    if (previewPromptActive && previewPopupPending && !mtInterface.isFileManagerPopupShown())
+    {
+        previewPopupPending = false;
+        showPreviewPrompt();
+    }
+
     uint8_t managerStatus = newFileManager.getStatus();
-    if (managerStatus == fmExportSoundEnd)
+    if (managerStatus == fmExportSoundEnd && previewRendering)
+    {
+        // CE-CC: a preview is done: back to the File screen, not the Export one
+        previewRendering = false;
+        ip->unblockAllInputs();
+        newFileManager.clearStatus();
+        interfaceGlobals.refreshFileExplorer = true;
+        if (saveClockConfig > 0 && saveClockConfig < 3)
+        {
+            mtConfig.midi.clkIn = saveClockConfig;
+        }
+        saveClockConfig = 0;
+        setDefaultScreenFunct();
+        showDefaultScreen();
+    }
+    else if (managerStatus == fmExportSoundEnd)
     {
         PE->showExportWindow();
         PE->setExportWindowFuncts();
@@ -180,6 +203,10 @@ void cProjectEditor::update()
         else if (operation == exportModAfterSave)
         {
             functExportToMOD();
+        }
+        else if (operation == noOperationAfterSave)
+        {
+            openPreviewPrompt(); // CE-CC: a Save or Save As of its own
         }
 
         cleanupAfterSaveData();
@@ -283,6 +310,7 @@ void cProjectEditor::stop()
     currentBrowserMode = kNone;
     moduleRefresh = 0;
     refreshCover = 0;
+    previewPromptActive = false;
 }
 
 void cProjectEditor::setDefaultScreenFunct()
@@ -858,6 +886,29 @@ void cProjectEditor::openBrowser(BrowserMode mode)
                 };
             }
         }
+
+        // CE-CC: hold Preview to hear the project's preview.wav (recorded after a save)
+        // and on the Recent list; Preview Vol sets how loud.
+        static auto playProjectPreview = [](const char* folder)
+        {
+            const char* rel = folder[0] == '/' ? folder + 1 : folder;
+            char path[kMaxFilePathLen + 1]{};
+            if (rel[0] == 0 || !FileOpsWorker::joinPath(rel, "preview.wav", path, sizeof(path)) ||
+                !platform->getFileSystem()->exists(path))
+            {
+                return;
+            }
+            engine.getSdPlayer()->stop();
+            engine.getSdPlayer()->play(path, 0, MAX_16BIT);
+        };
+        cfg.previewVolumePane = true;
+        cfg.onPreviewStart = [](const std::string& fullPath) { playProjectPreview(fullPath.c_str()); };
+        cfg.onSecondaryPreviewStart = [](int index)
+        { playProjectPreview(newFileManager.getRecentProjectPath(index)); };
+        cfg.onPreviewStop = []()
+        {
+            engine.getSdPlayer()->stop();
+        };
 
         cfg.onConfirm = [](const std::string& fullPath)
         {
@@ -1819,6 +1870,13 @@ static void functSwitchModule(uint8_t button)
 //======================================================================================================================
 static void functLeft()
 {
+    if (PE->previewPromptActive)
+    {
+        PE->previewField = 0;
+        PE->showPreviewPrompt();
+        return;
+    }
+
     if (PE->keyboardManager.getState())
     {
         PE->keyboardManager.makeMove('a');
@@ -1855,6 +1913,13 @@ static void functLeft()
 
 static void functRight()
 {
+    if (PE->previewPromptActive)
+    {
+        PE->previewField = 1;
+        PE->showPreviewPrompt();
+        return;
+    }
+
     if (PE->keyboardManager.getState())
     {
         PE->keyboardManager.makeMove('d');
@@ -1873,6 +1938,12 @@ static void functRight()
 
 static void functUp()
 {
+    if (PE->previewPromptActive)
+    {
+        PE->changePreviewValue(1);
+        return;
+    }
+
     if (PE->keyboardManager.getState())
     {
         PE->keyboardManager.makeMove('w');
@@ -1890,6 +1961,12 @@ static void functUp()
 
 static void functDown()
 {
+    if (PE->previewPromptActive)
+    {
+        PE->changePreviewValue(-1);
+        return;
+    }
+
     if (PE->keyboardManager.getState())
     {
         PE->keyboardManager.makeMove('s');
@@ -2022,6 +2099,12 @@ static void functPads(uint8_t pad, uint8_t state, [[maybe_unused]] int16_t velo)
 
 static void functEncoder(int16_t value)
 {
+    if (PE->previewPromptActive)
+    {
+        PE->changePreviewValue(value);
+        return;
+    }
+
     if (PE->keyboardManager.getState())
     {
 #ifdef TRACKER_MINI
@@ -2062,5 +2145,147 @@ static void functMenu(uint8_t state)
     else if (state == buttonRelease)
     {
         mtMenuPopup.hideModulePopup(PE);
+    }
+}
+
+//===============================================================================================================
+// CE-CC: the preview prompt after a save
+
+namespace
+{
+// The song's patterns, each once, in pattern order; the prompt steps through them.
+int songPatterns(uint8_t* out)
+{
+    bool seen[PATTERN_INDEX_MAX + 1]{};
+    for (int pos = 0; pos < SONG_MAX && mtProject.song.playlist[pos] != 0; pos++)
+    {
+        seen[mtProject.song.playlist[pos]] = true;
+    }
+    int n = 0;
+    for (int p = 1; p <= PATTERN_INDEX_MAX; p++)
+    {
+        if (seen[p])
+            out[n++] = static_cast<uint8_t>(p);
+    }
+    return n;
+}
+} // namespace
+
+static void functPreviewPattern()
+{
+    PE->previewField = 0;
+    PE->showPreviewPrompt();
+}
+
+static void functPreviewLength()
+{
+    PE->previewField = 1;
+    PE->showPreviewPrompt();
+}
+
+static void functPreviewNo()
+{
+    PE->closePreviewPrompt();
+}
+
+static void functPreviewYes()
+{
+    PE->startPreviewRender();
+}
+
+void cProjectEditor::openPreviewPrompt()
+{
+    uint8_t patterns[PATTERN_INDEX_MAX];
+    const int count = songPatterns(patterns);
+    if (count == 0)
+    {
+        return;
+    }
+
+    newFileManager.readPreviewSettings(previewPattern, previewSeconds);
+    bool inSong = false;
+    for (int i = 0; i < count; i++)
+    {
+        inSong |= patterns[i] == previewPattern;
+    }
+    if (!inSong)
+    {
+        previewPattern = patterns[0];
+    }
+    previewField = 0;
+    previewPromptActive = true;
+    previewPopupPending = true;
+
+    ip->clearButtonsRange(interfaceButton0, interfaceButton7);
+    ip->setButtonObj(interfaceButton0, buttonPress, functPreviewPattern);
+    ip->setButtonObj(interfaceButton1, buttonPress, functPreviewLength);
+    ip->setButtonObj(interfaceButton6, buttonPress, functPreviewNo);
+    ip->setButtonObj(interfaceButton7, buttonPress, functPreviewYes);
+    showPreviewPrompt();
+}
+
+void cProjectEditor::closePreviewPrompt()
+{
+    previewPromptActive = false;
+    mtPopups.hideInfoPopup();
+    setDefaultScreenFunct();
+    showDefaultScreen();
+}
+
+void cProjectEditor::changePreviewValue(int delta)
+{
+    if (delta == 0)
+    {
+        return;
+    }
+    if (previewField == 0)
+    {
+        uint8_t patterns[PATTERN_INDEX_MAX];
+        const int count = songPatterns(patterns);
+        int at = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if (patterns[i] == previewPattern)
+                at = i;
+        }
+        at = clamp<int>(at + (delta > 0 ? 1 : -1), 0, count - 1);
+        previewPattern = patterns[at];
+    }
+    else
+    {
+        previewSeconds = static_cast<uint8_t>(clamp<int>(previewSeconds + (delta > 0 ? 1 : -1),
+                                                         cFileManager::kPreviewSecondsMin,
+                                                         cFileManager::kPreviewSecondsMax));
+    }
+    showPreviewPrompt();
+}
+
+void cProjectEditor::startPreviewRender()
+{
+    previewPromptActive = false;
+    mtPopups.hideInfoPopup();
+    setDefaultScreenFunct();
+    showDefaultScreen();
+
+    if (sequencer.isPlay())
+    {
+        sequencer.stop();
+    }
+    // rendered on the internal clock; put back when it is done
+    saveClockConfig = mtConfig.midi.clkIn;
+    mtConfig.midi.clkIn = 0;
+
+    if (newFileManager.recordPreview(previewPattern, previewSeconds))
+    {
+        previewRendering = true;
+        ip->blockAllInputs();
+    }
+    else
+    {
+        if (saveClockConfig > 0 && saveClockConfig < 3)
+        {
+            mtConfig.midi.clkIn = saveClockConfig;
+        }
+        saveClockConfig = 0;
     }
 }

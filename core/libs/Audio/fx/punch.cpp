@@ -289,6 +289,10 @@ Settings defaultSettings(Type type)
     {
         s.macroTarget = insertfx::kCombFreq;
     }
+    else if (type == insertfx::kTwinBand)
+    {
+        s.macroTarget = insertfx::kTwinMix;
+    }
     else if (type == insertfx::kOff || type >= insertfx::kTypeCount)
     {
         s.macroTarget = kTargetNone;

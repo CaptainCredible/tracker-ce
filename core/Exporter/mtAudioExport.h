@@ -15,6 +15,10 @@ enum enExportType
 
     exportPatternSelection,
 
+    // CE-CC: a project's preview: the master for a few seconds, the song played from a set slot,
+    // with a short fade at the end (setPreview() first)
+    exportPreview,
+
     exportTypesCount
 };
 
@@ -45,6 +49,10 @@ class mtAudioExport
     uint8_t getProgress();
     void setOnLastStep();
     uint32_t getRenderLength();
+
+    // CE-CC: what the next exportPreview plays: the song from songPos, seconds long
+    void setPreview(uint8_t songPos, uint8_t seconds);
+    bool isPreview() const { return selectedMode == exportPreview; }
 
     enum enStem
     {
@@ -103,6 +111,13 @@ class mtAudioExport
     int buffersAfterStop;
 
     bool renderFinished = false;
+
+    // CE-CC: exportPreview
+    uint8_t previewSongPos = 0;
+    uint32_t previewBlocks = 0;     // how many it renders
+    uint32_t previewBlocksDone = 0; // rendered so far
+    static constexpr uint32_t kPreviewFadeBlocks = (uint32_t)(0.3f * 44100.0f / AUDIO_BLOCK_SAMPLES); // 0.3 s
+    bool previewBlockWritten(int16_t* block); // true: the preview is finished
 
     static constexpr float kAudioSampleRate = 44100.0f;
 

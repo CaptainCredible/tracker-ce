@@ -462,7 +462,7 @@ bool cGlobalFileBrowser::isPackageMode() const
 
 bool cGlobalFileBrowser::hasPreviewVolumePane() const
 {
-    return config.mode == GlobalFileBrowserConfig::Mode::kLoadWav ||
+    return config.previewVolumePane || config.mode == GlobalFileBrowserConfig::Mode::kLoadWav ||
            config.mode == GlobalFileBrowserConfig::Mode::kSaveWav;
 }
 
@@ -1374,8 +1374,10 @@ void cGlobalFileBrowser::refreshBrowserScreen()
         display.setControlColors(label[1], display.getTheme().inactiveLabelsColors);
     }
 
-    bool previewAvailable = (focusedPane == FocusPane::kExplorer) && isSelectableItemSelected() &&
-                            (volPane || static_cast<bool>(config.onPreviewStart));
+    bool previewAvailable = ((focusedPane == FocusPane::kExplorer) && isSelectableItemSelected() &&
+                             (volPane || static_cast<bool>(config.onPreviewStart))) ||
+                            ((focusedPane == FocusPane::kSecondaryList) && secondaryList.length > 0 &&
+                             static_cast<bool>(config.onSecondaryPreviewStart));
     display.setControlText(label[2], "Preview");
     if (!previewAvailable)
     {
@@ -1490,6 +1492,7 @@ void cGlobalFileBrowser::handleLeftRight(int dir)
         }
         else if (focusedPane == FocusPane::kSecondaryList)
         {
+            stopFilePreview();
             focusedPane = FocusPane::kExplorer;
             refreshBrowserScreen();
         }
@@ -1560,8 +1563,13 @@ void cGlobalFileBrowser::handleEncoderOrArrows(int16_t delta, bool isEncoder)
         int newPos = clamp(secondaryListPos + step, 0, secondaryList.length - 1);
         if (newPos != secondaryListPos)
         {
+            stopFilePreview();
             secondaryListPos = newPos;
             refreshBrowserScreen();
+            if (buttons->isButtonPressed(interfaceButton2))
+            {
+                startFilePreview();
+            }
         }
         return;
     }
@@ -1691,6 +1699,15 @@ void cGlobalFileBrowser::handlePadInput(uint8_t pad, uint8_t state, int16_t velo
 
 void cGlobalFileBrowser::startFilePreview()
 {
+    if (focusedPane == FocusPane::kSecondaryList)
+    {
+        if (config.onSecondaryPreviewStart && secondaryListPos >= 0 && secondaryListPos < secondaryList.length)
+        {
+            config.onSecondaryPreviewStart(secondaryListPos);
+        }
+        return;
+    }
+
     if (focusedPane != FocusPane::kExplorer || !isSelectableItemSelected())
     {
         return;

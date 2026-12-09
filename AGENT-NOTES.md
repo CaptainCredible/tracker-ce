@@ -164,7 +164,57 @@ Ordinary insert types (any channel and the punch-in slots), appended after kFade
   Comb- (inverted feedback: odd harmonics an octave down), Freq 45 Hz-5 kHz, Feedback (to 0.97, wet
   scaled by sqrt(1 - fb), soft-clipped), Damp (low pass in the loop), Mix. Punch macro default: Freq.
 
-## Punch-in effects (since 1.1.24; two chains and Fade to Grey since 1.1.25; Asplode since 1.1.23)
+## Sidechain buses, SC Send, Vocoder (1.1.45)
+
+`fx/sidechain`: three stereo buses, SC1-SC3, double-buffered in EXTERNAL_RAM (6 KB). `nextBlock()`
+runs before every block's audio graph, live (`updateAudioBuffers`, after `punch::prepareBlock`) and in
+the offline render (`mtAudioExport::updateRender`, before `artificial_isr`); senders add to this
+block's half, receivers read the last block's, so it is always one block (2.9 ms) late whatever the
+graph's order, and a bus nobody sent to reads null. Inserts run in 128-sample blocks everywhere
+(voices, synth parts, punch).
+- **SC Send** (`kScSend`, Dynamics): BUS, LEVEL; adds the channel at its place in the chain, passes it on.
+- **Vocoder** (`kVocoder`, Motion): the channel is the modulator (as mono), CARRIER the bus. 16 TPT
+  band passes 110 Hz-7.5 kHz on each (unity peak), envelope followers (ATTACK 0.5-60 ms, RELEASE
+  5-800 ms), FORMANT shifts the carrier's bands +-12 st, WIDTH Q 12..1.5 (gain made up by sqrt Q),
+  SIBILANT adds the modulator above ~4.5 kHz, GAIN 0-24 dB, MIX. Stereo carrier, stereo out (counts as
+  widening). Its 244 floats of state live in the slot's delay line; `prepare()` zeroes `e.count` so the
+  bands are set up again. Host-tested: silent without the modulator, about the modulator's level with it.
+- **Compressors**: a last parameter SIDECHN (OFF, SC1-SC3): the detector listens to the bus (a silent
+  or unused bus: no gain reduction). Appended, so older inserts files load it as 0 = OFF.
+
+## TwinBand insert (1.1.44)
+
+Ported from the user's TwinBand plugin (`~/test/twinband`, a clean-room take on MultiLens). Ordinary
+insert type `kTwinBand`, appended after kAsplode2, family EQ. Per side a high pass then a low pass
+(TPT SVFs, one each for 12 dB, two for 24 dB with Butterworth Qs), each cutoff swept between its MIN
+and MAX (log) by its own LFO; a side's HP and LP swap if they cross. The plugin's 23 parameters are 16
+here: four ranges per side, four rates (`lfo::hz`), then one SHAPE for all (sine from MIN, triangle,
+or random = `lfo` meander), PHASE (the right LFOs' offset), SLOPE and MIX; no output gain. Cutoffs move
+every 32 samples. Two new ParamFormats show real values: `kFormatHz` (0..127 = 20 Hz-20 kHz, `hzOf`)
+and `kFormatLfoHz`. Counts as widening (a mono voice turns stereo). Punch macro default: MIX.
+The animation is the plugin's visualiser: left cutoff across, right up, the band rectangle with a
+trail; it runs the LFOs itself from the parameters (same shapes, not phase-locked to the audio).
+tools/animsim reads `hz()` / `lfoRate()` entries as 0..127.
+
+## Song previews (1.1.43)
+
+1.1.47: Open Project shows Preview Vol (`GlobalFileBrowserConfig::previewVolumePane`, the shared
+`mtConfig.general.previewVolume`) and plays a Recent entry's preview too (`onSecondaryPreviewStart`, the
+folder from `cFileManager::getRecentProjectPath`). The File Manager's Preview plays a selected folder's
+preview.wav (`cFileManagerModule::getPreviewPathAt`).
+
+After a Save or Save As of its own (`afterSaveOperation == noOperationAfterSave`), the File screen asks
+"Record a new preview?" with PATTERN (the song's patterns only) and LENGTH (1-30 s), No and Yes.
+Yes renders `preview.wav` into the project folder with the exporter's `exportPreview` mode: master
+only, `playSongFromPosition` at the pattern's first slot, stopped after the length with a 0.3 s fade
+(`previewBlockWritten`), or at the song's end. It runs as `fmExportingSoundSong` so song patterns load
+during the render and the progress popup shows ("Recording Preview"). Afterwards `exportSoundEnd`
+puts back the pattern and song position that were open; the MIDI clock is set to internal for the
+render and restored. Settings go in `preview.cfg` beside it. Project save only clears subfolders, so
+both survive later saves. Open Project: hold Preview (button 2) to play the selected project's
+`preview.wav` through the SD player (`onPreviewStart`). Not yet tested on the device.
+
+ two chains and Fade to Grey since 1.1.25; Asplode since 1.1.23)
 
 Two chains, PFX1 and PFX2, of three slots each, run in series (PFX1's slots, then PFX2's) on one bus
 (the armed perform tracks, post fader). Slots are numbered 0-5 (chain * 3 + slot) in `punch::`,

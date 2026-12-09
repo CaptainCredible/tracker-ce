@@ -507,6 +507,53 @@ void cProjectEditor::showKeyboard(const char* confirmButtonText)
     display.synchronizeRefresh();
 }
 
+// CE-CC: "Record a new preview?" with its pattern and length; the selected one turns with the encoder.
+void cProjectEditor::showPreviewPrompt()
+{
+    static char patternText[8];
+    static char secondsText[8];
+    snprintf(patternText, sizeof(patternText), "%d", previewPattern);
+    snprintf(secondsText, sizeof(secondsText), "%d s", previewSeconds);
+
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        display.setControlValue(label[i], 0);
+        display.setControlText(label[i], "");
+        display.setControlText2(label[i], "");
+        display.setControlColors(label[i], display.getTheme().activeButtonLabelsColors);
+    }
+
+    display.setControlValue(label[0], 1);
+    display.setControlValue(label[1], 1);
+    display.setControlText(label[0], "Pattern");
+    display.setControlText2(label[0], patternText);
+    display.setControlText(label[1], "Length");
+    display.setControlText2(label[1], secondsText);
+    display.setControlColors(label[previewField == 0 ? 0 : 1],
+                             display.getTheme().highlightedButtonLabelsColors);
+
+    display.setControlText(label[6], "No");
+    display.setControlText(label[7], "Yes");
+    display.setControlColors(label[6], display.getTheme().highlightedButtonLabelsColors);
+    display.setControlColors(label[7], display.getTheme().highlightedButtonLabelsColors);
+    display.setAddControlStyle(label[6], controlStyleBackground);
+    display.setAddControlStyle(label[7], controlStyleBackground);
+
+    mtPopups.showInfoPopup("Save a new preview audio file?",
+                           "Played by Preview in Open Project.");
+
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        display.setControlShow(label[i]);
+        display.refreshControl(label[i]);
+    }
+
+    display.setControlValue(bgLabel, 255);
+    display.refreshControl(bgLabel);
+
+    display.synchronizeRefresh();
+}
+
 void cProjectEditor::showSaveLastWindow()
 {
     for (uint8_t i = 0; i < 8; i++)

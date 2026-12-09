@@ -43,6 +43,8 @@ struct GlobalFileBrowserConfig
 
     std::function<void(const std::string& fullPath)> onPreviewStart;
     std::function<void()> onPreviewStop;
+    // CE-CC: show the Preview Vol pane (it always shows for the wav modes)
+    bool previewVolumePane = false;
     std::function<void(const std::string& fullPath, bool isSelectable)> onHighlightChange;
     std::function<void(uint8_t pad, uint8_t state, int16_t velo)> onPadEvent;
     std::function<std::string(const std::string& fullPath, bool isFolder, bool isPackage)>
@@ -63,6 +65,8 @@ struct GlobalFileBrowserConfig
     std::vector<std::string> secondaryListItems;
     int initialSecondaryIndex = 0;
     std::function<void(int index, const std::string& item)> onSecondaryConfirm;
+    // CE-CC: Preview held on the secondary list (stopped by onPreviewStop)
+    std::function<void(int index)> onSecondaryPreviewStart;
 
     std::string initialSelectedName = "";
     bool notifyHighlightOnOpen = true;

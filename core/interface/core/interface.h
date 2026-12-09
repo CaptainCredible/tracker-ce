@@ -80,6 +80,8 @@ class Interface
     void refreshStartScreen();
     void hideStartScreen();
     void destroyStartScreen();
+    // CE-CC: a file manager's progress popup is up (it shares the popup with info popups)
+    bool isFileManagerPopupShown() const { return fileManagerPopupState > 0; }
 
     void activateInterface();
     void activateNoSdScreen();

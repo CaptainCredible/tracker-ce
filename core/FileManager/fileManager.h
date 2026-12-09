@@ -217,6 +217,8 @@ class cFileManager
     bool openProject(char* path, char* name);
     bool importModAfterLoadNewProject(char* path, char* name);
     bool openRecentProject(int indexOnRecentList);
+    // CE-CC: the folder of the recent list's project idx ("" if none), as openRecentProject uses it
+    const char* getRecentProjectPath(int indexOnRecentList);
 
     bool saveProjectToWorkspace(bool forceSaveAll = false);
 
@@ -267,6 +269,12 @@ class cFileManager
     bool exportSound(uint8_t mode);
     bool exportSoundRenderSelection(char* filePath);
     bool exportSoundCancel();
+
+    // CE-CC: the project's preview (preview.wav in its folder, played by the Open Project browser):
+    // seconds of the song from pattern's first slot. Its settings are kept beside it (preview.cfg).
+    bool recordPreview(uint8_t pattern, uint8_t seconds);
+    void readPreviewSettings(uint8_t& pattern, uint8_t& seconds);
+    static constexpr uint8_t kPreviewSecondsMin = 1, kPreviewSecondsMax = 30, kPreviewSecondsDefault = 5;
     bool saveRecordedSound(char* dirPath,
                            char* fileName,
                            std::optional<int8_t> importSlot,
