@@ -153,6 +153,24 @@ bool setSlot(ChannelId id, int slotIdx, const Slot& slot, SetSlotResult* result)
             return false;
         }
     }
+    if (slot.type == kSmear)
+    {
+        int count = 0;
+        for (int c = 0; c < kChannelCount; c++)
+        {
+            for (int s = 0; s < kSlots; s++)
+            {
+                if ((c != id || s != slotIdx) && channels[c].slot[s].type == kSmear)
+                    count++;
+            }
+        }
+        if (count >= kSmearMax)
+        {
+            if (result)
+                *result = kSetSlotTooMany;
+            return false;
+        }
+    }
     bool ok = true;
     DISABLE_AUDIO_INTERRUPTS();
     Channel& ch = channels[id];
@@ -215,6 +233,8 @@ bool widensStereo(const Channel& ch)
     for (const Slot& s : ch.slot)
     {
         if (s.type == kChorus || s.type == kReverb || s.type == kTwinBand || s.type == kVocoder)
+            return true;
+        if (s.type == kGate && s.params[kGateShift] > 0) // the right side's pattern runs apart
             return true;
         // Cassette widens when its second tape head is on (Stereo above 0).
         if (s.type == kCassette && s.params[kCassetteStereo] > 0)

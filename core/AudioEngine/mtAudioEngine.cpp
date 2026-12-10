@@ -1,4 +1,5 @@
 #include "fx/sidechain.h"
+#include "fx/songClock.h"
 #include "mtAudioEngine.h"
 #include "Platform.h"
 #include "VoiceStreamManager.h"
@@ -330,6 +331,15 @@ void audioEngine::updateSdStream()
     voiceStreamManager.update();
 }
 
+AUDIO_CORE_RAM void updateSongClock()
+{
+    const auto* player = sequencer.ptrPlayer;
+    const float stepMs = sequencer.getStepPeriodMs();
+    const float rowsPerSample = stepMs > 0.0f ? 1000.0f / (stepMs * AUDIO_SAMPLE_RATE_EXACT) : 0.0f;
+    const float row = player->globalPos + (player->uStep > 0 ? (player->uStep - 1) / 48.0f : 0.0f);
+    songclock::update(row, rowsPerSample, player->isPlay);
+}
+
 AUDIO_CORE_RAM void audioEngine::updateAudioBuffers(void* left, void* right, int length)
 {
     (void)length;
@@ -337,6 +347,7 @@ AUDIO_CORE_RAM void audioEngine::updateAudioBuffers(void* left, void* right, int
     output.getStream()->setOutBuffers(left, right);
     punch::prepareBlock();
     sidechain::nextBlock(); // CE-CC: last block's sidechain sends become readable
+    updateSongClock();
     AudioStream::update_all();
 }
 

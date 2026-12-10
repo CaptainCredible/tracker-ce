@@ -1,5 +1,9 @@
 #include "insertFx.h"
 #include "sidechain.h"
+#include "songClock.h"
+#include "shifter.h"
+#include "speechChip.h"
+#include "smear.h"
 
 #if FEATURE_REALTIME_FX
 
@@ -8,6 +12,13 @@
 #include <cstring>
 
 #include "PolySynth/sdk/SynthVoiceSDK.h"
+
+#define CE_VOCODER 0 // the Vocoder's code, on ice (insertFx.h kVocoderEnabled)
+static_assert(CE_VOCODER == insertfx::kVocoderEnabled, "the Vocoder: both on or both off");
+static_assert(smear::kMemoryBytes == 2 * insertfx::kDelayLength * sizeof(float), "Smear lives on the delay line");
+static_assert(shifter::kMemoryBytes == 2 * insertfx::kDelayLength * sizeof(float) &&
+                speechchip::kMemoryBytes == 2 * insertfx::kDelayLength * sizeof(float),
+              "the Shifter and the SpeechChip live on the slot's delay line");
 
 namespace insertfx
 {
@@ -30,6 +41,38 @@ const char* const kTwinShapes[] = { "SINE", "TRI", "RANDOM" };
 const char* const kScBuses[] = { "SC1", "SC2", "SC3" };
 const char* const kScInputs[] = { "OFF", "SC1", "SC2", "SC3" };
 const char* const kTwinSlopes[] = { "12dB", "24dB" };
+const char* const kGateRates[] = { "1/32", "1/16", "1/8", "1/4" };
+constexpr float kGateRowsPerStep[] = { 0.5f, 1.0f, 2.0f, 4.0f };
+
+// The Trance Gate's patterns: x an open step, . a closed one.
+constexpr uint16_t gatePattern(const char* steps)
+{
+    uint16_t mask = 0;
+    for (int i = 0; i < 16; i++)
+        if (steps[i] == 'x')
+            mask = static_cast<uint16_t>(mask | (1u << i));
+    return mask;
+}
+const char* const kGatePatternNames[] = { "ALL",    "8THS",   "OFFBEAT", "TRANCE1", "TRANCE2", "GALLOP", "3-3-2",
+                                          "STUTTER", "SPARSE", "BROKEN",  "SYNCO",   "ROLL",    "CUSTOM" };
+const char* const kOffOn[] = { "OFF", "ON" };
+const char* const kShifterTracks[] = { "FAST", "BETTER" };
+const char* const kSpeechExcites[] = { "TRACK", "BUZZ", "NOISE" };
+const char* const kSpeechRates[] = { "7k", "11k", "22k" };
+const char* const kWaveTables[] = { "SAW", "PWM", "VOWEL", "SYNC", "ODDEVEN", "COMB" };
+constexpr uint16_t kGatePatterns[] = {
+    gatePattern("xxxxxxxxxxxxxxxx"), gatePattern("x.x.x.x.x.x.x.x."), gatePattern("..x...x...x...x."),
+    gatePattern("xx.xx.x.xx.xx.x."), gatePattern("x.xxx.xx.xx.x.xx"), gatePattern("x.xxx.xxx.xxx.xx"),
+    gatePattern("x..x..x.x..x..x."), gatePattern("xxxx....xx..x..."), gatePattern("x.....x.....x..."),
+    gatePattern("x.x..x.x..x.x.x."), gatePattern(".x.x.x.x.x.x.x.x"), gatePattern("x...x...x...xxxx"),
+};
+constexpr int kGatePatternCount = sizeof(kGatePatterns) / sizeof(kGatePatterns[0]);
+static_assert(sizeof(kGatePatternNames) / sizeof(kGatePatternNames[0]) == kGatePatternCount + 1,
+              "a name each, and CUSTOM");
+// literals in kDescs (tools/animsim reads them)
+static_assert(kGatePatternCount == kGateCustom, "the Gater's PATTERN: the presets, then CUSTOM (12)");
+static_assert(kDisperserMaxStages == 96, "the Disperser's STAGES goes up to 96");
+static_assert(6 * kDisperserMaxStages <= 2 * kDelayLength, "the Disperser's coefficients and states fit the delay line");
 
 constexpr ParamDesc pct(const char* l, int16_t d)
 {
@@ -147,11 +190,39 @@ const Desc kDescs[kTypeCount] = {
         lfoRate("R LP RATE", 28), list("SHAPE", 2, 0, kTwinShapes), pct("PHASE", 32),
         list("SLOPE", 1, 0, kTwinSlopes), pct("MIX", 127) } },
     { "SC Send", "SEND", kFamilyDynamics, kScSendParamCount,
-      { list("BUS", 2, 0, kScBuses), pct("LEVEL", 127) } },
+      { list("BUS", 2, 0, kScBuses), pct("LEVEL", 127), num("DRY", -60, 0, 0, "dB") } },
     { "Vocoder", "VOCO", kFamilyMotion, kVocoderParamCount,
       { list("CARRIER", 2, 0, kScBuses), pct("ATTACK", 20), pct("RELEASE", 45),
         num("FORMANT", -12, 12, 0, "st"), pct("WIDTH", 50), pct("SIBILANT", 30),
         num("GAIN", 0, 24, 12, "dB"), pct("MIX", 127) } },
+    { "NoiseRect", "NRCT", kFamilyDrive, kNoiseRectParamCount,
+      { pct("AMOUNT", 127), pct("THRESH", 0), pct("TONE", 100), num("LEVEL", -12, 12, 0, "dB"),
+        pct("MIX", 127) } },
+    // FREQ 72: about 1 kHz
+    { "Disperser", "DISP", kFamilyColour, kDisperserParamCount,
+      { num("STAGES", 1, 96, 8), hz("FREQ", 72), pct("SPREAD", 0), pct("PINCH", 50),
+        pct("MIX", 127) } },
+    { "Gater", "GATE", kFamilyDynamics, kGateParamCount,
+      { list("PATTERN", 12, 3, kGatePatternNames), list("RATE", 3, 1, kGateRates),
+        num("LENGTH", 1, 16, 16), pct("WIDTH", 96), pct("ATTACK", 10), pct("RELEASE", 20),
+        pct("DEPTH", 127), pct("ACCENT", 127), pct("SWING", 0), num("R SHIFT", 0, 15, 0),
+        num("STEP", 1, 16, 1), list("ON/OFF", 1, 1, kOffOn), num("BITS 1-8", 0, 255, 0),
+        num("BITS 9-16", 0, 255, 0) } },
+    { "Shifter", "SHFT", kFamilyMotion, kShifterParamCount,
+      { num("PITCH", -12, 12, 5, "st"), num("FINE", -50, 50, 0, "ct"), num("FORMANT", -12, 12, 0, "st"),
+        list("LOCK", 1, 0, kOffOn), pct("SLOPPY", 0), pct("MIX", 127),
+        list("TRACK", 1, 0, kShifterTracks) } },
+    // RATE 68: about 50 frames a second, as LPC-10's 44
+    { "Speek", "SPEK", kFamilyColour, kSpeechParamCount,
+      { list("EXCITE", 2, 0, kSpeechExcites), num("TUNE", -24, 24, 0, "st"), pct("RATE", 68),
+        num("BITS", 2, 8, 4), num("ORDER", 4, 16, 10), list("SR", 2, 0, kSpeechRates), pct("TONE", 100),
+        num("LEVEL", -12, 12, 0, "dB"), pct("MIX", 127) } },
+    { "Smear", "SMR", kFamilyColour, kSmearParamCount,
+      { pct("QUALITY", 80), pct("SMEAR", 40), pct("DIFFUSE", 0), hz("LOW", 0), hz("HIGH", 127), pct("MIX", 127) } },
+    // FREQ 31: about 110 Hz
+    { "WaveFilter", "WFLT", kFamilyEq, kWaveFilterParamCount,
+      { list("TABLE", 5, 0, kWaveTables), pct("SCAN", 0), hz("FREQ", 31), num("HARMS", 4, 32, 16),
+        pct("RESO", 64), num("STRETCH", -50, 50, 0), num("LEVEL", -12, 12, 0, "dB"), pct("MIX", 127) } },
 };
 
 using polysynth::sdk::fastPow2;
@@ -298,6 +369,84 @@ inline float biquad(const Biquad& q, float z[2], float x)
     return y;
 }
 
+// WaveFilter: harmonic k's level in the table at SCAN (0..1), f its frequency in Hz.
+float waveAmp(int table, float scan, int k, float f)
+{
+    const float kf = static_cast<float>(k);
+    switch (table)
+    {
+        case 1: // PWM: the pulse narrows from a square
+        {
+            const float width = 0.5f - 0.45f * scan;
+            return std::fabs(std::sin(3.1415927f * kf * width)) / kf;
+        }
+        case 2: // VOWEL: A, E, I, O, U's first two formants
+        {
+            static const float kF1[5] = { 800.0f, 400.0f, 270.0f, 450.0f, 325.0f };
+            static const float kF2[5] = { 1200.0f, 2000.0f, 2300.0f, 800.0f, 700.0f };
+            const float pos = scan * 3.999f;
+            const int v = static_cast<int>(pos);
+            const float t = pos - v;
+            const float f1 = kF1[v] + t * (kF1[v + 1] - kF1[v]), f2 = kF2[v] + t * (kF2[v + 1] - kF2[v]);
+            const float d1 = (f - f1) / (0.15f * f1), d2 = (f - f2) / (0.12f * f2);
+            return 1.0f / (1.0f + d1 * d1) + 0.7f / (1.0f + d2 * d2) + 0.02f;
+        }
+        case 3: // SYNC: a peak riding up the harmonics, as a synced oscillator's
+        {
+            const float d = kf - (1.0f + 11.0f * scan);
+            return (1.0f / (1.0f + 0.5f * d * d) + 0.1f) / std::sqrt(kf);
+        }
+        case 4: // ODDEVEN: from the odd harmonics to the even ones
+            return ((k & 1) ? 1.0f - scan : scan) / kf + 0.01f;
+        case 5: // COMB: notches walking through the harmonics
+            return std::fabs(std::cos(1.5707963f * (kf - 1.0f) * scan)) / std::sqrt(kf) + 0.01f;
+        default: // SAW: to a sine
+            return std::pow(kf, -(1.0f + 3.0f * scan));
+    }
+}
+
+// The peaks: per harmonic { b0, a1, a2, level } at the start of the delay line (a band pass with 0 dB
+// at its centre: b1 = 0, b2 = -b0); e.gain the makeup, so noise comes out about as loud as it went in.
+void prepareWaveFilter(State& e)
+{
+    const float* p = e.param;
+    const int table = static_cast<int>(p[kWaveTable]);
+    const float scan = p[kWaveScan] / 127.0f, f0 = hzOf(p[kWaveFreq]);
+    const int harms = static_cast<int>(p[kWaveHarms]);
+    const float q = lerpLog(2.0f, 80.0f, p[kWaveReso]);
+    const float stretch = 1.0f + 0.3f * p[kWaveStretch] / 50.0f;
+    float* c = e.delay;
+    float loudest = 0.0f;
+    for (int k = 1; k <= kWaveMaxHarms; k++)
+    {
+        float* h = c + 4 * (k - 1);
+        const float f = f0 * std::pow(static_cast<float>(k), stretch);
+        if (k > harms || f > kFs * 0.45f)
+        {
+            h[3] = 0.0f;
+            continue;
+        }
+        const float w = kTwoPi * f / kFs, al = std::sin(w) / (2.0f * q), a0 = 1.0f + al;
+        h[0] = al / a0;
+        h[1] = -2.0f * std::cos(w) / a0;
+        h[2] = (1.0f - al) / a0;
+        h[3] = waveAmp(table, scan, k, f);
+        loudest = std::fmax(loudest, h[3]);
+    }
+    float power = 0.0f; // of white noise through the peaks, as a share of what went in
+    for (int k = 1; k <= kWaveMaxHarms; k++)
+    {
+        float* h = c + 4 * (k - 1);
+        h[3] = loudest > 0.0f ? h[3] / loudest : 0.0f;
+        const float f = f0 * std::pow(static_cast<float>(k), stretch);
+        power += h[3] * h[3] * 3.1415927f * f / (q * kFs);
+    }
+    // the peaks overlap at low Q and add up louder than their powers say: measured on noise
+    const float overlap = std::fmin(1.75f, 0.48f * std::pow(q / 2.0f, 0.49f));
+    const float makeup = power > 0.0f ? overlap / std::sqrt(power) : 1.0f;
+    e.gain = (makeup > 60.0f ? 60.0f : makeup) * dbToGain(p[kWaveLevel]);
+}
+
 void prepare(State& e, const Slot& slot)
 {
     const Desc& d = describe(slot.type);
@@ -368,6 +517,27 @@ void prepare(State& e, const Slot& slot)
             break;
         case kChorus: // TONE: the wet one-pole low pass
             e.gain = 1.0f - std::exp(-kTwoPi * lerpLog(1500.0f, 18000.0f, p[5]) / kFs);
+            break;
+        case kWaveFilter:
+            if (e.delay)
+                prepareWaveFilter(e);
+            break;
+        case kDisperser: // the stages' all-pass coefficients, at the start of the delay line
+            if (e.delay)
+            {
+                const int stages = static_cast<int>(p[kDisperserStages]);
+                const float centre = hzOf(p[kDisperserFreq]);
+                const float octaves = 6.0f * p[kDisperserSpread] / 127.0f;
+                const float q = lerpLog(0.5f, 8.0f, p[kDisperserPinch]);
+                for (int i = 0; i < stages; i++)
+                {
+                    const float t = stages > 1 ? static_cast<float>(i) / (stages - 1) - 0.5f : 0.0f;
+                    const float f = clampf(centre * std::exp2(octaves * t), 20.0f, kFs * 0.45f);
+                    const float w = kTwoPi * f / kFs, al = std::sin(w) / (2.0f * q);
+                    e.delay[2 * i] = -2.0f * std::cos(w) / (1.0f + al);  // a1
+                    e.delay[2 * i + 1] = (1.0f - al) / (1.0f + al);      // a2
+                }
+            }
             break;
         default: break;
     }
@@ -1053,6 +1223,7 @@ void runTwinBand(State& e, float* l, float* r, uint32_t n)
     }
 }
 
+#if CE_VOCODER // on ice (insertFx.h kVocoderEnabled): set both to bring it back
 // CE-CC: the vocoder. 16 bands from 110 Hz to 7.5 kHz. The channel's sound (the modulator, as mono)
 // is split into them and each band's level followed; the carrier, from a sidechain bus, is split the
 // same way (FORMANT semitones up or down) and each of its bands sent out at the modulator's level for
@@ -1155,6 +1326,175 @@ void runVocoder(State& e, float* l, float* r, uint32_t n)
             r[i] = dryR + (wetR - dryR) * mix;
     }
 }
+#endif // CE_VOCODER
+
+namespace
+{
+// Noise Rect, after a SynthEdit patch: the wave's bottom half passes; above THRESH it is multiplied by
+// rectified white noise (AMOUNT blends that in), then a DC blocker takes out the offset it leaves.
+void runNoiseRect(State& e, float* l, float* r, uint32_t n)
+{
+    const float* p = e.param;
+    const float amount = p[kNoiseRectAmount] / 127.0f, thr = 0.5f * p[kNoiseRectThreshold] / 127.0f;
+    const float level = dbToGain(p[kNoiseRectLevel]), mix = p[kNoiseRectMix] / 127.0f;
+    const float a = 1.0f - std::exp(-kTwoPi * lerpLog(400.0f, 20000.0f, p[kNoiseRectTone]) / kFs);
+    const float norm = std::sqrt((2.0f - a) / a); // the low-passed noise back to white's level
+    constexpr float kDcPole = 0.9986f;            // about 10 Hz
+    float* ch[2] = { l, r };
+    for (int c = 0; c < 2; c++)
+    {
+        float* x = ch[c];
+        if (x == nullptr)
+            continue;
+        float noise = e.lp[c], x1 = e.hp[c], y1 = e.hold[c];
+        for (uint32_t i = 0; i < n; i++)
+        {
+            const float in = x[i];
+            float y = in;
+            noise += a * (lfo::random(e.count) - noise);
+            if (in > thr)
+            {
+                const float rect = std::min(2.0f, std::fabs(noise) * norm);
+                y = thr + (in - thr) * (1.0f - amount + amount * rect);
+            }
+            const float blocked = y - x1 + kDcPole * y1;
+            x1 = y;
+            y1 = blocked;
+            x[i] = mix * blocked * level + (1.0f - mix) * in;
+        }
+        e.lp[c] = noise;
+        e.hp[c] = x1;
+        e.hold[c] = y1;
+    }
+}
+
+// Disperser: up to 96 2nd-order all-passes in a row per side; coefficients (prepare) and states on the
+// delay line.
+void runDisperser(State& e, float* l, float* r, uint32_t n)
+{
+    if (e.delay == nullptr)
+        return;
+    const int stages = static_cast<int>(e.param[kDisperserStages]);
+    const float mix = e.param[kDisperserMix] / 127.0f;
+    const float* co = e.delay;
+    float* ch[2] = { l, r };
+    for (int c = 0; c < 2; c++)
+    {
+        float* x = ch[c];
+        if (x == nullptr)
+            continue;
+        float* z = e.delay + 2 * kDisperserMaxStages + c * 2 * kDisperserMaxStages;
+        for (uint32_t i = 0; i < n; i++)
+        {
+            const float in = x[i];
+            float v = in;
+            for (int s = 0; s < stages; s++)
+            {
+                const float a1 = co[2 * s], a2 = co[2 * s + 1];
+                float* zs = z + 2 * s;
+                const float y = a2 * v + zs[0];
+                zs[0] = a1 * (v - y) + zs[1];
+                zs[1] = v - a2 * y;
+                v = y;
+            }
+            x[i] = mix * v + (1.0f - mix) * in;
+        }
+    }
+}
+
+// The Trance Gate: the step under the song's position (songClock), its level from the pattern, eased
+// in and out by ATTACK and RELEASE.
+inline float gateTarget(uint16_t mask, int step, int length, float frac, float width, float accent)
+{
+    const int idx = ((step % length) + length) % length;
+    if ((mask & (1u << idx)) == 0 || frac >= width)
+        return 0.0f;
+    return idx % 4 == 0 ? 1.0f : accent;
+}
+
+void runWaveFilter(State& e, float* l, float* r, uint32_t n)
+{
+    if (e.delay == nullptr)
+        return;
+    const float* c = e.delay;
+    const float mix = e.param[kWaveMix] / 127.0f, gain = e.gain * mix;
+    const int harms = static_cast<int>(e.param[kWaveHarms]);
+    float* ch[2] = { l, r };
+    for (int s = 0; s < 2; s++)
+    {
+        float* x = ch[s];
+        if (x == nullptr)
+            continue;
+        float* z = e.delay + 4 * kWaveMaxHarms + s * 2 * kWaveMaxHarms;
+        for (uint32_t i = 0; i < n; i++)
+        {
+            const float in = x[i];
+            float y = 0.0f;
+            for (int k = 0; k < harms; k++)
+            {
+                const float* h = c + 4 * k;
+                if (h[3] <= 0.0f)
+                    continue;
+                float* zk = z + 2 * k;
+                const float v = h[0] * in + zk[0];
+                zk[0] = -h[1] * v + zk[1];
+                zk[1] = -h[0] * in - h[2] * v;
+                y += h[3] * v;
+            }
+            x[i] = gain * y + (1.0f - mix) * in;
+        }
+    }
+}
+
+void runGate(State& e, float* l, float* r, uint32_t n)
+{
+    const float* p = e.param;
+    const uint16_t mask = gateMask(e.p);
+    const float rowsPerStep = kGateRowsPerStep[static_cast<int>(p[kGateRate])];
+    const int length = static_cast<int>(p[kGateLength]);
+    const float width = std::max(0.05f, p[kGateWidth] / 127.0f);
+    const float atk = p[kGateAttack] / 127.0f, rel = p[kGateRelease] / 127.0f;
+    const float attack = coefFromMs(0.1f + 30.0f * atk * atk), release = coefFromMs(1.0f + 300.0f * rel * rel);
+    const float depth = p[kGateDepth] / 127.0f, accent = p[kGateAccent] / 127.0f;
+    const float swing = 0.45f * p[kGateSwing] / 127.0f;
+    const int shift = static_cast<int>(p[kGateShift]);
+    const float start = songclock::row() / rowsPerStep, perSample = songclock::rowsPerSample() / rowsPerStep;
+
+    float envL = e.env, envR = e.env2;
+    for (uint32_t i = 0; i < n; i++)
+    {
+        const float pos = start + perSample * i;
+        const float pair = std::floor(pos * 0.5f), inPair = pos - 2.0f * pair;
+        const bool second = inPair >= 1.0f + swing;
+        const float frac = second ? (inPair - 1.0f - swing) / (1.0f - swing) : inPair / (1.0f + swing);
+        const int step = 2 * static_cast<int>(pair) + (second ? 1 : 0);
+
+        const float tl = gateTarget(mask, step, length, frac, width, accent);
+        envL = tl + (tl > envL ? attack : release) * (envL - tl);
+        l[i] *= 1.0f - depth + depth * envL;
+        if (r != nullptr)
+        {
+            const float tr = shift == 0 ? tl : gateTarget(mask, step - shift, length, frac, width, accent);
+            envR = tr + (tr > envR ? attack : release) * (envR - tr);
+            r[i] *= 1.0f - depth + depth * envR;
+        }
+    }
+    e.env = envL;
+    e.env2 = envR;
+}
+} // namespace
+
+uint16_t gatePresetMask(int pattern)
+{
+    return pattern >= 0 && pattern < kGatePatternCount ? kGatePatterns[pattern] : 0;
+}
+
+uint16_t gateMask(const int16_t* params)
+{
+    if (params[kGatePattern] == kGateCustom)
+        return static_cast<uint16_t>((params[kGateBitsLo] & 0xFF) | (params[kGateBitsHi] & 0xFF) << 8);
+    return gatePresetMask(params[kGatePattern]);
+}
 
 void reset(State& e)
 {
@@ -1225,9 +1565,60 @@ void run(State& e, const Slot& slot, float* l, float* r, uint32_t n)
         case kComb: runComb(e, l, r, n); break;
         case kTwinBand: runTwinBand(e, l, r, n); break;
         case kScSend:
+        {
             sidechain::send(static_cast<int>(e.param[kScSendBus]), l, r, n, e.param[kScSendLevel] / 127.0f);
+            const float dry = e.param[kScSendDry];
+            if (dry < 0.0f)
+            {
+                const float g = dry <= -60.0f ? 0.0f : dbToGain(dry);
+                for (uint32_t i = 0; i < n; i++)
+                    l[i] *= g;
+                if (r != nullptr)
+                    for (uint32_t i = 0; i < n; i++)
+                        r[i] *= g;
+            }
             break;
-        case kVocoder: runVocoder(e, l, r, n); break;
+        }
+        case kVocoder:
+#if CE_VOCODER
+            runVocoder(e, l, r, n);
+#endif
+            break;
+        case kNoiseRect: runNoiseRect(e, l, r, n); break;
+        case kDisperser: runDisperser(e, l, r, n); break;
+        case kGate: runGate(e, l, r, n); break;
+        case kShifter:
+            if (e.delay)
+            {
+                const float* p = e.param;
+                const shifter::Params sp{ p[kShifterPitch] + p[kShifterFine] / 100.0f, p[kShifterFormant],
+                                          p[kShifterLock] > 0.5f, p[kShifterSloppy] / 127.0f,
+                                          p[kShifterMix] / 127.0f, p[kShifterTrack] > 0.5f };
+                shifter::process(e.delay, sp, l, r, n);
+            }
+            break;
+        case kSmear:
+            if (e.delay)
+            {
+                const float* p = e.param;
+                const smear::Params sp{ p[kSmearQuality] / 127.0f, p[kSmearAmount] / 127.0f, p[kSmearDiffuse] / 127.0f,
+                                        hzOf(p[kSmearLow]), hzOf(p[kSmearHigh]), p[kSmearMix] / 127.0f };
+                smear::process(e.delay, sp, l, r, n);
+            }
+            break;
+        case kWaveFilter: runWaveFilter(e, l, r, n); break;
+        case kSpeechChip:
+            if (e.delay)
+            {
+                const float* p = e.param;
+                const speechchip::Params sp{ static_cast<speechchip::Excite>(p[kSpeechExcite]), p[kSpeechTune],
+                                             lerpLog(10.0f, 200.0f, p[kSpeechRate]), static_cast<int>(p[kSpeechBits]),
+                                             static_cast<int>(p[kSpeechOrder]), static_cast<speechchip::Rate>(p[kSpeechSr]),
+                                             lerpLog(800.0f, 16000.0f, p[kSpeechTone]), dbToGain(p[kSpeechLevel]),
+                                             p[kSpeechMix] / 127.0f };
+                speechchip::process(e.delay, sp, l, r, n);
+            }
+            break;
         case kCassette:
             if (e.delay)
                 cassette::process(e.tape, e.delay, l, r, n);

@@ -49,8 +49,15 @@ enum Type : uint8_t
     kComb,   // feedback comb, + or -, on the slot's delay line
     kAsplode2, // punch-in only, on trial: Asplode looping from the press (fx/asplode2Engine)
     kTwinBand, // a high pass and a low pass per side, each cutoff swept by its own LFO
-    kScSend,   // adds the channel to a sidechain bus (fx/sidechain), passes it on unchanged
-    kVocoder,  // the channel's sound (the modulator) shapes a sidechain bus's (the carrier)
+    kScSend,   // adds the channel to a sidechain bus (fx/sidechain), passes it on at DRY
+    kVocoder,  // on ice (kVocoderEnabled): the channel's sound (the modulator) shapes a sidechain bus's
+    kNoiseRect, // the wave's top half becomes noise shaped by it, the bottom half stays
+    kDisperser, // a chain of all-pass filters: smears the phase, a hit becomes a chirp
+    kGate,      // Gater: a 16-step pattern in time with the song (fx/songClock)
+    kShifter,   // pitch and formant shifting (fx/shifter), on the slot's delay line
+    kSpeechChip, // an LPC speech chip (fx/speechChip), on the slot's delay line ("Speek")
+    kSmear,      // spectral blur and codec smudge (fx/smear, FFT), on the slot's delay line
+    kWaveFilter, // a bank of resonant peaks at a note's harmonics, shaped by a scanned wavetable
     kTypeCount
 };
 
@@ -152,6 +159,11 @@ enum CassetteParam : uint8_t
     kCassetteParamCount
 };
 
+// CE-CC: the Vocoder is on ice: not in the picker, and a slot that holds one (from a file) passes the
+// sound through. Its code is kept, behind CE_VOCODER in insertFx.cpp.
+constexpr bool kVocoderEnabled = false;
+inline bool isHidden(Type type) { return type == kVocoder && !kVocoderEnabled; }
+
 // Sets the slot to the type's default parameters.
 void setDefaults(Slot& slot, Type type);
 
@@ -225,6 +237,7 @@ enum ScSendParam : uint8_t
 {
     kScSendBus, // SC1, SC2, SC3
     kScSendLevel,
+    kScSendDry, // dB the channel passes on at (0: as it is, as in files from before it; -60: none)
     kScSendParamCount
 };
 enum VocoderParam : uint8_t
@@ -240,6 +253,98 @@ enum VocoderParam : uint8_t
     kVocoderParamCount
 };
 constexpr int kVocoderBands = 16;
+enum NoiseRectParam : uint8_t
+{
+    kNoiseRectAmount,    // the top half: as it was (0) .. all noise (127)
+    kNoiseRectThreshold, // where the top half starts (0: at 0)
+    kNoiseRectTone,      // the noise's colour: dark .. bright
+    kNoiseRectLevel,
+    kNoiseRectMix,
+    kNoiseRectParamCount
+};
+enum DisperserParam : uint8_t
+{
+    kDisperserStages, // 2nd-order all-passes in a row
+    kDisperserFreq,   // their centre
+    kDisperserSpread, // how far apart the stages' frequencies are (0: all at FREQ, the sharpest chirp)
+    kDisperserPinch,  // their Q
+    kDisperserMix,
+    kDisperserParamCount
+};
+constexpr int kDisperserMaxStages = 96;
+enum GateParam : uint8_t
+{
+    kGatePattern, // one of the preset patterns (insertFx.cpp kGatePatterns)
+    kGateRate,    // a step: 1/32, 1/16 (a row), 1/8, 1/4
+    kGateLength,  // the steps the pattern loops over
+    kGateWidth,   // how much of an on step is open
+    kGateAttack,
+    kGateRelease,
+    kGateDepth,   // how far a closed step goes down
+    kGateAccent,  // the level of the on steps off the beat (127: as loud as those on it)
+    kGateSwing,   // every second step late
+    kGateShift,   // the right side's pattern this many steps on (stereo)
+    kGateStep,    // the CUSTOM pattern's step ON/OFF shows and sets (1..16)
+    kGateStepOn,  // that step: OFF, ON (shown from the pattern; setting it makes the pattern CUSTOM)
+    kGateBitsLo,  // the CUSTOM pattern, steps 1-8 (a bit each), not shown on the page
+    kGateBitsHi,  // steps 9-16
+    kGateParamCount
+};
+constexpr int kGateCustom = 12; // PATTERN's last entry
+enum ShifterParam : uint8_t
+{
+    kShifterPitch,   // semitones
+    kShifterFine,    // cents
+    kShifterFormant, // semitones the formants move (from the pitch's when locked)
+    kShifterLock,    // OFF, ON: the formants move with the pitch
+    kShifterSloppy,  // the tracking slips: octave jumps, uneven grains
+    kShifterMix,
+    kShifterTrack,   // FAST, BETTER (steadier on mixes and basses, a little more CPU)
+    kShifterParamCount
+};
+enum SpeechChipParam : uint8_t
+{
+    kSpeechExcite, // TRACK (buzz at the input's pitch, noise when it has none), BUZZ (at TUNE), NOISE
+    kSpeechTune,   // semitones: moves the tracked pitch; BUZZ's from 110 Hz
+    kSpeechRate,   // frames a second, 10..200
+    kSpeechBits,   // the coefficients' resolution
+    kSpeechOrder,  // the filter's order
+    kSpeechSr,     // the chip's sample rate: 7k, 11k, 22k
+    kSpeechTone,   // the output's low pass
+    kSpeechLevel,
+    kSpeechMix,
+    kSpeechParamCount
+};
+enum SmearParam : uint8_t
+{
+    kSmearQuality, // hi-fi .. smudged: bands, level steps, quiet bins dropped, the top cut
+    kSmearAmount,  // SMEAR: how long the levels take to follow
+    kSmearDiffuse, // the phases scattered
+    kSmearLow,     // the range it works on; outside it passes untouched
+    kSmearHigh,
+    kSmearMix,
+    kSmearParamCount
+};
+enum WaveFilterParam : uint8_t
+{
+    kWaveTable,   // SAW, PWM, VOWEL, SYNC, ODDEVEN, COMB
+    kWaveScan,    // through the table's frames
+    kWaveFreq,    // the note the peaks are harmonics of
+    kWaveHarms,   // how many peaks
+    kWaveReso,    // their sharpness
+    kWaveStretch, // the harmonics pulled apart (+) or together (-), bell-like
+    kWaveLevel,
+    kWaveMix,
+    kWaveFilterParamCount
+};
+constexpr int kWaveMaxHarms = 32;
+// The Gater's pattern (a bit a step) from its parameters: a preset's, or the custom one.
+uint16_t gateMask(const int16_t* params);
+uint16_t gatePresetMask(int pattern);
+
+// CE-CC: the parameters the Inserts page shows (and the LFOs and macros can move): the Gater keeps
+// its custom pattern in two more.
+inline int shownParams(Type type, int count) { return type == kGate ? kGateBitsLo : count; }
 enum TapeStopParam : uint8_t
 {
     kTapeStopTime,

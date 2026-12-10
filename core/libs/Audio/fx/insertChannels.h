@@ -49,6 +49,7 @@ void initChannels();
 Channel& channel(ChannelId id);
 
 constexpr int kReverbPool = 4; // reverbs that can run at once (64 KB each)
+constexpr int kSmearMax = 4;    // CE-CC: Smears at once (each an FFT every 128 samples)
 
 enum SetSlotResult : uint8_t
 {
@@ -56,6 +57,7 @@ enum SetSlotResult : uint8_t
     kSetSlotNoReverb,   // the reverb pool is empty
     kSetSlotPunchOnly,  // Asplode, Tape stop and Fade to Grey only go in the punch-in slots
     kSetSlotPunchTaken, // ... and only once there (both chains together)
+    kSetSlotTooMany,    // CE-CC: kSmearMax Smears are in already
 };
 
 // UI side: replaces one slot (atomic with respect to the audio interrupt).

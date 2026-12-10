@@ -47,6 +47,13 @@ enum Effect
     kTwinBand,
     kScSend,
     kVocoder,
+    kNoiseRect,
+    kDisperser,
+    kGate,
+    kShifter,
+    kSpeechChip,
+    kSmear,
+    kWaveFilter,
 };
 
 constexpr float kTwoPi = 6.2831853f;
@@ -631,6 +638,308 @@ void drawVocoder(Canvas& c, State& s, const Input& in, float dt)
         c.set(70 + static_cast<int>(random(s) % 24), 2 + static_cast<int>(random(s) % 10), pal(kWhite));
 }
 
+// Noise Rect: a wave whose bottom half is clean and whose top half above THRESH breaks into noise.
+void drawNoiseRect(Canvas& c, State& s, const Input& in, float dt)
+{
+    (void)dt;
+    c.clear(pal(kBlack));
+    const int mid = kH / 2 + 4;
+    const float amp = 6.0f + 9.0f * (0.3f + 0.7f * in.level);
+    const float thr = in.p[1] * 0.5f * amp;
+    const float amount = in.p[0];
+    c.fill(0, mid, kW, 1, pal(kDarkGrey));
+    int last = mid;
+    for (int x = 0; x < kW; x++)
+    {
+        const float v = amp * sn(x / 32.0f - in.t * 0.5f);
+        float y = v;
+        bool noisy = false;
+        if (v > thr)
+        {
+            const float n = frand(s);
+            y = thr + (v - thr) * (1.0f - amount + amount * n * 1.6f);
+            noisy = amount > 0.05f;
+        }
+        const int py = mid - static_cast<int>(y);
+        c.line(x - 1, last, x, py, pal(noisy ? (in.p[2] > 0.5f ? kWhite : kLightGrey) : kOrange));
+        if (noisy && (random(s) & 3) == 0)
+            c.set(x, mid - static_cast<int>(v), pal(kDarkGrey)); // where the clean wave would be
+        last = py;
+    }
+}
+
+// Disperser: a hit smeared into a chirp. A click travels across, its frequencies spread out behind it
+// as far as STAGES says; PINCH sharpens it, SPREAD makes it sweep wider.
+void drawDisperser(Canvas& c, State& s, const Input& in, float dt)
+{
+    (void)s;
+    (void)dt;
+    c.clear(pal(kBlack));
+    const int mid = kH / 2;
+    const float stages = in.p[0];
+    const float pinch = in.p[3];
+    const float head = std::fmod(in.t * 40.0f, kW + 40.0f);
+    const float tail = 24.0f + 70.0f * stages; // the smear behind the click
+    int last = mid;
+    for (int x = 0; x < kW; x++)
+    {
+        const float d = head - x; // how far behind the click
+        float y = 0.0f;
+        int colour = kDarkGrey;
+        if (d >= 0.0f && d < tail)
+        {
+            const float u = d / tail;
+            // the chirp: high first, low later; the spread widens the sweep
+            const float freq = 0.5f + (1.0f + 2.0f * in.p[2]) * (1.0f - u) * (1.0f - u);
+            const float env = (1.0f - u * u) * (0.6f + 0.4f * in.level) * (0.7f + 0.3f * pinch);
+            y = 20.0f * env * sn(d * freq * 0.25f);
+            colour = u < 0.3f ? kWhite : u < 0.6f ? kLavender : kPurple;
+        }
+        const int py = mid - static_cast<int>(y);
+        c.line(x - 1, last, x, py, pal(colour));
+        last = py;
+    }
+    if (head < kW)
+        c.fill(static_cast<int>(head), mid - 12, 1, 24, pal(kYellow));
+}
+
+// Gater: the pattern's steps in a row, lit as the cursor passes (at 120 BPM: the animation does
+// not know the song's position). The right side's row is below it when R SHIFT is on.
+void drawGate(Canvas& c, State& s, const Input& in, float dt)
+{
+    (void)s;
+    (void)dt;
+    static const char* const kPatterns[] = {
+        "xxxxxxxxxxxxxxxx", "x.x.x.x.x.x.x.x.", "..x...x...x...x.", "xx.xx.x.xx.xx.x.",
+        "x.xxx.xx.xx.x.xx", "x.xxx.xxx.xxx.xx", "x..x..x.x..x..x.", "xxxx....xx..x...",
+        "x.....x.....x...", "x.x..x.x..x.x.x.", ".x.x.x.x.x.x.x.x", "x...x...x...xxxx",
+    };
+    c.clear(pal(kBlack));
+    const int pattern = static_cast<int>(in.p[0] * 12.0f + 0.5f); // 12: CUSTOM, from its bits
+    static const float kRowsPerStep[] = { 0.5f, 1.0f, 2.0f, 4.0f };
+    const float rowsPerStep = kRowsPerStep[static_cast<int>(in.p[1] * 3.0f + 0.5f)];
+    const int length = 1 + static_cast<int>(in.p[2] * 15.0f + 0.5f);
+    const int shift = static_cast<int>(in.p[9] * 15.0f + 0.5f);
+    const float depth = in.p[6], accent = in.p[7], width = in.p[3];
+    const int step = static_cast<int>(in.t * 8.0f / rowsPerStep); // 120 BPM: 8 rows a second
+    char custom[17];
+    const char* steps = custom;
+    if (pattern >= 12)
+    {
+        const int mask = static_cast<int>(in.p[12] * 255.0f + 0.5f) | static_cast<int>(in.p[13] * 255.0f + 0.5f) << 8;
+        for (int i = 0; i < 16; i++)
+            custom[i] = (mask >> i & 1) ? 'x' : '.';
+        custom[16] = 0;
+    }
+    else
+    {
+        steps = kPatterns[pattern < 0 ? 0 : pattern];
+    }
+    const int edit = static_cast<int>(in.p[10] * 15.0f + 0.5f); // the step ON/OFF sets
+    const int rows = shift > 0 ? 2 : 1;
+    for (int row = 0; row < rows; row++)
+    {
+        const int now = ((step - row * shift) % length + length) % length;
+        const int y0 = rows == 1 ? 14 : 6 + row * 20;
+        for (int i = 0; i < 16; i++)
+        {
+            const int x = i * 6;
+            const bool on = steps[i] == 'x' && i < length;
+            const int h = on ? (i % 4 == 0 ? 18 : 6 + static_cast<int>(12.0f * accent)) : 2;
+            const int y = y0 + 18 - h;
+            const int w = on ? 1 + static_cast<int>(4.0f * width) : 5;
+            if (i >= length)
+                c.fill(x, y0 + 16, 5, 2, pal(kNavy));
+            else if (i == now && on)
+                c.fill(x, y, w, h, pal(kWhite));
+            else if (on)
+                c.fill(x, y, w, h, pal(row == 0 ? kPink : kLavender));
+            else
+                c.fill(x, y, 5, h, pal(depth > 0.9f ? kDarkGrey : kLightGrey));
+            if (i == now)
+                c.fill(x, y0 + 20, 5, 1, pal(kYellow));
+            if (row == 0 && i == edit && pattern >= 12)
+                c.frame(x - 1, y0 - 1, 7, 20, pal(kGreen));
+        }
+    }
+}
+
+// Shifter: grains (bumps) laid down at the new pitch's spacing, as wide as the formant shift makes
+// them; PITCH and FORMANT as two sliders on the right, chained when LOCK is on.
+void drawShifter(Canvas& c, State& s, const Input& in, float dt)
+{
+    (void)s;
+    (void)dt;
+    c.clear(pal(kBlack));
+    const float pitch = (in.p[0] - 0.5f) * 24.0f + (in.p[1] - 0.5f);  // semitones
+    const bool lock = in.p[3] > 0.5f;
+    const float formant = (in.p[2] - 0.5f) * 24.0f + (lock ? pitch : 0.0f);
+    const float ratio = std::exp2(pitch / 12.0f), fmt = std::exp2(formant / 12.0f);
+    const float period = 16.0f; // the input's, in pixels
+    const float spacing = period / ratio, width = 2.0f * period / (fmt < 0.5f ? 0.5f : fmt > 2.0f ? 2.0f : fmt);
+    const float scroll = std::fmod(in.t * 20.0f, spacing);
+    const int base = 40;
+    const float amp = 10.0f + 16.0f * in.level;
+    const float slop = in.p[4];
+    for (int g = -4; g < 14; g++)
+    {
+        const float x0 = g * spacing - scroll + slop * 4.0f * sn(g * 0.37f + in.t * 0.9f);
+        const int colour = g % 2 == 0 ? kOrange : kYellow;
+        int last = base;
+        for (int k = 0; k <= static_cast<int>(width); k++)
+        {
+            const float u = k / width;
+            const float h = sn(u * 0.5f);
+            const int x = static_cast<int>(x0 + k), y = base - static_cast<int>(amp * h * h);
+            if (x >= 0 && x < 70)
+                c.line(x - 1, last, x, y, pal(colour));
+            last = y;
+        }
+    }
+    c.fill(0, base + 1, 70, 1, pal(kDarkGrey));
+    // the sliders
+    auto slider = [&](int x, float semis, const char* name) {
+        c.fill(x + 2, 6, 1, 32, pal(kDarkGrey));
+        const int y = 22 - static_cast<int>(semis / 12.0f * 15.0f);
+        c.fill(x, y < 6 ? 6 : y > 37 ? 37 : y, 5, 2, pal(kWhite));
+        c.text(name, x, 40, pal(kLightGrey));
+    };
+    slider(76, pitch, "P");
+    slider(88, formant, "F");
+    if (lock)
+        c.fill(81, 21, 7, 1, pal(kGreen));
+}
+
+// SpeechChip: the filter as a chip would hold it: ORDER bars, each to BITS levels, a new set each
+// frame (RATE); the buzz's pulses tick along the bottom.
+void drawSpeechChip(Canvas& c, State& s, const Input& in, float dt)
+{
+    (void)s;
+    (void)dt;
+    c.clear(pal(kBlack));
+    const int order = 4 + static_cast<int>(in.p[4] * 12.0f + 0.5f);
+    const int bits = 2 + static_cast<int>(in.p[3] * 6.0f + 0.5f);
+    const int levels = 1 << bits;
+    const float frameRate = 10.0f * std::exp2(in.p[2] * 4.32f); // 10..200 Hz, slowed for the eye
+    const int frame = static_cast<int>(in.t * frameRate * 0.25f);
+    const int w = 84 / order;
+    for (int i = 0; i < order; i++)
+    {
+        // a vowel-ish shape that moves frame to frame, held between frames
+        const uint32_t h = hash(static_cast<uint32_t>(frame) * 131u + static_cast<uint32_t>(i) * 7u);
+        float v = 0.5f + 0.35f * sn(frame * 0.13f + i * 0.21f) * (0.4f + 0.6f * in.level) + ((h & 255) / 255.0f - 0.5f) * 0.2f;
+        v = clamp01(v);
+        const int q = static_cast<int>(v * (levels - 1) + 0.5f);
+        const int hgt = 2 + q * 30 / (levels - 1);
+        const int x = 6 + i * w;
+        c.fill(x, 36 - hgt, w - 1, hgt, pal(i < 2 ? kGreen : kDarkGreen));
+        c.fill(x, 36 - hgt, w - 1, 1, pal(kWhite));
+    }
+    // the excitation: buzz pulses, or noise specks
+    const bool noise = in.p[0] > 0.75f;
+    for (int x = 0; x < kW; x += 2)
+    {
+        if (noise)
+        {
+            if ((hash(static_cast<uint32_t>(x) + static_cast<uint32_t>(in.t * 25.0f) * 977u) & 3) == 0)
+                c.set(x, 42 + static_cast<int>(hash(static_cast<uint32_t>(x) * 3u + static_cast<uint32_t>(in.t * 25.0f)) % 4), pal(kLightGrey));
+        }
+        else if ((x + static_cast<int>(in.t * 40.0f)) % 12 == 0)
+        {
+            c.fill(x, 40, 1, 6, pal(kYellow));
+        }
+    }
+    c.fill(0, 46, kW, 1, pal(kDarkGrey));
+}
+
+// Smear: a spectrum whose bars are grouped, stepped and thinned as QUALITY drops, and that follows the
+// sound slowly as SMEAR rises (a trail behind). LOW..HIGH marked below.
+void drawSmear(Canvas& c, State& s, const Input& in, float dt)
+{
+    c.clear(pal(kBlack));
+    const float q = in.p[0], smear = in.p[1];
+    const int group = 1 + static_cast<int>(q * q * 5.0f + 0.5f);
+    const int steps = 2 + static_cast<int>((1.0f - q) * 22.0f);
+    const float follow = 1.0f - 0.97f * smear * (2.0f - smear);
+    constexpr int kBars = 48;
+    float* level = &s.f[kMisc];
+    for (int b = 0; b < kBars; b += group)
+    {
+        // a moving, roughly pink spectrum, louder with the input
+        const float x = b / static_cast<float>(kBars);
+        float target = (0.9f - 0.6f * x) * (0.5f + 0.5f * sn(in.t * 1.3f + x * 3.0f + 0.5f * sn(in.t * 0.7f + x * 7.0f)));
+        target *= 0.4f + 0.6f * in.level;
+        level[b] += (target - level[b]) * clamp01(follow * dt * 25.0f);
+        float v = clamp01(level[b]);
+        v = std::floor(v * steps) / steps;
+        if (v < q * 0.25f)
+            v = 0.0f; // the quiet bands dropped
+        const int h = static_cast<int>(v * 38.0f);
+        const bool inside = x >= in.p[3] && x <= in.p[4];
+        const int colour = !inside ? kDarkGrey : q > 0.66f ? kPeach : q > 0.33f ? kPink : kLavender;
+        c.fill(b * 2, 42 - h, group * 2 - 1, h, pal(colour));
+        if (h > 0 && smear > 0.2f)
+            c.fill(b * 2, 42 - h - 2, group * 2 - 1, 1, pal(kDarkGrey)); // the trail
+    }
+    c.fill(0, 44, kW, 1, pal(kDarkGrey));
+    c.fill(static_cast<int>(in.p[3] * kW), 44, static_cast<int>((in.p[4] - in.p[3]) * kW) + 1, 1, pal(kLightGrey));
+}
+
+// WaveFilter: the peaks at the note's harmonics, as tall as the table says at SCAN; RESO thins them.
+void drawWaveFilter(Canvas& c, State& s, const Input& in, float dt)
+{
+    (void)s;
+    (void)dt;
+    c.clear(pal(kBlack));
+    const int table = static_cast<int>(in.p[0] * 5.0f + 0.5f);
+    const float scan = clamp01(in.p[1] + 0.03f * sn(in.t * 0.4f));
+    const int harms = 4 + static_cast<int>(in.p[3] * 28.0f + 0.5f);
+    const float stretch = 1.0f + 0.3f * (in.p[5] * 2.0f - 1.0f);
+    const float width = 1.0f + 3.0f * (1.0f - in.p[4]);
+    float amp[32];
+    float loudest = 0.0f;
+    for (int k = 1; k <= harms; k++)
+    {
+        const float kf = static_cast<float>(k);
+        float a;
+        switch (table)
+        {
+            case 1: a = std::fabs(sn(0.5f * kf * (0.5f - 0.45f * scan))) / kf; break;
+            case 2:
+            {
+                const float f = kf * 110.0f, f1 = 800.0f - 500.0f * scan, f2 = 1200.0f + 1000.0f * sn(scan * 0.5f);
+                const float d1 = (f - f1) / (0.15f * f1), d2 = (f - f2) / (0.12f * f2);
+                a = 1.0f / (1.0f + d1 * d1) + 0.7f / (1.0f + d2 * d2) + 0.02f;
+                break;
+            }
+            case 3:
+            {
+                const float d = kf - (1.0f + 11.0f * scan);
+                a = (1.0f / (1.0f + 0.5f * d * d) + 0.1f) / std::sqrt(kf);
+                break;
+            }
+            case 4: a = ((k & 1) ? 1.0f - scan : scan) / kf + 0.01f; break;
+            case 5: a = std::fabs(sn(0.25f + 0.25f * (kf - 1.0f) * scan)) / std::sqrt(kf) + 0.01f; break;
+            default: a = std::pow(kf, -(1.0f + 3.0f * scan)); break;
+        }
+        amp[k - 1] = a;
+        loudest = a > loudest ? a : loudest;
+    }
+    const float wobble = 0.85f + 0.15f * in.level;
+    for (int k = 1; k <= harms; k++)
+    {
+        // a log axis: 1..32 harmonics across the window
+        const float x = 4.0f + 88.0f * std::log2(std::pow(static_cast<float>(k), stretch)) / 5.0f;
+        if (x > kW - 2)
+            break;
+        const float v = amp[k - 1] / loudest * wobble;
+        const int h = 2 + static_cast<int>(v * 38.0f);
+        const int colour = v > 0.66f ? kWhite : v > 0.33f ? kGreen : kDarkGreen;
+        c.fill(static_cast<int>(x - width * 0.5f), 44 - h, static_cast<int>(width), h, pal(colour));
+    }
+    c.fill(0, 44, kW, 1, pal(kDarkGrey));
+}
+
 void drawComb(Canvas& c, State& s, const Input& in, float dt)
 {
     (void)s;
@@ -975,6 +1284,13 @@ void render(Canvas& c, State& s, const Input& in)
         case kTwinBand: drawTwinBand(c, s, in, dt); break;
         case kScSend: drawScSend(c, s, in, dt); break;
         case kVocoder: drawVocoder(c, s, in, dt); break;
+        case kNoiseRect: drawNoiseRect(c, s, in, dt); break;
+        case kDisperser: drawDisperser(c, s, in, dt); break;
+        case kGate: drawGate(c, s, in, dt); break;
+        case kShifter: drawShifter(c, s, in, dt); break;
+        case kSpeechChip: drawSpeechChip(c, s, in, dt); break;
+        case kSmear: drawSmear(c, s, in, dt); break;
+        case kWaveFilter: drawWaveFilter(c, s, in, dt); break;
         default: drawOff(c, s, in); break;
     }
 

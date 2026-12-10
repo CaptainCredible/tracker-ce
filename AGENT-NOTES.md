@@ -164,6 +164,70 @@ Ordinary insert types (any channel and the punch-in slots), appended after kFade
   Comb- (inverted feedback: odd harmonics an octave down), Freq 45 Hz-5 kHz, Feedback (to 0.97, wet
   scaled by sqrt(1 - fb), soft-clipped), Damp (low pass in the loop), Mix. Punch macro default: Freq.
 
+## Smear, WaveFilter, Shifter TRACK (1.1.53)
+
+- fx/fft: a 512-point real FFT (a 256-point complex radix 2 and the split), twiddles in fftTables.h
+  (generated, const: flash). forward packs bins 0 and N/2 into data[0], data[1].
+- Smear (kSmear, fx/smear): mono, 512-point frames every 128 samples, periodic Hann in and out (from the
+  FFT table: the 4x overlap sums to exactly 1.5), 512 samples of latency. Per bin: the level smoothed over
+  frames (SMEAR); QUALITY groups bins (sharing their power), rounds levels (up to 9 dB steps, fast
+  log2/exp2), drops bins below a floor under the loudest, cuts above 20 kHz down to 5 kHz. DIFFUSE turns
+  the phases (the FFT's sin/cos table). LOW..HIGH: bins outside pass. Its state (in, out, work, levels)
+  fills most of the delay line. At most kSmearMax (4) at once: setSlot refuses kSetSlotTooMany.
+- WaveFilter (kWaveFilter): up to 32 parallel RBJ band passes (0 dB peak) at FREQ x k^stretch, levels
+  from a built-in table at SCAN (waveAmp), normalised to the loudest. Makeup: 1 / sqrt(white noise's
+  power through the peaks), times a measured overlap factor min(1.75, 0.48 (Q/2)^0.49), capped at 60.
+  Coefficients and states on the delay line; prepareWaveFilter on a parameter change.
+- Shifter TRACK BETTER: YIN on a 192-point, 8-sample-averaged copy (Memory.low), threshold 0.15, a 768-sample
+  refine, the median of the last three periods, the pitch held through 3 unpitched looks.
+
+## Shifter, SpeechChip, Disperser 96 stages (1.1.51)
+
+Both new effects keep all their state in the slot's delay line (8 KB, zeroed by reset), as a struct
+(`Memory` in fx/shifter.cpp and fx/speechChip.cpp, static_asserts on the size).
+- Shifter (kShifter): TD-PSOLA on the input as mono. An int16 ring of 3072 samples (70 ms), YIN every
+  other block on every 4th sample (11 kHz, periods 40..700 samples), refined at the full rate. Grains are
+  two periods long (Hann, Bhaskara's sine), centred on marks a period apart in the input, laid down
+  period / ratio apart; read at the formant ratio (0.5..2, clamped) they move the formants. LOCK: the
+  formant ratio includes the pitch's. Unpitched: fixed 300-sample grains at the latest input. SLOPPY:
+  uneven spacing, slower tracking, and over 50% the deepest dip anywhere (octave jumps). Output scaled
+  by sqrt(formant / ratio): between a smooth sound's and a voice's right level.
+- Speek (kSpeechChip, "SpeechChip" until 1.1.52): the input averaged down to 7.35/11/22 kHz (SR) and pre-emphasised (0.9375)
+  into a float ring of 1024; each frame (RATE 10..200 Hz), a 23 ms Hann-windowed autocorrelation,
+  Levinson-Durbin to ORDER reflection coefficients, each quantised to BITS in its arcsine; the level from
+  the quantised prediction gain. Excitation: pulses (sqrt(period) each: unit power) at the tracked pitch
+  (YIN at 5.5-7.4 kHz; noise when unvoiced) or at 110 Hz + TUNE (BUZZ), or noise. Lattice synthesis,
+  de-emphasis, held between chip samples (the aliasing is wanted), TONE low pass.
+- Disperser: up to 96 all-passes (6 x 96 floats of coefficients and states).
+
+## Vocoder on ice, Gater custom pattern, Disperser 48 stages (1.1.50)
+
+The Vocoder doesn't work well enough: `insertfx::kVocoderEnabled` false and `CE_VOCODER` 0 in insertFx.cpp
+(both, a static_assert ties them). Its type stays (append only); `isHidden()` keeps it out of the picker
+(`pickerCount` in masterInserts.cpp), and a slot that holds one passes the sound through.
+Gater (was Trance Gate): PATTERN 12 is CUSTOM, its 16 steps in BITS 1-8 / BITS 9-16 (params 12, 13),
+which the page doesn't show: `shownParams()` (pages, LFO and macro targets). STEP picks a step;
+ON/OFF shows that step of the pattern playing (`gateStepOn`, not the stored value) and setting it copies
+a preset into CUSTOM first (`setGateStep`). `gateMask(params)` gives the pattern playing.
+Disperser: up to 48 all-passes (coefficients at delay[0..96), states after).
+
+## SC Send DRY (1.1.49)
+
+SC Send's third parameter DRY (-60..0 dB, -60 shown and run as OFF) sets what the channel passes on,
+after the send. 0 dB is full, so a file from before it (params[2] = 0) plays as it did.
+
+## Noise Rect, Disperser, Trance Gate (1.1.48)
+
+Types kNoiseRect, kDisperser, kGate (append only). Noise Rect keeps its noise filter and DC blocker in
+`e.lp/e.hp/e.hold`, its noise seed in `e.count`. Disperser: up to 24 RBJ all-passes per side, coefficients
+(prepare) at `e.delay[0..48)`, states after them; no delay line → passes through. Trance Gate reads
+`fx/songClock`: the sequencer's row (globalPos + (uStep-1)/48) and rows per sample from
+`getStepPeriodMs`, set once a block by `updateSongClock()` (mtAudioEngine, also in the offline render).
+Playing, the clock follows the sequencer (jumps over half a row resync, else 10% a block); stopped, it
+free-runs at the tempo. A step is 1/32..1/4 (a row is a 1/16). Patterns are 16-bit masks in insertFx.cpp
+`kGatePatterns`, mirrored as strings in animEffects.cpp drawGate (keep them in step). R SHIFT > 0 makes the
+channel stereo (widensStereo). kDescs uses literals (tools/animsim parses them), guarded by static_asserts.
+
 ## Sidechain buses, SC Send, Vocoder (1.1.45)
 
 `fx/sidechain`: three stereo buses, SC1-SC3, double-buffered in EXTERNAL_RAM (6 KB). `nextBlock()`

@@ -124,7 +124,8 @@ int punchTargets(uint8_t type, bool withEnvelope, bool withWet, uint8_t* out)
 {
     int n = 0;
     const insertfx::Desc& d = insertfx::describe(static_cast<insertfx::Type>(type));
-    for (int p = 0; p < d.count; p++)
+    const int shown = insertfx::shownParams(static_cast<insertfx::Type>(type), d.count);
+    for (int p = 0; p < shown; p++)
         out[n++] = static_cast<uint8_t>(p);
     if (withWet)
         out[n++] = punch::kTargetWet;
@@ -260,20 +261,28 @@ int toBar(float peak)
 
 // Effect types in picker order: grouped by family, then by ID; Cassette comes last, after Reverb,
 // so the big + key reaches it in one press (Off is first, for the big - key).
+// Effects on ice (insertfx::isHidden) are left out. SC Send comes straight after Off (only the order
+// here: slots store the type).
 insertfx::Type pickerOrder[insertfx::kTypeCount];
+int pickerCount = 0;
 
 void buildPickerOrder()
 {
     int n = 0;
+    pickerOrder[n++] = insertfx::kOff;
+    pickerOrder[n++] = insertfx::kScSend;
     for (int f = 0; f < insertfx::kFamilyCount; f++)
     {
         for (int t = 0; t < insertfx::kTypeCount; t++)
         {
-            if (t != insertfx::kCassette && insertfx::describe(static_cast<insertfx::Type>(t)).family == f)
-                pickerOrder[n++] = static_cast<insertfx::Type>(t);
+            const auto type = static_cast<insertfx::Type>(t);
+            if (t != insertfx::kOff && t != insertfx::kScSend && t != insertfx::kCassette && !insertfx::isHidden(type) &&
+                insertfx::describe(type).family == f)
+                pickerOrder[n++] = type;
         }
     }
     pickerOrder[n++] = insertfx::kCassette;
+    pickerCount = n;
 }
 
 // The Mini's big +/- keys turn the encoder by 10; on the effect they jump to the ends of the list.
@@ -281,7 +290,7 @@ constexpr int16_t kJumpStep = 10;
 
 int pickerIndexOf(uint8_t type)
 {
-    for (int i = 0; i < insertfx::kTypeCount; i++)
+    for (int i = 0; i < pickerCount; i++)
     {
         if (pickerOrder[i] == type)
             return i;
@@ -304,15 +313,22 @@ const char* channelName(uint8_t ch, char* buf, size_t size)
     return buf;
 }
 
-int pageCount(const insertfx::Desc& d)
+int shownCount(uint8_t type)
 {
-    return d.count == 0 ? 1 : (d.count + kParamsPerPage - 1) / kParamsPerPage;
+    const auto t = static_cast<insertfx::Type>(type);
+    return insertfx::shownParams(t, insertfx::describe(t).count);
+}
+
+int pageCount(uint8_t type)
+{
+    const int count = shownCount(type);
+    return count == 0 ? 1 : (count + kParamsPerPage - 1) / kParamsPerPage;
 }
 
 // The effect's pages, then on the punch-in row the slot's own settings.
 int pagesFor(uint8_t ch, uint8_t type)
 {
-    const int pages = pageCount(insertfx::describe(static_cast<insertfx::Type>(type)));
+    const int pages = pageCount(type);
     if (type == insertfx::kOff)
         return pages;
     return pages + (isPunch(ch) ? kPunchPages : kInsertLfoPages);
@@ -323,12 +339,11 @@ int pagesFor(uint8_t ch, uint8_t type)
 constexpr int kNoParam = 1000;
 int paramAt(uint8_t ch, uint8_t type, int page, int i)
 {
-    const insertfx::Desc& d = insertfx::describe(static_cast<insertfx::Type>(type));
-    const int effectPages = pageCount(d);
+    const int effectPages = pageCount(type);
     if (page < effectPages)
     {
         const int param = page * kParamsPerPage + i;
-        return param < d.count ? param : kNoParam;
+        return param < shownCount(type) ? param : kNoParam;
     }
     if (type == insertfx::kOff)
         return kNoParam;
@@ -425,6 +440,11 @@ void showRefusal(uint8_t why)
     {
         mtPopups.show(0, "Punch-in only", "Use row PFX1 or PFX2");
     }
+    else if (why == insertfx::kSetSlotTooMany)
+    {
+        snprintf(text, sizeof(text), "%d Smears at most", insertfx::kSmearMax);
+        mtPopups.show(0, "No more Smears", text);
+    }
     else
     {
         snprintf(text, sizeof(text), "%d reverbs at most", insertfx::kReverbPool);
@@ -433,6 +453,27 @@ void showRefusal(uint8_t why)
 }
 
 int previewSlot = -1; // the punch-in slot the centre button holds
+
+// The Gater's ON/OFF: the selected STEP of the pattern playing. Setting it on a preset copies the
+// preset into the CUSTOM pattern first and switches to that.
+bool gateStepOn(const strInsertSlot& slot)
+{
+    const int step = slot.params[insertfx::kGateStep] - 1;
+    return step >= 0 && step < 16 && (insertfx::gateMask(slot.params) >> step & 1u) != 0;
+}
+
+void setGateStep(strInsertSlot& slot, bool on)
+{
+    const int step = slot.params[insertfx::kGateStep] - 1;
+    if (step < 0 || step >= 16)
+        return;
+    uint16_t mask = insertfx::gateMask(slot.params);
+    mask = on ? static_cast<uint16_t>(mask | 1u << step) : static_cast<uint16_t>(mask & ~(1u << step));
+    slot.params[insertfx::kGatePattern] = insertfx::kGateCustom;
+    slot.params[insertfx::kGateBitsLo] = static_cast<int16_t>(mask & 0xFF);
+    slot.params[insertfx::kGateBitsHi] = static_cast<int16_t>(mask >> 8);
+    slot.params[insertfx::kGateStepOn] = on ? 1 : 0;
+}
 
 void formatValue(const insertfx::ParamDesc& p, int16_t v, char* buf, size_t size)
 {
@@ -451,7 +492,12 @@ void formatValue(const insertfx::ParamDesc& p, int16_t v, char* buf, size_t size
             break;
         }
         case insertfx::kFormatLfoHz: formatHz(lfo::hz(v), buf, size); break;
-        default: snprintf(buf, size, "%d%s%s", v, p.unit ? " " : "", p.unit ? p.unit : ""); break;
+        default:
+            if (v <= -60 && p.label != nullptr && strcmp(p.label, "DRY") == 0) // SC Send's: none at all
+                snprintf(buf, size, "OFF");
+            else
+                snprintf(buf, size, "%d%s%s", v, p.unit ? " " : "", p.unit ? p.unit : "");
+            break;
     }
 }
 
@@ -601,7 +647,10 @@ void cMasterParams::showInsertsValues()
         else if (param != kNoParam)
         {
             snprintf(lt, sizeof(labelText[0]), "%s", d.p[param].label);
-            formatValue(d.p[param], slot.params[param], vt, sizeof(valueText[0]));
+            int16_t v = slot.params[param];
+            if (slot.type == insertfx::kGate && param == insertfx::kGateStepOn) // the step's, in the pattern
+                v = gateStepOn(slot) ? 1 : 0;
+            formatValue(d.p[param], v, vt, sizeof(valueText[0]));
         }
         else
         {
@@ -623,7 +672,7 @@ void cMasterParams::showInsertsValues()
     const uint32_t shadow = display.getTheme().bottomScreenShadow > 0 ? controlStyleBottomShadow : 0;
     const uint32_t gradient = display.getTheme().barShadow > 0 ? controlStyleGradient : 0;
     // an EQ's curve is drawn over its own pages only, not over the punch-in settings
-    const bool eq = insertfx::isEq(static_cast<insertfx::Type>(slot.type)) && insertsPage < pageCount(d);
+    const bool eq = insertfx::isEq(static_cast<insertfx::Type>(slot.type)) && insertsPage < pageCount(slot.type);
     const bool dynamics = insertfx::isDynamics(static_cast<insertfx::Type>(slot.type));
     for (uint8_t i = 0; i < kPlaces; i++)
     {
@@ -655,7 +704,7 @@ void cMasterParams::showInsertsValues()
             const insertfx::ParamDesc& p = d.p[param];
             const int v = std::clamp<int>(slot.params[param], p.min, p.max);
             if (bipolar) // 0 in the middle, each side to its own end
-                display.setControlValue(barControl[i], v < 0 ? -v * -100 / p.min : v * 100 / p.max);
+                display.setControlValue(barControl[i], v < 0 ? v * 100 / -p.min : v * 100 / p.max);
             else
                 display.setControlValue(barControl[i], p.max > p.min ? (v - p.min) * 100 / (p.max - p.min) : 0);
         }
@@ -916,7 +965,7 @@ void cMasterParams::insertsChange(int16_t value)
             int step = dir;
             if (value >= kJumpStep)
             {
-                idx = insertfx::kTypeCount;
+                idx = pickerCount;
                 step = -1;
             }
             else if (value <= -kJumpStep)
@@ -926,7 +975,7 @@ void cMasterParams::insertsChange(int16_t value)
             }
             uint8_t firstRefusal = insertfx::kSetSlotOk;
             bool stored = false;
-            for (idx += step; idx >= 0 && idx < insertfx::kTypeCount && idx != current; idx += step)
+            for (idx += step; idx >= 0 && idx < pickerCount && idx != current; idx += step)
             {
                 if (!allowedOn(insertsChannel, pickerOrder[idx]))
                     continue;
@@ -1008,6 +1057,13 @@ void cMasterParams::insertsChange(int16_t value)
                         break;
                 }
                 storeMod(insertsChannel, insertsSlot, p);
+                newFileManager.setProjectStructChanged();
+                break;
+            }
+            if (slot.type == insertfx::kGate && param == insertfx::kGateStepOn)
+            {
+                setGateStep(slot, dir > 0);
+                storeSlot(insertsChannel, insertsSlot, slot, false);
                 newFileManager.setProjectStructChanged();
                 break;
             }

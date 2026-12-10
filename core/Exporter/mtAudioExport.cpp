@@ -790,6 +790,7 @@ void mtAudioExport::updateRender()
 
         engine.update();
         sidechain::nextBlock(); // CE-CC: as live (mtAudioEngine::updateAudioBuffers)
+        updateSongClock();
         artificial_isr();
 
         if (exportOnlyMaster())

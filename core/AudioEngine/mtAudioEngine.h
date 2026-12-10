@@ -835,6 +835,10 @@ class playerEngine
 };
 
 extern audioEngine engine;
+
+// CE-CC: the song's position and tempo for tempo-synced inserts (fx/songClock); once a block, live
+// and in an offline render.
+void updateSongClock();
 extern playerEngine instrumentPlayer[8];
 extern uint8_t isBlockedInstrument[48];
 extern uint8_t isBlockedNoteOn[48];
