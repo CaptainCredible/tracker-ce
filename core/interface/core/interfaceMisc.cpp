@@ -94,10 +94,37 @@ void Interface::initStartScreen()
 
     display.setControlShow(startScreenControl);
     display.setControlValue(startScreenControl, startProjectLoadingProgress);
-    display.setControlText(startScreenControl, projectLoadText);
+    display.setControlText(startScreenControl, nullptr); // CE-CC: the text comes with the loading
     display.refreshControl(startScreenControl);
 
     // uiFM.setButtonObj(interfaceButton7, buttonPress, functHide);
+}
+
+// CE-CC: before the project loads, the Polyend logo for 0.4 s, then a 0.4 s crossfade to Captain
+// Credible's splash (40 ms steps). True once the splash is full and loading may start.
+constexpr int kLogoHoldTicks = 10;
+constexpr int kLogoFadeTicks = 10;
+constexpr int kLogoEndTick = kLogoHoldTicks + kLogoFadeTicks;
+
+bool Interface::refreshStartLogo()
+{
+    if (splashTick >= kLogoEndTick)
+    {
+        return true;
+    }
+    if (startScreenControl < 0 || screenRefreshTimer < 40)
+    {
+        return false;
+    }
+    screenRefreshTimer = 0;
+    const int tick = ++splashTick;
+    const int fade = tick <= kLogoHoldTicks ? 0 : (tick - kLogoHoldTicks) * 255 / kLogoFadeTicks;
+    startScreenLogoLevel = static_cast<uint8_t>(255 - fade);
+    startScreenSplashLevel = static_cast<uint8_t>(fade);
+    startScreenTrail = 0;
+    display.setControlShow(startScreenControl); // a card put in late: hidden till now
+    display.refreshControl(startScreenControl);
+    return splashTick >= kLogoEndTick;
 }
 
 void Interface::refreshStartScreen()
@@ -106,12 +133,10 @@ void Interface::refreshStartScreen()
         return;
     screenRefreshTimer = 0;
 
-    // CE-CC: the Polyend logo for 0.4 s, then it fades out (0.4 s) as Captain Credible's splash fades
-    // in (0.8 s). One step per refresh (40 ms); loading takes at least 2 s, so the fade always ends.
+    // CE-CC: the splash is full by now (refreshStartLogo ran before the loading started)
     {
-        const int tick = splashTick < 1000 ? splashTick++ : splashTick;
-        const int logo = tick < 10 ? 255 : tick < 20 ? 255 - (tick - 9) * 255 / 10 : 0;
-        const int splash = tick < 14 ? 0 : tick < 34 ? (tick - 13) * 255 / 20 : 255;
+        const int logo = 0;
+        const int splash = 255;
         // the rainbow copies: as many as the progress so far, one more per refresh at most so they
         // grow smoothly; their colours turn all the while
         const int progress = fileManagerLastProgress < 0 ? 0 : fileManagerLastProgress > 100 ? 100 : fileManagerLastProgress;

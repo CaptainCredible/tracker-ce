@@ -619,3 +619,20 @@ minutes.
   cancels the dry exactly. Armed by `punch::kArmLineIn` (bit 31 of `armedTracks`, saved in the punch
   file; older firmware ignores it) from the perform screen's centre button; the title then reads
   "Performance FX + LINE IN". Nothing armed = every track and the line in.
+
+## Line in send gate setting (1.1.62)
+
+The stock gate (`AudioInput::gate[2]`, AudioEffectDynamics, block RMS, 6 dB hysteresis, 0.3 s release)
+sits only on the line in's delay and reverb sends; the dry line in and the punch bus skip it.
+`mtConfig.common.lineInGate` (appended; 0 = -32 dB, the stock GATE_DB, then -40/-50/-60/-70, 5 Off =
+MIN_DB) is applied by `audioEngine::refreshLineInGate()`, via `setLineInGate()` after the config is
+read (`initConfigValuesAfterReadConfig`), on config reset and from Config → General → "Line in send gate".
+
+## Boot: logo first, then load (1.1.62)
+
+`mtOperatingModeOpenProject` waits for `Interface::refreshStartLogo()` (interfaceMisc.cpp): the Polyend
+logo for 10 refreshes (0.4 s), then a 10-refresh crossfade to the splash; only then
+`openStartupProject()` runs. So loading, its "Opening last project..." text (nullptr until then) and
+the rainbow copies (`startScreenTrail`, progress x 24 / 100, at most one more per 40 ms) all start on
+the full splash and the rainbow grows from zero as the bar. Boot is about 0.8 s longer.
+`refreshStartScreen` no longer fades anything.

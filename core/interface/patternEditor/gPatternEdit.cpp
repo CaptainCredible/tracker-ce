@@ -1670,6 +1670,9 @@ void cPatternEditor::showActionButtonPage3Labels()
             display.setControlText(label[i], "");
             display.setControlText2(label[i], "");
         }
+        display.setControlText(label[0], "Back"); // to the pattern
+        display.setControlColors(label[0], display.getTheme().activeButtonLabelsColors);
+        display.setControlData(label[0], &labelDataGreen);
         display.setControlText(label[3], "Preview");
         display.setControlColors(label[3], display.getTheme().activeButtonLabelsColors);
         display.setControlData(label[3], &labelDataGreen);
@@ -1682,7 +1685,7 @@ void cPatternEditor::showActionButtonPage3Labels()
           label[i],
           controlStyleCenterX | controlStyleCenterY | controlStyleFont3 | controlStyleShow |
             (i == 7 ? controlStyleSpecialFx2
-                    : ((i == 6 || (i < usedButtons && (usedButtons == 3 || i >= 2)))
+                    : ((i == 6 || (i < usedButtons && (usedButtons == 3 || i >= 2 || i == 0)))
                          ? (display.getTheme().patternEditorBottomButtonsLines
                                   ? controlStyleSpecialFx
                                   : 0)

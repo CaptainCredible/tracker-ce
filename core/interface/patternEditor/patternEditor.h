@@ -76,6 +76,13 @@ class cPatternEditor : public ModuleBase
     void leaveSubPatternView(); // back to the pattern, when a page is open
     void changeSubPatternPreview(int16_t value);
     void showSubPatternPreview();
+    void openSubPatternAt(uint8_t number); // CE-CC: Shift+centre on a Sub-pattern fx
+    void backFromSubPattern();             // CE-CC: Back, to the pattern and the cursor it had
+    // where the cursor was in the pattern when a sub-pattern page opened (backFromSubPattern)
+    uint8_t subReturnTrack = 0;
+    uint8_t subReturnFirstTrack = 0;
+    uint8_t subReturnStep = 0;
+    bool subReturnValid = false;
     void refreshAfterPatternViewChange();
     void setActualPattern(int16_t value);
     void changeActualPatternLength(int16_t value);

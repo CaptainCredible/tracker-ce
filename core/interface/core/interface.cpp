@@ -183,7 +183,9 @@ void Interface::processOperatingMode()
         }
         case mtOperatingModeOpenProject:
         {
-            if (fileSystem->isSdCardInserted())
+            // CE-CC: the Polyend logo and the crossfade to the splash come first, so loading (and the
+            // rainbow that shows it) starts on the full splash
+            if (fileSystem->isSdCardInserted() && refreshStartLogo())
             {
                 hideDisplayNoSdCard();
                 openStartupProject();

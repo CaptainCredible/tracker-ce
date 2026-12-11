@@ -1763,6 +1763,16 @@ void audioEngine::cutAllVolumeEnvelopes()
     }
 }
 
+// CE-CC 1.1.62: the gate in front of the line in's delay and reverb sends (not the dry line in).
+// Stock opens it at -32 dBFS (block RMS), which leaves quiet sources without any send at all.
+void audioEngine::refreshLineInGate()
+{
+    static constexpr float kThresholds[] = { GATE_DB, -40.0f, -50.0f, -60.0f, -70.0f, MIN_DB };
+    const uint8_t idx = mtConfig.common.lineInGate < std::size(kThresholds) ? mtConfig.common.lineInGate : 0;
+    input.getGate(AudioInput::InputChannels::kLeft)->gate(kThresholds[idx]);
+    input.getGate(AudioInput::InputChannels::kRight)->gate(kThresholds[idx]);
+}
+
 void audioEngine::setLineInOutType(uint8_t type)
 {
     input.getStereoToMono()->setOutSignalType((AudioStereoToMono::OutSignalType)type);

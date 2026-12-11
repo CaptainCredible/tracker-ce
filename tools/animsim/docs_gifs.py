@@ -28,7 +28,7 @@ spec.loader.exec_module(sim)
 from PIL import Image  # noqa: E402  (after animsim, which checks for it)
 
 PUNCH_ONLY = {'Asplode', 'Tape Stop', 'Grey', 'Asplode2'}
-FULL = ['Asplode', 'Tape Stop', 'Grey', 'Filter']
+FULL = ['Asplode', 'Asplode2', 'Tape Stop', 'Grey', 'Filter', 'Ring Mod', 'TwinBand', 'Cassette', 'Shifter']
 SECONDS = 4.0
 PRESS, RELEASE = 0.4, 2.8
 

@@ -53,6 +53,7 @@ static void functNameTrack();
 static void functGrid();
 static void functPanic();
 static void functSubPatternPreview(uint8_t state);
+static void functSubPatternBack();
 
 static void functClockWarningPopupButtons(uint8_t button, uint8_t state);
 
@@ -1401,8 +1402,7 @@ void cPatternEditor::changeSubPatternView(int16_t value)
 
     if (target <= 0)
     {
-        leaveSubPatternView();
-        refreshAfterPatternViewChange();
+        backFromSubPattern();
         return;
     }
 
@@ -1421,11 +1421,49 @@ void cPatternEditor::changeSubPatternView(int16_t value)
         sequencer.sequencialSwitch_Reset();
         sequencer.setOnGlobalStep(nullCallback);
         newFileManager.saveWorkspacePatternNow(mtProject.values.actualPattern);
+        subReturnTrack = trackerPattern.actualTrack;
+        subReturnFirstTrack = trackerPattern.firstVisibleTrack;
+        subReturnStep = trackerPattern.actualStep;
+        subReturnValid = true;
     }
 
     newFileManager.clearPatternUndo();
     sequencer.openSubPatternEdit(number);
     refreshAfterPatternViewChange();
+}
+
+// CE-CC: Shift+centre on a step's Sub-pattern fx opens its page (from a page, that page)
+void cPatternEditor::openSubPatternAt(uint8_t number)
+{
+    if (number < 1 || number > subPatterns::kCount || sequencer.isPerformanceMode())
+    {
+        return;
+    }
+    changeSubPatternView(static_cast<int16_t>(sequencer.getSubPatternEdit() - number));
+}
+
+// CE-CC: Back (and scrolling up past SP1): the pattern again, with the cursor where it was
+void cPatternEditor::backFromSubPattern()
+{
+    if (!sequencer.isSubPatternEditing())
+    {
+        return;
+    }
+    leaveSubPatternView();
+    refreshAfterPatternViewChange();
+    if (subReturnValid)
+    {
+        subReturnValid = false;
+        trackerPattern.actualTrack = subReturnTrack;
+        trackerPattern.firstVisibleTrack = subReturnFirstTrack;
+        if (subReturnStep <= sequencer.getPatternToUI()->track[0].length)
+        {
+            trackerPattern.actualStep = subReturnStep;
+        }
+        readPatternState();
+        refreshPatternParams();
+        refreshPattern();
+    }
 }
 
 void cPatternEditor::leaveSubPatternView()
@@ -4119,6 +4157,12 @@ static void functNamePattern()
 
 // Preview (third button page, sub-pattern pages): hold it and turn the encoder, or press up or down,
 // for the instrument the page's notes play with.
+// CE-CC: Back, on a sub-pattern page's third button page
+static void functSubPatternBack()
+{
+    PTE->backFromSubPattern();
+}
+
 static void functSubPatternPreview(uint8_t state)
 {
     if (state == buttonPress)
@@ -4711,6 +4755,32 @@ static void functMiniMiddle(uint8_t state)
     // obluga popupu fill
     if (PTE->fillState > 0)
     {
+        return;
+    }
+
+    // CE-CC: Shift+centre goes into what the cursor is on: a Sub-pattern fx opens its page, a note
+    // its instrument (as the Instrument button would)
+    if (PTE->buttons->isButtonPressed(interfaceButtonShift))
+    {
+        if (state != buttonPress || isMultiSelection())
+        {
+            return;
+        }
+        const Sequencer::strPattern::strTrack::strStep& step =
+          sequencer.getPatternToUI()->track[PTE->trackerPattern.actualTrack].step[PTE->trackerPattern.actualStep];
+        if (PTE->editParam == cPatternEditor::EditFx1 || PTE->editParam == cPatternEditor::EditFx2)
+        {
+            const uint8_t fx_index = PTE->editParam == cPatternEditor::EditFx1 ? 1 : 0;
+            if (!PTE->isMicVolView && step.fx[fx_index].type == Sequencer::strFxConsts::FX_TYPE_SUB_PATTERN)
+            {
+                PTE->openSubPatternAt(step.fx[fx_index].value);
+            }
+        }
+        else if (step.note >= 0)
+        {
+            PTE->refreshLastUsedInstrument();
+            functSwitchModule(interfaceButtonParams);
+        }
         return;
     }
 
@@ -5451,6 +5521,10 @@ void cPatternEditor::setActionButtonPage3Funct()
     {
         ip->setButtonObj(interfaceButton0, buttonPress, functNamePattern);
         ip->setButtonObj(interfaceButton1, buttonPress, functNameTrack);
+    }
+    else
+    {
+        ip->setButtonObj(interfaceButton0, buttonPress, functSubPatternBack);
     }
     ip->setButtonObj(interfaceButton2, buttonPress, functGrid);
     if (sequencer.isSubPatternEditing())

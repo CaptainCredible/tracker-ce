@@ -78,6 +78,7 @@ class Interface
 
     void initStartScreen();
     void refreshStartScreen();
+    bool refreshStartLogo(); // CE-CC: the logo and the crossfade to the splash, before loading
     void hideStartScreen();
     void destroyStartScreen();
     // CE-CC: a file manager's progress popup is up (it shares the popup with info popups)

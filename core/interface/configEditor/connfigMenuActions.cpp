@@ -30,6 +30,7 @@ void initConfigValuesAfterReadConfig()
 {
     usbAudioChange();
     setDisplayBrightness();
+    setLineInGate();
 }
 
 // reset config actions
@@ -39,6 +40,7 @@ void restartConfigAllActions()
 
     setRadioRegion();
     setDisplayBrightness();
+    setLineInGate();
     setPadsBrightness();
 
     setPadBoardValues();
@@ -181,6 +183,11 @@ void setMetronomValues()
 
     // mtConfig.metronome.state;
     // mtConfig.metronome.timeSignature;
+}
+
+void setLineInGate()
+{
+    engine.refreshLineInGate();
 }
 
 void setSlaveClockCompValue()

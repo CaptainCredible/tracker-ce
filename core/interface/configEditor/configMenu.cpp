@@ -173,6 +173,10 @@ cMenuItem melConfirmFileDelete(menuGeneral,
                                confirmFileDeleteDesc,
                                menuTypeItemListText,
                                &setupConfirmFileDelete);
+// CE-CC: the gate on the line in's delay and reverb sends
+const char* const lineInGateTexts[] = { "-32 dB", "-40 dB", "-50 dB", "-60 dB", "-70 dB", "Off" };
+const strItemTypeListTextWithAction setupLineInGate{ &mtConfig.common.lineInGate, std::size(lineInGateTexts), lineInGateTexts, setLineInGate };
+cMenuItem melLineInGate(menuGeneral, "Line in send gate", nullptr, menuTypeItemListTextWithAction, &setupLineInGate);
 
 //==================================================================================================================================================================
 // Metroneome

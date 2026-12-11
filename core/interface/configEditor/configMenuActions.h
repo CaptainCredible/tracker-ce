@@ -22,6 +22,7 @@ void setMaxTracks();
 
 void setMetronomValues();
 void setSlaveClockCompValue();
+void setLineInGate();
 
 void startFileTransferMode();
 

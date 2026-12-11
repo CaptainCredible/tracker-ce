@@ -1334,6 +1334,10 @@ struct strMtConfig
         uint8_t punchShiftAll = 0;     // Shift+FX1/FX2: 0 the armed perform tracks, 1 every track
         uint8_t punchImportSetup = 1;  // the setup number Import reads (1..99)
 
+        // CE-CC 1.1.62: the gate on the line in's delay and reverb sends (audioEngine::refreshLineInGate):
+        // 0 -32 dB (stock, and configs from before it), 1 -40, 2 -50, 3 -60, 4 -70, 5 OFF
+        uint8_t lineInGate = 0;
+
     } common;
 
     // /\ dodawac nowe wartosci do podstruktur powyżej na końcach każdej ze struktur

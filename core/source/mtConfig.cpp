@@ -515,6 +515,10 @@ void checkConfig()
     {
         mtConfig.common.punchImportSetup = 1;
     }
+    if (mtConfig.common.lineInGate > 5)
+    {
+        mtConfig.common.lineInGate = 0;
+    }
 
     // TODO dodac zapis spowrotem do configu jesli np przy sprawdzaniu wazne dane sie nie zgadzały
     // TODO
@@ -634,6 +638,7 @@ void resetConfig()
     resetAsplodeConfig();
     mtConfig.common.punchShiftAll = 0;
     mtConfig.common.punchImportSetup = 1;
+    mtConfig.common.lineInGate = 0;
 }
 
 // The LarkOS defaults: off, and when on, a worn but working deck.

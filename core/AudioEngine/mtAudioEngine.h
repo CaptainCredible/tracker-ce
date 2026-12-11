@@ -185,6 +185,7 @@ class audioEngine
     void connectMixerImpact();
     void setInputConfigOutsideRecorderInterfaceModule();
     void setLineInOutType(uint8_t type);
+    void refreshLineInGate(); // CE-CC: the sends' gate from mtConfig.common.lineInGate
     void setHeadroomEnable(bool enabled);
     void setSnapToZeroEnable(bool enabled);
     void setSaturationType(SaturationType type);
