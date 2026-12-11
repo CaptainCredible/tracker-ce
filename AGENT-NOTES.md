@@ -631,8 +631,9 @@ read (`initConfigValuesAfterReadConfig`), on config reset and from Config → Ge
 ## Boot: logo first, then load (1.1.62)
 
 `mtOperatingModeOpenProject` waits for `Interface::refreshStartLogo()` (interfaceMisc.cpp): the Polyend
-logo for 10 refreshes (0.4 s), then a 10-refresh crossfade to the splash; only then
+logo for 10 refreshes (0.4 s), faded out over the next 10 (gone at 0.8 s), then the splash fades in
+over 10 more (1.63: no crossfade, the user's call); only then
 `openStartupProject()` runs. So loading, its "Opening last project..." text (nullptr until then) and
 the rainbow copies (`startScreenTrail`, progress x 24 / 100, at most one more per 40 ms) all start on
-the full splash and the rainbow grows from zero as the bar. Boot is about 0.8 s longer.
+the full splash and the rainbow grows from zero as the bar. Boot is about 1.2 s longer.
 `refreshStartScreen` no longer fades anything.

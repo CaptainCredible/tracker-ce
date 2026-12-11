@@ -100,11 +100,14 @@ void Interface::initStartScreen()
     // uiFM.setButtonObj(interfaceButton7, buttonPress, functHide);
 }
 
-// CE-CC: before the project loads, the Polyend logo for 0.4 s, then a 0.4 s crossfade to Captain
-// Credible's splash (40 ms steps). True once the splash is full and loading may start.
+// CE-CC: before the project loads: the Polyend logo for 0.4 s, faded out by 0.8 s, and only then
+// Captain Credible's splash fades in (0.4 s); no crossfade. 40 ms steps. True once the splash is
+// full and loading may start.
 constexpr int kLogoHoldTicks = 10;
-constexpr int kLogoFadeTicks = 10;
-constexpr int kLogoEndTick = kLogoHoldTicks + kLogoFadeTicks;
+constexpr int kLogoFadeOutTicks = 10;
+constexpr int kSplashFadeInTicks = 10;
+constexpr int kLogoGoneTick = kLogoHoldTicks + kLogoFadeOutTicks;
+constexpr int kLogoEndTick = kLogoGoneTick + kSplashFadeInTicks;
 
 bool Interface::refreshStartLogo()
 {
@@ -118,9 +121,12 @@ bool Interface::refreshStartLogo()
     }
     screenRefreshTimer = 0;
     const int tick = ++splashTick;
-    const int fade = tick <= kLogoHoldTicks ? 0 : (tick - kLogoHoldTicks) * 255 / kLogoFadeTicks;
-    startScreenLogoLevel = static_cast<uint8_t>(255 - fade);
-    startScreenSplashLevel = static_cast<uint8_t>(fade);
+    const int logo = tick <= kLogoHoldTicks  ? 255
+                     : tick < kLogoGoneTick ? 255 - (tick - kLogoHoldTicks) * 255 / kLogoFadeOutTicks
+                                            : 0;
+    const int splash = tick <= kLogoGoneTick ? 0 : (tick - kLogoGoneTick) * 255 / kSplashFadeInTicks;
+    startScreenLogoLevel = static_cast<uint8_t>(logo);
+    startScreenSplashLevel = static_cast<uint8_t>(splash);
     startScreenTrail = 0;
     display.setControlShow(startScreenControl); // a card put in late: hidden till now
     display.refreshControl(startScreenControl);
