@@ -57,6 +57,10 @@ section{border-bottom:1px solid var(--rule)}
 .steps li::before{content:counter(s);position:absolute;left:0;top:1px;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--bg);font:700 14px/26px "Barlow Semi Condensed",sans-serif;text-align:center}
 ul.plain{margin:0 0 12px;padding-left:20px}
 ul.plain li{margin-bottom:6px}
+.features{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(20em,1fr));gap:8px 28px}
+.features li{padding-left:16px;position:relative}
+.features li::before{content:"";position:absolute;left:0;top:.6em;width:7px;height:7px;background:var(--ink)}
+.features a{color:inherit}
 kbd{font:600 14px/1 Barlow,sans-serif;border:1px solid var(--rule);border-bottom-width:2px;border-radius:5px;padding:2px 6px;background:var(--panel);white-space:nowrap}
 .note{background:var(--panel);border-left:4px solid var(--red);padding:12px 16px;border-radius:0 8px 8px 0;margin:14px 0;max-width:68ch}
 .note.go{border-left-color:var(--green)}
@@ -113,6 +117,25 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     <div><b>L64 is the length.</b> Hold <kbd>Shift</kbd> and the Pattern buttons become Length.</div>
   </div>
 </div>
+
+<section id="features" class="band"><div class="wrap">
+  <h2>Main features</h2>
+  <ul class="features">
+    <li><a href="#inserts"><b>38 insert and punch-in effects</b></a> with pattern automation, <a href="#lfo">LFOs</a>, <a href="#macros">macros</a> and envelopes.</li>
+    <li><a href="#inserts"><b>Three insert slots on every channel:</b></a> tracks, synths, line in, groups and master.</li>
+    <li><a href="#sidechain"><b>Sidechain</b></a> and <a href="#groups"><b>group</b></a> channels.</li>
+    <li><a href="#punch"><b>Punch-in effects</b></a> you play live on the armed tracks or from the pattern.</li>
+    <li><a href="#macros"><b>Two macros per slot</b></a>, each moving two settings, played from the pattern.</li>
+    <li><a href="#animations"><b>Animated effects</b></a>, full screen while you hold a punch-in.</li>
+    <li><a href="#subpatterns"><b>Sub-patterns:</b></a> phrases finer than a step.</li>
+    <li><a href="#triplets"><b>Triplet grid</b></a> per pattern.</li>
+    <li><a href="#linein"><b>Line in</b></a> through inserts and punch-in effects.</li>
+    <li><a href="#song"><b>A smarter song page:</b></a> colour-fingerprinted blocks, lengths, safe copy and paste.</li>
+    <li><a href="#song"><b>Song previews</b></a> in the file browser.</li>
+    <li><a href="#midi"><b>Direct MIDI control</b></a> of the three synths on channels 10–12.</li>
+    <li><a href="#install"><b>Projects stay compatible</b></a> with stock CE.</li>
+  </ul>
+</div></section>
 
 <nav class="nav" aria-label="Sections"><div class="scroll">
   <a href="#install">Install</a><a href="#subpatterns">Sub-patterns</a><a href="#triplets">Triplet grid</a><a href="#inserts">Insert effects</a><a href="#lfo">LFO</a><a href="#macros">Macros</a><a href="#groups">Groups</a><a href="#sidechain">Sidechain</a><a href="#punch">Punch-in effects</a><a href="#animations">Animations</a><a href="#linein">Line in</a><a href="#song">Song page</a><a href="#midi">Synth MIDI</a><a href="#fixes">Fixes</a><a href="#base">Tracker CE features</a><a href="#credits">Credits</a>
@@ -225,7 +248,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
       <h3>CPU</h3>
       <p>Empty slots cost almost nothing. A synth part with inserts goes idle again once it's silent and its effect tails have died away. Reverb is the heaviest effect, then Cassette, then the motion effects. Up to 4 reverbs and 4 Smears can run at once; the CPU box at the top of the screen turns yellow, orange and red as a block nears its time budget.</p>
       <figure class="shot" data-shot><img src="img/pages/inserts.png" alt="The Inserts page: the overview grid of every channel's slots on the left, the selected effect's animation and its parameter bars on the right" onerror="this.closest('figure').remove()"><figcaption>The Inserts page: the grid on the left, the selected slot's animation and parameters on the right.</figcaption></figure>
-      <div class="note go">Cassette is a full tape machine: drive, wow, flutter, hiss, dropouts, a stereo second head, low and high cut. Put it on the master for the old master-bus sound, or on any single track.</div>
+      <div class="note go">Cassette is a full tape machine: drive, wow, flutter, hiss, dropouts, a stereo second head, low and high cut. Put it on the master for the old master-bus sound, or on any single track. <i>Courtesy of <a href="https://lark-tracker.github.io/lark-os/">LarkOS</a>.</i></div>
     </div>
   </div>
   <h3>Effect reference</h3>
