@@ -96,11 +96,13 @@ void cInsertsOverview::update()
             API_COLOR(r == overview->selRow ? colors[3] : colors[2]);
             API_CMD_TEXT(gridX + 2, y, font.handle, OPT_CENTERY, overview->rowName[r], 0);
         }
-        API_COLOR(colors[4]);
         for (int c = 0; c < cols; c++)
         {
-            if (overview->family[r][c] == 0 || overview->cell[r][c] == nullptr)
+            const bool bypassed = overview->bypassed[r][c] != 0;
+            if ((overview->family[r][c] == 0 && !bypassed) || overview->cell[r][c] == nullptr)
                 continue;
+            // CE-CC 1.1.61: a bypassed slot keeps its name, in the background colour on an empty slot
+            API_COLOR(bypassed ? colors[0] : colors[4]);
             const int16_t x = gridX + kNameWidth + c * cellW + cellW / 2;
             API_CMD_TEXT(x, y, font.handle, OPT_CENTER, overview->cell[r][c], 0);
         }

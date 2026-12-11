@@ -1,3 +1,4 @@
+#include "fx/noteBus.h"
 #include "mtSequencer.h"
 
 #include "configEditor/configEditor.h"
@@ -178,6 +179,7 @@ void handleJackNoteOn(byte channel, byte pitch, byte velocity)
         handleJackNoteOff(channel, pitch, 0);
         return;
     }
+    notebus::noteOn(channel, pitch); // CE-CC: for effects that follow a note (Speek)
 
     if (mtConfig.midi.notesInMode == notesIn_jack ||
         mtConfig.midi.notesInMode == notesIn_usb_and_jack)
@@ -227,6 +229,7 @@ void handleUsbNoteOn(byte channel, byte pitch, byte velocity)
         handleUsbNoteOff(channel, pitch, 0);
         return;
     }
+    notebus::noteOn(channel, pitch); // CE-CC: for effects that follow a note (Speek)
 
     if (mtConfig.midi.notesInMode == notesIn_usb ||
         mtConfig.midi.notesInMode == notesIn_usb_and_jack)
@@ -266,6 +269,7 @@ void handleUsbNoteOn(byte channel, byte pitch, byte velocity)
 
 void handleJackNoteOff(byte channel, byte pitch, [[maybe_unused]] byte velocity)
 {
+    notebus::noteOff(channel, pitch); // CE-CC
 
     //	Serial.printf("OFF\tch: %d, pitch: %d, velo: %d\r\n", channel, pitch,
     //					velocity);
@@ -315,6 +319,7 @@ void handleJackNoteOff(byte channel, byte pitch, [[maybe_unused]] byte velocity)
 
 void handleUsbNoteOff(byte channel, byte pitch, [[maybe_unused]] byte velocity)
 {
+    notebus::noteOff(channel, pitch); // CE-CC
 
     //	Serial.printf("OFF\tch: %d, pitch: %d, velo: %d\r\n", channel, pitch,
     //					velocity);
@@ -816,6 +821,7 @@ void sendMidiNoteOn(uint8_t note, uint8_t velo, uint8_t channel, bool toSynth)
         return;
     }
 
+    notebus::noteOn(channel, note); // CE-CC: for effects that follow a note (Speek), renders too
     if (sequencer.isRenderMode())
         return;
 
@@ -847,6 +853,7 @@ void sendMidiNoteOff(uint8_t note, [[maybe_unused]] uint8_t velo, uint8_t channe
         return;
     }
 
+    notebus::noteOff(channel, note);
     if (sequencer.isRenderMode())
         return;
 

@@ -21,6 +21,20 @@ MixerAndFxs<voicesCount>::MixerAndFxs()
         tracksAndSynthMixer[channel].gain(kPunchInput, 2.0f);
     }
 
+    // CE-CC 1.1.58: the group buses, empty until a track is routed (audioEngine::refreshGroups)
+    for (int group = 0; group < kGroups; group++)
+    {
+        for (int channel = 0; channel < (int)MixerAndFxChannelType::kChannelCount; channel++)
+        {
+            for (int input = 0; input < kTracksAndSynthVoices; input++)
+                groupBus[group][channel].gain(input, 0.0f);
+            connections.push_back(new AudioConnection(&groupBus[group][channel], 0, &groupInsert[group], channel));
+            connections.push_back(
+              new AudioConnection(&groupInsert[group], channel, &tracksAndSynthMixer[channel], kGroupInput + group));
+            tracksAndSynthMixer[channel].gain(kGroupInput + group, 1.0f);
+        }
+    }
+
     for (int channel = 0; channel < (int)MixerAndFxChannelType::kChannelCount; channel++)
     {
         connections.push_back(new AudioConnection(&tracksAndSynthMixer[channel],
@@ -60,6 +74,19 @@ AudioMixer<MixerAndFxs<voicesCount>::kPunchBusInputs>*
 MixerAndFxs<voicesCount>::getPunchBus(MixerAndFxChannelType channel)
 {
     return &punchBus[(int)channel];
+}
+
+template<int voicesCount>
+AudioMixer<MixerAndFxs<voicesCount>::kTracksAndSynthVoices>*
+MixerAndFxs<voicesCount>::getGroupBus(int group, MixerAndFxChannelType channel)
+{
+    return &groupBus[group < 0 || group >= kGroups ? 0 : group][(int)channel];
+}
+
+template<int voicesCount>
+AudioEffectInsert* MixerAndFxs<voicesCount>::getGroupInsert(int group)
+{
+    return &groupInsert[group < 0 || group >= kGroups ? 0 : group];
 }
 
 template<int voicesCount>

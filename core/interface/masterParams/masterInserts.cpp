@@ -21,6 +21,7 @@
 #include "mtAudioEngine.h"
 #include "punchControl.h"
 #include "core/animPlayer.h"
+#include "InsertsFile.h"
 
 namespace
 {
@@ -42,8 +43,11 @@ constexpr uint8_t kMasterChannel = kInsertMasterChannel;
 constexpr uint8_t kLineInChannel = kInsertLineInChannel;
 constexpr uint8_t kPunchChannel = kInsertChannels; // insertsChannel for PFX1; PFX2 is the next
 constexpr int kPickerPositions = kInsertChannels + kPunchChains;
-constexpr const char* kRowNames[kPickerPositions] = { "M", "1",  "2",  "3",  "4",  "5",    "6",   "7",
-                                                      "8", "S1", "S2", "S3", "IN", "PFX1", "PFX2" };
+constexpr const char* kRowNames[kPickerPositions] = { "M",  "1",  "2",  "3",  "4",  "5",  "6",    "7",   "8",
+                                                      "S1", "S2", "S3", "IN", "G1", "G2", "PFX1", "PFX2" };
+// CE-CC 1.1.58: the group buses, between the line in and the punch-in rows
+constexpr uint8_t kGroupChannel = kInsertGroupChannel;
+static_assert(kGroupChannel == insertfx::kGroup0 && kGroupChannel + 1 == insertfx::kGroup1);
 static_assert(kMasterChannel == insertfx::kMaster && kLineInChannel == insertfx::kLineIn);
 static_assert(kPickerPositions == strInsertsOverview::kRows && kInsertSlots == strInsertsOverview::kCols);
 static_assert(kPunchChannel == insertfx::kPunch && kPunchChannel + 1 == insertfx::kPunch2);
@@ -114,13 +118,66 @@ constexpr const char* kModNames[punch::kModCount] = { "ENV", "LFO", "BOTH" };
 constexpr const char* kLfoShapeNames[punch::kLfoShapeCount] = { "SINE", "TRI", "SQUARE", "SAW", "RANDOM", "MEANDER" };
 
 // An insert slot's LFO page (the punch-in rows have all of PunchParam).
+// CE-CC 1.1.55: and the macro (the pattern's Macro 1-3 fx), on a page of its own
 constexpr uint8_t kInsertLfoParams[] = { kPunchEnvTarget, kPunchLfoAmount, kPunchLfoRate, kPunchLfoShape };
 constexpr int kInsertLfoCount = sizeof(kInsertLfoParams);
-constexpr int kInsertLfoPages = 1;
+// CE-CC 1.1.59: then a page per macro (A, B): first destination and its amount, second and its amount
+constexpr int kInsertMacroPages = kInsertMacros;
+constexpr int kInsertLfoPages = 1 + kInsertMacroPages;
+constexpr int kMacroParamBase = -600; // kMacroParamBase - k: macro k / 4, its k % 4 (TO1 AMT1 TO2 AMT2)
+constexpr int kMacroParams = kInsertMacros * 4;
+constexpr const char* kMacroLabels[kMacroParams] = { "MACRO A1", "A1 AMT", "MACRO A2", "A2 AMT",
+                                                     "MACRO B1", "B1 AMT", "MACRO B2", "B2 AMT" };
+bool isMacroParam(int param)
+{
+    return param <= kMacroParamBase && param > kMacroParamBase - kMacroParams;
+}
+
+// An insert slot's macro destination (macro 0 A, 1 B; dest 0, 1): its stored target and amount.
+uint8_t& macroToOf(strInsertSlot& s, int macro, int dest)
+{
+    return macro == 0 ? (dest == 0 ? s.macroTo : s.macroTo2) : (dest == 0 ? s.macroBTo : s.macroBTo2);
+}
+int8_t& macroAmtOf(strInsertSlot& s, int macro, int dest)
+{
+    return macro == 0 ? (dest == 0 ? s.macroAmt : s.macroAmt2) : (dest == 0 ? s.macroBAmt : s.macroBAmt2);
+}
+// The parameter a destination moves, or -1 for none (A's first: 0 is the type's own).
+int macroParamOf(const strInsertSlot& s, int macro, int dest)
+{
+    strInsertSlot& m = const_cast<strInsertSlot&>(s);
+    const uint8_t to = macroToOf(m, macro, dest);
+    int param;
+    if (macro == 0 && dest == 0)
+        param = to == 0 ? insertfx::defaultMacro(static_cast<insertfx::Type>(s.type)) : to == kInsertMacroNone ? -1 : to - 1;
+    else
+        param = to == 0 ? -1 : to - 1;
+    return param >= 0 && param < insertfx::describe(static_cast<insertfx::Type>(s.type)).count ? param : -1;
+}
+void setMacroParam(strInsertSlot& s, int macro, int dest, int param)
+{
+    uint8_t& to = macroToOf(s, macro, dest);
+    if (macro == 0 && dest == 0)
+        to = param == insertfx::defaultMacro(static_cast<insertfx::Type>(s.type)) ? 0
+             : param < 0                                                          ? kInsertMacroNone
+                                                                                  : static_cast<uint8_t>(param + 1);
+    else
+        to = param < 0 ? 0 : static_cast<uint8_t>(param + 1);
+}
+// Back to the type's defaults: A's first destination its own at 100 %, the rest none.
+void resetMacros(strInsertSlot& s)
+{
+    const uint8_t bypass = s.bypass;
+    setInsertV5Defaults(s);
+    s.bypass = bypass;
+    s.macroTo = 0;
+}
 
 // The targets the macro (withEnvelope) or the envelope can move, in the order the encoder steps
 // (an insert slot's LFO: no wet).
-int punchTargets(uint8_t type, bool withEnvelope, bool withWet, uint8_t* out)
+// CE-CC 1.1.61: an insert slot's LFO can move macro A or B (UI-only target numbers, past punch's)
+constexpr uint8_t kUiTargetMacroA = 30, kUiTargetMacroB = 31;
+int punchTargets(uint8_t type, bool withEnvelope, bool withWet, uint8_t* out, bool withMacros = false)
 {
     int n = 0;
     const insertfx::Desc& d = insertfx::describe(static_cast<insertfx::Type>(type));
@@ -137,6 +194,11 @@ int punchTargets(uint8_t type, bool withEnvelope, bool withWet, uint8_t* out)
         out[n++] = punch::kTargetAmount;
         out[n++] = punch::kTargetLfoRate;
         out[n++] = punch::kTargetLfoAmount;
+    }
+    if (withMacros)
+    {
+        out[n++] = kUiTargetMacroA;
+        out[n++] = kUiTargetMacroB;
     }
     out[n++] = punch::kTargetNone;
     return n;
@@ -156,6 +218,8 @@ const char* punchTargetName(uint8_t type, uint8_t target)
         case punch::kTargetLfoRate: return "LFO RATE";
         case punch::kTargetSustain: return "SUSTAIN";
         case punch::kTargetLfoAmount: return "LFO AMT";
+        case kUiTargetMacroA: return "MACRO A";
+        case kUiTargetMacroB: return "MACRO B";
         default: return "NONE";
     }
 }
@@ -306,6 +370,8 @@ const char* channelName(uint8_t ch, char* buf, size_t size)
         snprintf(buf, size, "Track %d", ch + 1);
     else if (ch == kLineInChannel)
         snprintf(buf, size, "Line In");
+    else if (ch >= kGroupChannel && ch < kGroupChannel + kInsertGroups)
+        snprintf(buf, size, "Group %d", ch - kGroupChannel + 1);
     else if (ch < kMasterChannel)
         snprintf(buf, size, "Synth %d", ch - kSampleTracks + 1);
     else
@@ -325,20 +391,31 @@ int pageCount(uint8_t type)
     return count == 0 ? 1 : (count + kParamsPerPage - 1) / kParamsPerPage;
 }
 
-// The effect's pages, then on the punch-in row the slot's own settings.
+// CE-CC 1.1.58: a track's or synth part's channel ends with a page of its own: OUTPUT, to the mix or
+// a group (the same on each of its slots; an empty slot shows only it).
+bool isRoutable(uint8_t ch)
+{
+    return ch < kMasterChannel;
+}
+
+// The effect's pages, then on the punch-in row the slot's own settings (an insert's LFO and macro),
+// then a track's OUTPUT.
 int pagesFor(uint8_t ch, uint8_t type)
 {
     const int pages = pageCount(type);
     if (type == insertfx::kOff)
         return pages;
-    return pages + (isPunch(ch) ? kPunchPages : kInsertLfoPages);
+    return pages + (isPunch(ch) ? kPunchPages : kInsertLfoPages) + (isRoutable(ch) ? 1 : 0);
 }
 
 // Which setting a parameter place shows: an effect parameter (0..), or -1 - a PunchParam, or
 // kNoParam for an empty place.
 constexpr int kNoParam = 1000;
+constexpr int kRouteParam = -500; // OUTPUT (not a PunchParam)
 int paramAt(uint8_t ch, uint8_t type, int page, int i)
 {
+    if (isRoutable(ch) && page == pagesFor(ch, type) - 1 && (type == insertfx::kOff || page > 0))
+        return i == 0 ? kRouteParam : kNoParam;
     const int effectPages = pageCount(type);
     if (page < effectPages)
     {
@@ -349,7 +426,12 @@ int paramAt(uint8_t ch, uint8_t type, int page, int i)
         return kNoParam;
     const int k = (page - effectPages) * kParamsPerPage + i;
     if (!isPunch(ch))
-        return k < kInsertLfoCount ? -1 - kInsertLfoParams[k] : kNoParam;
+    {
+        if (k < kInsertLfoCount)
+            return -1 - kInsertLfoParams[k];
+        const int m = k - kParamsPerPage; // the macro pages after the LFO's
+        return m >= 0 && m < kMacroParams ? kMacroParamBase - m : kNoParam;
+    }
     return k < kPunchParams ? -1 - k : kNoParam;
 }
 
@@ -363,7 +445,10 @@ strPunchSlot modOf(uint8_t ch, uint8_t s)
     strPunchSlot p{};
     p.type = ins.type;
     memcpy(p.params, ins.params, sizeof(p.params));
-    p.envTarget = ins.lfoTo > 0 ? static_cast<uint8_t>(ins.lfoTo - 1) : static_cast<uint8_t>(punch::kTargetNone);
+    p.envTarget = ins.lfoTo == kInsertParams + 1   ? kUiTargetMacroA
+                  : ins.lfoTo == kInsertParams + 2 ? kUiTargetMacroB
+                  : ins.lfoTo > 0                  ? static_cast<uint8_t>(ins.lfoTo - 1)
+                                                   : static_cast<uint8_t>(punch::kTargetNone);
     p.modMode = punch::kModLfo;
     p.lfoShape = ins.lfoShape;
     p.lfoRate = ins.lfoRate;
@@ -379,7 +464,10 @@ void storeMod(uint8_t ch, uint8_t s, const strPunchSlot& p)
         return;
     }
     strInsertSlot ins = mtInsertSlots[ch][s];
-    ins.lfoTo = p.envTarget < insertfx::kParams ? static_cast<uint8_t>(p.envTarget + 1) : 0;
+    ins.lfoTo = p.envTarget == kUiTargetMacroA   ? static_cast<uint8_t>(kInsertParams + 1)
+                : p.envTarget == kUiTargetMacroB ? static_cast<uint8_t>(kInsertParams + 2)
+                : p.envTarget < insertfx::kParams ? static_cast<uint8_t>(p.envTarget + 1)
+                                                  : 0;
     ins.lfoShape = p.lfoShape;
     ins.lfoRate = p.lfoRate;
     ins.lfoAmount = p.lfoAmount;
@@ -411,14 +499,19 @@ bool storeSlot(uint8_t ch, uint8_t s, const strInsertSlot& slot, bool typeChange
             const punch::Settings d = punch::defaultSettings(static_cast<insertfx::Type>(slot.type));
             p.macroTarget = d.macroTarget;
             p.envTarget = d.envTarget;
+            p.bypass = 0; // a new effect starts heard
         }
         ok = engine.setPunchSlot(punchIndex(ch, s), p, &why);
     }
     else
     {
         strInsertSlot stored = slot;
-        if (typeChanged) // the LFO's target was the old effect's parameter
+        if (typeChanged) // the LFO's and the macros' targets were the old effect's parameters
+        {
             setInsertLfoDefaults(stored);
+            resetMacros(stored);
+            stored.bypass = 0; // a new effect starts heard
+        }
         ok = engine.setInsertSlot(ch, s, stored);
         why = ok ? insertfx::kSetSlotOk : insertfx::kSetSlotNoReverb;
     }
@@ -429,12 +522,143 @@ bool storeSlot(uint8_t ch, uint8_t s, const strInsertSlot& slot, bool typeChange
     return ok;
 }
 
+// CE-CC 1.1.59: a slot bypassed (its settings kept)?
+bool bypassedAt(uint8_t ch, uint8_t s)
+{
+    return isPunch(ch) ? mtPunch.slot[punchIndex(ch, s)].bypass != 0 : mtInsertSlots[ch][s].bypass != 0;
+}
+
+// CE-CC 1.1.59: each slot remembers the effects it last held with settings of their own (for this
+// project, until another loads), so going back to one in the picker brings them back. The most recent
+// first; an Off type is an empty entry.
+constexpr int kRememberDepth = 4;
+__NOINIT(EXTERNAL_RAM) strInsertSlot rememberedInserts[kInsertChannels][kInsertSlots][kRememberDepth];
+__NOINIT(EXTERNAL_RAM) strPunchSlot rememberedPunch[kPunchSlots][kRememberDepth];
+uint32_t rememberedGeneration = 0xffffffffu;
+
+void forgetIfNewProject()
+{
+    if (rememberedGeneration == insertsFile::generation())
+        return;
+    rememberedGeneration = insertsFile::generation();
+    for (auto& ch : rememberedInserts)
+        for (auto& s : ch)
+            for (auto& e : s)
+                e = emptyInsertSlot();
+    for (auto& s : rememberedPunch)
+        for (auto& e : s)
+            e = strPunchSlot{};
+}
+
+bool paramsAreDefault(uint8_t type, const int16_t* params)
+{
+    insertfx::Slot d;
+    insertfx::setDefaults(d, static_cast<insertfx::Type>(type));
+    return memcmp(d.params, params, sizeof(d.params)) == 0;
+}
+
+template<typename T>
+void rememberEntry(T (&list)[kRememberDepth], const T& entry)
+{
+    int at = kRememberDepth - 1; // the oldest goes, unless this type is in already
+    for (int k = 0; k < kRememberDepth; k++)
+    {
+        if (list[k].type == entry.type)
+        {
+            at = k;
+            break;
+        }
+    }
+    for (int k = at; k > 0; k--)
+        list[k] = list[k - 1];
+    list[0] = entry;
+}
+
+// The slot as it is, before the picker takes it to another effect: kept unless it is all defaults.
+void rememberSlot(uint8_t ch, uint8_t s)
+{
+    forgetIfNewProject();
+    if (isPunch(ch))
+    {
+        const strPunchSlot& p = mtPunch.slot[punchIndex(ch, s)];
+        if (p.type == insertfx::kOff || p.type >= insertfx::kTypeCount)
+            return;
+        const punch::Settings d = punch::defaultSettings(static_cast<insertfx::Type>(p.type));
+        const bool plain = paramsAreDefault(p.type, p.params) && p.macroTarget == d.macroTarget &&
+                           p.envTarget == d.envTarget && p.envAmount == d.envAmount && p.envAttack == d.envAttack &&
+                           p.envDecay == d.envDecay && p.wet == d.wet && p.release == d.release &&
+                           p.modMode == d.modMode && p.lfoShape == d.lfoShape && p.lfoRate == d.lfoRate &&
+                           p.lfoAmount == d.lfoAmount && p.envSustain == d.envSustain;
+        if (!plain)
+            rememberEntry(rememberedPunch[punchIndex(ch, s)], p);
+        return;
+    }
+    const strInsertSlot& ins = mtInsertSlots[ch][s];
+    if (ins.type == insertfx::kOff || ins.type >= insertfx::kTypeCount)
+        return;
+    strInsertSlot plainSlot = emptyInsertSlot();
+    setInsertLfoDefaults(plainSlot);
+    const bool plain = paramsAreDefault(ins.type, ins.params) && ins.lfoTo == 0 && ins.macroTo == 0 &&
+                       ins.macroAmt == plainSlot.macroAmt && ins.macroTo2 == 0 && ins.macroBTo == 0 &&
+                       ins.macroBTo2 == 0;
+    if (!plain)
+    {
+        strInsertSlot kept = ins;
+        kept.bypass = 0;
+        rememberEntry(rememberedInserts[ch][s], kept);
+    }
+}
+
+// Puts back what the slot remembers for type, if anything: found tells; the result is storeSlot's.
+bool recallSlot(uint8_t ch, uint8_t s, uint8_t type, bool& found, uint8_t* why)
+{
+    forgetIfNewProject();
+    found = false;
+    if (isPunch(ch))
+    {
+        for (const strPunchSlot& e : rememberedPunch[punchIndex(ch, s)])
+        {
+            if (e.type == type && type != insertfx::kOff)
+            {
+                found = true;
+                strPunchSlot p = e;
+                p.bypass = 0;
+                return engine.setPunchSlot(punchIndex(ch, s), p, why);
+            }
+        }
+        return false;
+    }
+    for (const strInsertSlot& e : rememberedInserts[ch][s])
+    {
+        if (e.type == type && type != insertfx::kOff)
+        {
+            found = true;
+            const bool ok = engine.setInsertSlot(ch, s, e);
+            if (why)
+                *why = ok ? insertfx::kSetSlotOk : insertfx::kSetSlotNoReverb;
+            return ok;
+        }
+    }
+    return false;
+}
+
+// CE-CC 1.1.59: the clipboard of Copy / Shift+Copy, both ways of holding a slot.
+struct Clipboard
+{
+    bool full;
+    bool fromPunch;
+    strInsertSlot ins;
+    strPunchSlot punch;
+};
+__NOINIT(EXTERNAL_RAM) Clipboard clipboard;
+bool clipboardReady = false; // the NOINIT one is valid only once written
+
 void showRefusal(uint8_t why)
 {
     char text[40];
     if (why == insertfx::kSetSlotPunchTaken)
     {
-        mtPopups.show(0, "Already a punch-in", "One of each, 1 Asplode");
+        mtPopups.show(0, "Already in use", "1 Asplode, 1 Grey, 1 Stop");
     }
     else if (why == insertfx::kSetSlotPunchOnly)
     {
@@ -628,7 +852,8 @@ void cMasterParams::showInsertsValues()
     channelName(insertsChannel, valueText[kPlaceChannel], sizeof(valueText[0]));
     snprintf(labelText[kPlaceSlot], sizeof(labelText[0]), "Slot");
     snprintf(valueText[kPlaceSlot], sizeof(valueText[0]), "%d", insertsSlot + 1);
-    snprintf(labelText[kPlaceEffect], sizeof(labelText[0]), "Effect");
+    const bool bypassed = slot.type != insertfx::kOff && bypassedAt(insertsChannel, insertsSlot);
+    snprintf(labelText[kPlaceEffect], sizeof(labelText[0]), "%s", bypassed ? "Bypassed" : "Effect");
     snprintf(valueText[kPlaceEffect], sizeof(valueText[0]), "%s", d.name);
     snprintf(labelText[kPlacePage], sizeof(labelText[0]), "Page");
     snprintf(valueText[kPlacePage], sizeof(valueText[0]), "%d/%d", insertsPage + 1, pages);
@@ -638,7 +863,27 @@ void cMasterParams::showInsertsValues()
         const int param = paramAt(insertsChannel, slot.type, insertsPage, i);
         char* lt = labelText[kPlaceFirstParam + i];
         char* vt = valueText[kPlaceFirstParam + i];
-        if (param < 0)
+        if (isMacroParam(param))
+        {
+            const int k = kMacroParamBase - param;
+            snprintf(lt, sizeof(labelText[0]), "%s", kMacroLabels[k]);
+            strInsertSlot ins = mtInsertSlots[insertsChannel][insertsSlot];
+            const int target = macroParamOf(ins, k / 4, (k % 4) / 2);
+            if (k % 2 == 0)
+                snprintf(vt, sizeof(valueText[0]), "%s", target >= 0 ? d.p[target].label : "NONE");
+            else if (target >= 0)
+                snprintf(vt, sizeof(valueText[0]), "%d%%", macroAmtOf(ins, k / 4, (k % 4) / 2));
+            else
+                snprintf(vt, sizeof(valueText[0]), "-");
+        }
+        else if (param == kRouteParam)
+        {
+            static const char* const kOutputs[] = { "MAIN", "GRP1", "GRP2" };
+            snprintf(lt, sizeof(labelText[0]), "OUTPUT");
+            const uint8_t g = mtInsertGroupOf[insertsChannel];
+            snprintf(vt, sizeof(valueText[0]), "%s", kOutputs[g <= kInsertGroups ? g : 0]);
+        }
+        else if (param < 0)
         {
             snprintf(lt, sizeof(labelText[0]), "%s",
                      !punchRow && -1 - param == kPunchEnvTarget ? "LFO TO" : kPunchLabels[-1 - param]);
@@ -682,11 +927,16 @@ void cMasterParams::showInsertsValues()
         if (i >= kPlaceFirstParam)
         {
             param = paramAt(insertsChannel, slot.type, insertsPage, i - kPlaceFirstParam);
-            show = !eq && param != kNoParam && (param >= 0 || punchBar(punchSlot, -1 - param) != kNoBar);
+            // CE-CC 1.1.59: a macro's amounts as bars from the middle, its targets none
+            const bool macroAmt = isMacroParam(param) && (kMacroParamBase - param) % 2 == 1;
+            show = !eq && param != kNoParam && param != kRouteParam && (!isMacroParam(param) || macroAmt) &&
+                   (param >= 0 || macroAmt || punchBar(punchSlot, -1 - param) != kNoBar);
         }
         // a range from minus to plus fills from the middle
         const bool bipolar = i >= kPlaceFirstParam && show &&
-                             (param < 0 ? punchBipolar(-1 - param) : d.p[param].min < 0 && d.p[param].max > 0);
+                             (isMacroParam(param) ? true
+                              : param < 0         ? punchBipolar(-1 - param)
+                                                  : d.p[param].min < 0 && d.p[param].max > 0);
         display.setControlStyle(barControl[i],
                                 (i == kPlaceEffect ? controlStyleReverse_0_100
                                  : bipolar         ? controlStyleValueLeftRight_100_100
@@ -695,7 +945,13 @@ void cMasterParams::showInsertsValues()
         barData[i].value = i <= kPlaceSlot   ? display.getTheme().green
                            : i == kPlaceEffect ? display.getTheme().cyan
                                                : display.getTheme().white;
-        if (i >= kPlaceFirstParam && show && param < 0)
+        if (i >= kPlaceFirstParam && show && isMacroParam(param))
+        {
+            const int k = kMacroParamBase - param;
+            strInsertSlot ins = mtInsertSlots[insertsChannel][insertsSlot];
+            display.setControlValue(barControl[i], macroAmtOf(ins, k / 4, (k % 4) / 2));
+        }
+        else if (i >= kPlaceFirstParam && show && param < 0)
         {
             display.setControlValue(barControl[i], punchBar(punchSlot, -1 - param));
         }
@@ -796,7 +1052,9 @@ void cMasterParams::showInsertsValues()
                 const insertfx::Desc& od = insertfx::describe(static_cast<insertfx::Type>(type));
                 const bool on = type != insertfx::kOff && type < insertfx::kTypeCount;
                 overview.cell[row][s] = od.abbr;
-                overview.family[row][s] = on ? static_cast<uint8_t>(od.family) : 0;
+                const bool bypassed = on && bypassedAt(ch, static_cast<uint8_t>(s));
+                overview.family[row][s] = on && !bypassed ? static_cast<uint8_t>(od.family) : 0;
+                overview.bypassed[row][s] = bypassed ? 1 : 0;
             }
         }
         overview.selRow = overviewRowOfPickerPos(pickerPosOfChannel(insertsChannel));
@@ -893,6 +1151,12 @@ void cMasterParams::insertsSelect(uint8_t place)
 {
     if (place >= kPlaces)
         return;
+    // CE-CC 1.1.59: the Effect button again, on the Effect: bypass on/off (settings kept)
+    if (place == kPlaceEffect && selectedPlaceInserts == kPlaceEffect)
+    {
+        insertsToggleBypass();
+        return;
+    }
     // Only the frame moves; a full redraw here costs one screen swap per control
     selectedPlaceInserts = place;
     display.setControlValue(frameControl, selectedPlaceInserts);
@@ -975,10 +1239,27 @@ void cMasterParams::insertsChange(int16_t value)
             }
             uint8_t firstRefusal = insertfx::kSetSlotOk;
             bool stored = false;
+            rememberSlot(insertsChannel, insertsSlot); // CE-CC 1.1.59: to come back to
             for (idx += step; idx >= 0 && idx < pickerCount && idx != current; idx += step)
             {
                 if (!allowedOn(insertsChannel, pickerOrder[idx]))
                     continue;
+                {
+                    bool found = false;
+                    uint8_t whyRecall = insertfx::kSetSlotOk;
+                    const bool ok = recallSlot(insertsChannel, insertsSlot, pickerOrder[idx], found, &whyRecall);
+                    if (found && ok)
+                    {
+                        stored = true;
+                        break;
+                    }
+                    if (found)
+                    {
+                        if (firstRefusal == insertfx::kSetSlotOk)
+                            firstRefusal = whyRecall;
+                        continue;
+                    }
+                }
                 insertfx::Slot defaults;
                 insertfx::setDefaults(defaults, pickerOrder[idx]);
                 strInsertSlot candidate = slot;
@@ -1015,6 +1296,37 @@ void cMasterParams::insertsChange(int16_t value)
             const int param = paramAt(insertsChannel, slot.type, insertsPage, selectedPlaceInserts - kPlaceFirstParam);
             if (param == kNoParam)
                 return;
+            if (isMacroParam(param))
+            {
+                const int k = kMacroParamBase - param, m = k / 4, dd = (k % 4) / 2;
+                strInsertSlot ins = mtInsertSlots[insertsChannel][insertsSlot];
+                if (k % 2 == 0) // the target: the shown parameters, then none
+                {
+                    const int shown = insertfx::shownParams(static_cast<insertfx::Type>(ins.type),
+                                                            insertfx::describe(static_cast<insertfx::Type>(ins.type)).count);
+                    int at = macroParamOf(ins, m, dd);
+                    at = at < 0 ? shown : at;
+                    at = at + dir < 0 ? 0 : at + dir > shown ? shown : at + dir;
+                    setMacroParam(ins, m, dd, at >= shown ? -1 : at);
+                }
+                else if (macroParamOf(ins, m, dd) >= 0)
+                {
+                    int8_t& amt = macroAmtOf(ins, m, dd);
+                    const int v = amt + value;
+                    amt = static_cast<int8_t>(v < -100 ? -100 : v > 100 ? 100 : v);
+                }
+                engine.setInsertSlot(insertsChannel, insertsSlot, ins);
+                newFileManager.setProjectStructChanged();
+                break;
+            }
+            if (param == kRouteParam)
+            {
+                const int g = mtInsertGroupOf[insertsChannel] + dir;
+                mtInsertGroupOf[insertsChannel] = static_cast<uint8_t>(g < 0 ? 0 : g > kInsertGroups ? kInsertGroups : g);
+                engine.refreshGroups();
+                newFileManager.setProjectStructChanged();
+                break;
+            }
             if (param < 0)
             {
                 strPunchSlot p = modOf(insertsChannel, insertsSlot);
@@ -1024,8 +1336,9 @@ void cMasterParams::insertsChange(int16_t value)
                     return v < lo ? lo : v > hi ? hi : v;
                 };
                 auto nextTarget = [&p, dir, withWet](uint8_t target, bool withEnvelope) {
-                    uint8_t list[insertfx::kParams + 8];
-                    const int n = punchTargets(p.type, withEnvelope, withWet, list);
+                    uint8_t list[insertfx::kParams + 10];
+                    // an insert slot's LFO (no wet, no envelope) can also move its macros
+                    const int n = punchTargets(p.type, withEnvelope, withWet, list, !withWet && !withEnvelope);
                     int at = n - 1; // an unknown target counts as None
                     for (int k = 0; k < n; k++)
                     {
@@ -1088,7 +1401,7 @@ void cMasterParams::insertsClear()
     strInsertSlot slot = slotAt(insertsChannel, insertsSlot);
     if (selectedPlaceInserts == kPlaceEffect)
     {
-        slot = strInsertSlot{};
+        slot = emptyInsertSlot();
         storeSlot(insertsChannel, insertsSlot, slot, true);
     }
     else if (selectedPlaceInserts >= kPlaceFirstParam)
@@ -1096,7 +1409,23 @@ void cMasterParams::insertsClear()
         const int param = paramAt(insertsChannel, slot.type, insertsPage, selectedPlaceInserts - kPlaceFirstParam);
         if (param == kNoParam)
             return;
-        if (param < 0)
+        if (isMacroParam(param))
+        {
+            const int k = kMacroParamBase - param, m = k / 4, dd = (k % 4) / 2;
+            strInsertSlot ins = mtInsertSlots[insertsChannel][insertsSlot];
+            if (k % 2 == 0)
+                setMacroParam(ins, m, dd, m == 0 && dd == 0 ? insertfx::defaultMacro(static_cast<insertfx::Type>(ins.type)) : -1);
+            else
+                macroAmtOf(ins, m, dd) = 100;
+            engine.setInsertSlot(insertsChannel, insertsSlot, ins);
+        }
+        else if (param == kRouteParam)
+        {
+            mtInsertGroupOf[insertsChannel] = 0;
+            engine.refreshGroups();
+            newFileManager.setProjectStructChanged();
+        }
+        else if (param < 0)
         {
             strPunchSlot p = modOf(insertsChannel, insertsSlot);
             const punch::Settings d = punch::defaultSettings(static_cast<insertfx::Type>(p.type));
@@ -1133,6 +1462,127 @@ void cMasterParams::insertsClear()
     display.synchronizeRefresh();
 }
 
+// CE-CC 1.1.59: the Effect button on the Effect: the slot skipped or back, its settings kept.
+void cMasterParams::insertsToggleBypass()
+{
+    if (isPunch(insertsChannel))
+    {
+        strPunchSlot p = mtPunch.slot[punchIndex(insertsChannel, insertsSlot)];
+        if (p.type == insertfx::kOff)
+            return;
+        p.bypass = p.bypass ? 0 : 1;
+        engine.setPunchSlot(punchIndex(insertsChannel, insertsSlot), p);
+    }
+    else
+    {
+        strInsertSlot ins = mtInsertSlots[insertsChannel][insertsSlot];
+        if (ins.type == insertfx::kOff)
+            return;
+        ins.bypass = ins.bypass ? 0 : 1;
+        engine.setInsertSlot(insertsChannel, insertsSlot, ins);
+    }
+    newFileManager.setProjectStructChanged();
+    showInsertsValues();
+    display.synchronizeRefresh();
+}
+
+// CE-CC 1.1.59: Shift+arrows: the selected slot swaps places with its neighbour, left/right in the
+// row or (1.1.61) up/down to the same slot of the next row (all its settings go with it), and stays
+// selected. Insert rows swap among themselves, the punch-in rows between them.
+void cMasterParams::insertsSwap(int8_t channelStep, int8_t slotStep)
+{
+    const int other = insertsSlot + slotStep;
+    const int pos = pickerPosOfChannel(insertsChannel) + channelStep;
+    if (other < 0 || other >= kInsertSlots || pos < 0 || pos >= kPickerPositions)
+        return;
+    const uint8_t chA = insertsChannel, chB = channelAtPickerPos(pos);
+    if (isPunch(chA) != isPunch(chB))
+        return;
+    const uint8_t a = insertsSlot, b = static_cast<uint8_t>(other);
+    if (isPunch(chA))
+    {
+        const strPunchSlot pa = mtPunch.slot[punchIndex(chA, a)];
+        const strPunchSlot pb = mtPunch.slot[punchIndex(chB, b)];
+        strPunchSlot off = pa;
+        off.type = insertfx::kOff;
+        // both empty first, so a reverb or a one-of-a-kind effect is never in twice
+        engine.setPunchSlot(punchIndex(chA, a), off);
+        engine.setPunchSlot(punchIndex(chB, b), off);
+        engine.setPunchSlot(punchIndex(chA, a), pb);
+        engine.setPunchSlot(punchIndex(chB, b), pa);
+    }
+    else
+    {
+        const strInsertSlot sa = mtInsertSlots[chA][a];
+        const strInsertSlot sb = mtInsertSlots[chB][b];
+        engine.setInsertSlot(chA, a, emptyInsertSlot());
+        engine.setInsertSlot(chB, b, emptyInsertSlot());
+        engine.setInsertSlot(chA, a, sb);
+        engine.setInsertSlot(chB, b, sa);
+        for (int m = 0; m < insertfx::kMacros; m++) // a held macro belonged to the other effect
+        {
+            insertfx::setMacro(static_cast<insertfx::ChannelId>(chA), a, m, -1);
+            insertfx::setMacro(static_cast<insertfx::ChannelId>(chB), b, m, -1);
+        }
+    }
+    insertsChannel = chB;
+    insertsSlot = b;
+    newFileManager.setProjectStructChanged();
+    showInsertsValues();
+    display.synchronizeRefresh();
+}
+
+// CE-CC 1.1.59: Copy takes the selected slot (effect, settings, LFO, macros); Shift+Copy puts it in
+// the selected slot. Between an insert and a punch-in row only the effect and its parameters go.
+void cMasterParams::insertsCopy(bool paste)
+{
+    const bool punchRow = isPunch(insertsChannel);
+    if (!paste)
+    {
+        clipboard.full = true;
+        clipboard.fromPunch = punchRow;
+        clipboard.ins = punchRow ? emptyInsertSlot() : mtInsertSlots[insertsChannel][insertsSlot];
+        clipboard.punch = punchRow ? mtPunch.slot[punchIndex(insertsChannel, insertsSlot)] : strPunchSlot{};
+        if (punchRow)
+        {
+            clipboard.ins.type = clipboard.punch.type;
+            memcpy(clipboard.ins.params, clipboard.punch.params, sizeof(clipboard.ins.params));
+            setInsertLfoDefaults(clipboard.ins);
+        }
+        clipboardReady = true;
+        const insertfx::Desc& d = insertfx::describe(static_cast<insertfx::Type>(clipboard.ins.type));
+        mtPopups.show(0, "Copied", d.name);
+        return;
+    }
+    if (!clipboardReady || !clipboard.full)
+        return;
+    bool ok;
+    if (punchRow && clipboard.fromPunch)
+    {
+        uint8_t why = insertfx::kSetSlotOk;
+        ok = engine.setPunchSlot(punchIndex(insertsChannel, insertsSlot), clipboard.punch, &why);
+        if (!ok)
+            showRefusal(why);
+    }
+    else if (!punchRow && !clipboard.fromPunch)
+    {
+        ok = storeSlot(insertsChannel, insertsSlot, clipboard.ins, false);
+    }
+    else
+    {
+        ok = storeSlot(insertsChannel, insertsSlot, clipboard.ins, true);
+    }
+    if (ok)
+    {
+        insertsPage = 0;
+        newFileManager.setProjectStructChanged();
+        const insertfx::Desc& d = insertfx::describe(static_cast<insertfx::Type>(clipboard.ins.type));
+        mtPopups.show(0, "Pasted", d.name);
+    }
+    showInsertsValues();
+    display.synchronizeRefresh();
+}
+
 // The centre button on a punch-in row: holds the selected slot in, as set (the macro left alone).
 void cMasterParams::insertsPreview(bool on)
 {
@@ -1161,6 +1611,14 @@ void functInsertsButton(uint8_t button)
     masterParams.insertsSelect(place);
 }
 
+// CE-CC 1.1.59: Copy, and with Shift held, Paste
+void functInsertsCopyButton()
+{
+    if (masterParams.displayType != cMasterParams::displayMode::inserts)
+        return;
+    masterParams.insertsCopy(ModuleBase::buttons->isButtonPressed(interfaceButtonShift));
+}
+
 void setInsertsButtons()
 {
     masterParams.ip->clearButtonsRange(interfaceButton0, interfaceButton7);
@@ -1169,6 +1627,7 @@ void setInsertsButtons()
     {
         masterParams.ip->setButtonObj(b, buttonPress, functInsertsButton);
     }
+    masterParams.ip->setButtonObj(interfaceButtonCopy, buttonPress, functInsertsCopyButton);
 }
 } // namespace
 

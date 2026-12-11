@@ -183,6 +183,8 @@ void audioEngine::init(Platform* platform, [[maybe_unused]] Synth* synth)
     punch::init();
     output.getMasterInsert()->attach(insertfx::kMaster);
     input.getLineInsert()->attach(insertfx::kLineIn);
+    for (int g = 0; g < kInsertGroups; g++) // CE-CC 1.1.58
+        mixerAndFxs.getGroupInsert(g)->attach(static_cast<insertfx::ChannelId>(insertfx::kGroup0 + g));
     for (int i = 0; i < 8; i++)
     {
         instrumentPlayer[i].getAudioVoice()->getInsert()->attach(
@@ -226,8 +228,8 @@ void audioEngine::init(Platform* platform, [[maybe_unused]] Synth* synth)
 
     for (int channel = 0; channel < kVoices + kSynthParts; channel++)
     {
-        mixerAndFxs.getTracksMixer(MixerAndFxChannelType::kLeft)->gain(channel, 1.0f);
-        mixerAndFxs.getTracksMixer(MixerAndFxChannelType::kRight)->gain(channel, 1.0f);
+        mixerAndFxs.getTracksMixer(MixerAndFxChannelType::kLeft)->gain(channel, mainGain(channel));
+        mixerAndFxs.getTracksMixer(MixerAndFxChannelType::kRight)->gain(channel, mainGain(channel));
     }
 
     finalMixer[AudioOutput::OutputChannels::kLeft]->gain(
@@ -375,6 +377,14 @@ void audioEngine::connectVoiceToMixer(AudioVoice* voice, MixerAndFxs<kVoices>* m
                           0,
                           mixerAndFxs->getTracksMixer(MixerAndFxChannelType::kRight),
                           idx));
+    // CE-CC 1.1.58: and to the group buses (silent until the track is routed to one)
+    for (int g = 0; g < kInsertGroups; g++)
+    {
+        connections.push_back(new AudioConnection(voice->getPanningAmplifier(AudioVoice::VoiceChannels::kLeft), 0,
+                                                  mixerAndFxs->getGroupBus(g, MixerAndFxChannelType::kLeft), idx));
+        connections.push_back(new AudioConnection(voice->getPanningAmplifier(AudioVoice::VoiceChannels::kRight), 0,
+                                                  mixerAndFxs->getGroupBus(g, MixerAndFxChannelType::kRight), idx));
+    }
     // CE-CC: the same post-fader sound to the punch-in bus (silent until it is routed)
     connections.push_back(
       new AudioConnection(voice->getPanningAmplifier(AudioVoice::VoiceChannels::kLeft),
@@ -639,6 +649,16 @@ void audioEngine::connectSynthToMixer(MixerAndFxs<kVoices>* mixerAndFxs, SynthVo
           mixerAndFxs->getTracksMixer(MixerAndFxChannelType::kRight),
           kVoices + synthChannel));
 
+        // CE-CC 1.1.58: and to the group buses (silent until the part is routed to one)
+        for (int g = 0; g < kInsertGroups; g++)
+        {
+            connections.push_back(new AudioConnection(synth->getPanningAmplifier(synthChannel, SynthVoice::Channels::kLeft), 0,
+                                                      mixerAndFxs->getGroupBus(g, MixerAndFxChannelType::kLeft),
+                                                      kVoices + synthChannel));
+            connections.push_back(new AudioConnection(synth->getPanningAmplifier(synthChannel, SynthVoice::Channels::kRight), 0,
+                                                      mixerAndFxs->getGroupBus(g, MixerAndFxChannelType::kRight),
+                                                      kVoices + synthChannel));
+        }
         // CE-CC: the same post-fader sound to the punch-in bus (silent until it is routed)
         connections.push_back(new AudioConnection(
           synth->getPanningAmplifier(synthChannel, SynthVoice::Channels::kLeft),
@@ -901,11 +921,22 @@ bool audioEngine::setInsertSlot(int channel, int slot, const strInsertSlot& sett
         return false;
     }
     insertfx::Mod mod;
-    mod.target = settings.lfoTo > 0 ? static_cast<uint8_t>(settings.lfoTo - 1) : insertfx::kParams;
+    // 1..kInsertParams a parameter, then (CE-CC 1.1.61) macro A and B
+    mod.target = settings.lfoTo > 0 ? static_cast<uint8_t>(settings.lfoTo - 1) : insertfx::kModNone;
     mod.shape = settings.lfoShape;
     mod.rate = settings.lfoRate;
     mod.amount = settings.lfoAmount;
     insertfx::setMod(static_cast<insertfx::ChannelId>(channel), slot, mod);
+    // CE-CC 1.1.59: macros A and B (A's first destination: 0 the type's own, kInsertMacroNone none)
+    auto dest = [](uint8_t to) { return to == 0 ? static_cast<uint8_t>(insertfx::kParams) : static_cast<uint8_t>(to - 1); };
+    const insertfx::MacroDest dests[insertfx::kMacros][insertfx::kMacroDests] = {
+        { { settings.macroTo == 0 ? insertfx::defaultMacro(fx.type) : static_cast<uint8_t>(settings.macroTo - 1),
+            settings.macroAmt },
+          { dest(settings.macroTo2), settings.macroAmt2 } },
+        { { dest(settings.macroBTo), settings.macroBAmt }, { dest(settings.macroBTo2), settings.macroBAmt2 } }
+    };
+    insertfx::setMacroDests(static_cast<insertfx::ChannelId>(channel), slot, dests);
+    insertfx::setBypass(static_cast<insertfx::ChannelId>(channel), slot, settings.bypass != 0);
     mtInsertSlots[channel][slot] = settings;
     return true;
 }
@@ -949,6 +980,7 @@ bool audioEngine::setPunchSlot(int slot, const strPunchSlot& settings, uint8_t* 
     ps.lfoAmount = settings.lfoAmount;
     ps.envSustain = settings.envSustain;
     punch::setSettings(slot, ps);
+    insertfx::setBypass(chain, slot % kInsertSlots, settings.bypass != 0); // CE-CC 1.1.59
     mtPunch.slot[slot] = settings;
     return true;
 }
@@ -972,7 +1004,7 @@ void audioEngine::refreshInserts()
             strInsertSlot& stored = mtInsertSlots[channel][slot];
             if (!setInsertSlot(channel, slot, stored))
             {
-                stored = strInsertSlot{}; // no free reverb: the slot loads empty
+                stored = emptyInsertSlot(); // no free reverb: the slot loads empty
                 setInsertSlot(channel, slot, stored);
             }
         }
@@ -988,6 +1020,29 @@ void audioEngine::refreshInserts()
         }
     }
     punch::setArmedTracks(mtPunch.armedTracks);
+    refreshGroups();
+}
+
+float audioEngine::mainGain(int source)
+{
+    return source >= 0 && source < kGroupSources && mtInsertGroupOf[source] != 0 ? 0.0f : 1.0f;
+}
+
+void audioEngine::refreshGroups()
+{
+    static_assert(kGroupSources == kVoices + kSynthParts && kInsertGroups == MixerAndFxs<kVoices>::kGroups);
+    MixerAndFxs<kVoices>* mixer = getMixerAndFx();
+    for (int source = 0; source < kGroupSources; source++)
+    {
+        const int group = mtInsertGroupOf[source] <= kInsertGroups ? mtInsertGroupOf[source] : 0;
+        for (int c = 0; c < (int)MixerAndFxChannelType::kChannelCount; c++)
+        {
+            const auto side = static_cast<MixerAndFxChannelType>(c);
+            mixer->getTracksMixer(side)->gain(source, group == 0 ? 1.0f : 0.0f);
+            for (int g = 0; g < kInsertGroups; g++)
+                mixer->getGroupBus(g, side)->gain(source, group == g + 1 ? 1.0f : 0.0f);
+        }
+    }
 }
 
 void audioEngine::refreshTrackVolume()

@@ -21,6 +21,11 @@ struct Memory
     float level[kBins]; // each bin's smoothed level
     int32_t pos;      // samples into the hop
     uint32_t seed;
+    // CE-CC 1.1.59, HOLD: each bin's own running phase (a turn is 65536), frames held, and whether the
+    // last frame was held (its first frame blurs the frozen levels)
+    uint16_t phase[kBins];
+    uint32_t heldFrames;
+    uint32_t wasHeld;
 };
 static_assert(sizeof(Memory) <= kMemoryBytes, "Smear fits the slot's delay line");
 
@@ -61,6 +66,53 @@ inline uint32_t next(uint32_t& seed)
     return seed;
 }
 
+inline uint32_t hash(uint32_t a)
+{
+    a ^= a >> 16;
+    a *= 0x7feb352du;
+    a ^= a >> 15;
+    a *= 0x846ca68bu;
+    a ^= a >> 16;
+    return a;
+}
+
+// cos and sin of a phase (65536 a turn) from the FFT's half-turn tables
+inline void cosSin(uint16_t phase, float& c, float& s)
+{
+    const int a = phase >> 7; // 0..511
+    c = a < fft::kTableSize ? fft::kCos[a] : -fft::kCos[a - fft::kTableSize];
+    s = a < fft::kTableSize ? fft::kSin[a] : -fft::kSin[a - fft::kTableSize];
+}
+
+// HOLD's first frame: the frozen levels spread over their neighbours (power kept), wider with SMEAR,
+// so a held chord becomes a wash rather than a few whistling bins.
+void blurLevels(Memory& m, float smear)
+{
+    const int passes = 1 + static_cast<int>(smear * 10.0f);
+    for (int pass = 0; pass < passes; pass++)
+    {
+        float prev = m.level[0] * m.level[0];
+        for (int k = 0; k < kBins; k++)
+        {
+            const float here = m.level[k] * m.level[k];
+            const float nextP = k + 1 < kBins ? m.level[k + 1] * m.level[k + 1] : here;
+            m.level[k] = std::sqrt(0.25f * prev + 0.5f * here + 0.25f * nextP);
+            prev = here;
+        }
+    }
+}
+
+// HOLD: each bin's level drifts slowly between 0.4 and 1.6 of the frozen one (smooth noise, a new
+// point every 24 frames, about 70 ms)
+inline float wobble(const Memory& m, int k)
+{
+    const uint32_t block = m.heldFrames / 24u;
+    const float f = (m.heldFrames % 24u) / 24.0f, s = f * f * (3.0f - 2.0f * f);
+    const float a = (hash(static_cast<uint32_t>(k) * 7919u + block) >> 8) * (1.0f / 16777216.0f);
+    const float b = (hash(static_cast<uint32_t>(k) * 7919u + block + 1u) >> 8) * (1.0f / 16777216.0f);
+    return 0.4f + 1.2f * (a + (b - a) * s);
+}
+
 void frame(Memory& m, const Params& p)
 {
     float* w = m.work;
@@ -84,10 +136,16 @@ void frame(Memory& m, const Params& p)
     {
         const float r = re(k), i = (k == 0 || k == kBins - 1) ? 0.0f : w[2 * k + 1];
         const float mag = std::sqrt(r * r + i * i);
-        m.level[k] += follow * (mag - m.level[k]);
+        if (!p.hold)
+            m.level[k] += follow * (mag - m.level[k]);
         loudest = std::fmax(loudest, m.level[k]);
     }
     const float floorLevel = loudest * std::exp2(-floorDb / 6.0206f);
+    if (p.hold && !m.wasHeld)
+        blurLevels(m, p.smear);
+    m.wasHeld = p.hold ? 1u : 0u;
+    if (p.hold)
+        m.heldFrames++;
 
     for (int k0 = 0; k0 < kBins; k0 += group)
     {
@@ -100,19 +158,35 @@ void frame(Memory& m, const Params& p)
             level = fastExp2(std::round(fastLog2(level) / step) * step);
         for (int k = k0; k < k1; k++)
         {
-            if (k < lo || k > hi)
-                continue; // outside LOW..HIGH: as it came
+            if ((k < lo || k > hi) && !p.hold)
+                continue; // outside LOW..HIGH: as it came (held: silent there)
             float& rr = re(k);
             float* ii = (k == 0 || k == kBins - 1) ? nullptr : &w[2 * k + 1];
             const float r = rr, i = ii ? *ii : 0.0f;
             const float mag = std::sqrt(r * r + i * i);
             float target = (level < floorLevel || k > cut) ? 0.0f : level;
             float cr = mag > 1.0e-12f ? r / mag : 1.0f, ci = mag > 1.0e-12f ? i / mag : 0.0f;
-            if (p.diffuse > 0.0f && ii)
+            if (p.hold)
+            {
+                // a phase of its own that keeps running at the bin's frequency (a quarter turn a hop
+                // per bin), drifting by up to a little more than a tenth of a turn a hop (more with
+                // DIFFUSE): steady partials that beat and swirl, not a new random phase each frame
+                const uint32_t h = next(m.seed);
+                const int drift = static_cast<int>((h >> 16) & 0x1fffu) - 0x1000; // +/- 1/16 turn
+                const int spread = 1 + static_cast<int>(p.diffuse * 3.0f);
+                m.phase[k] = static_cast<uint16_t>(m.phase[k] + k * 16384 + drift * spread);
+                if (ii)
+                    cosSin(m.phase[k], cr, ci);
+                else
+                    cr = 1.0f, ci = 0.0f;
+                target *= wobble(m, k);
+            }
+            const float diffuse = p.hold ? 0.0f : p.diffuse;
+            if (diffuse > 0.0f && ii)
             {
                 // turn the phase by up to half a turn either way
                 const uint32_t h = next(m.seed);
-                const int idx = static_cast<int>((h >> 8) % fft::kTableSize * p.diffuse);
+                const int idx = static_cast<int>((h >> 8) % fft::kTableSize * diffuse);
                 const float c = fft::kCos[idx], s = (h & 1u) ? fft::kSin[idx] : -fft::kSin[idx];
                 const float nr = cr * c - ci * s;
                 ci = cr * s + ci * c;

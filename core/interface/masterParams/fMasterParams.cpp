@@ -617,7 +617,10 @@ static void functLeft()
 {
     if (MP->displayType == cMasterParams::displayMode::inserts)
     {
-        MP->insertsNavigate(0, -1);
+        if (MP->buttons->isButtonPressed(interfaceButtonShift)) // CE-CC 1.1.59: move the slot
+            MP->insertsSwap(0, -1);
+        else
+            MP->insertsNavigate(0, -1);
         return;
     }
     if (MP->displayType == cMasterParams::displayMode::mixer)
@@ -686,7 +689,10 @@ static void functRight()
 {
     if (MP->displayType == cMasterParams::displayMode::inserts)
     {
-        MP->insertsNavigate(0, 1);
+        if (MP->buttons->isButtonPressed(interfaceButtonShift)) // CE-CC 1.1.59: move the slot
+            MP->insertsSwap(0, 1);
+        else
+            MP->insertsNavigate(0, 1);
         return;
     }
     if (MP->displayType == cMasterParams::displayMode::mixer)
@@ -755,7 +761,10 @@ static void functUp()
 {
     if (MP->displayType == cMasterParams::displayMode::inserts)
     {
-        MP->insertsNavigate(1, 0);
+        if (MP->buttons->isButtonPressed(interfaceButtonShift)) // CE-CC 1.1.61: move the slot to the next row
+            MP->insertsSwap(1, 0);
+        else
+            MP->insertsNavigate(1, 0);
         return;
     }
     if (MP->displayType == cMasterParams::displayMode::mixer)
@@ -866,7 +875,10 @@ static void functDown()
 {
     if (MP->displayType == cMasterParams::displayMode::inserts)
     {
-        MP->insertsNavigate(-1, 0);
+        if (MP->buttons->isButtonPressed(interfaceButtonShift)) // CE-CC 1.1.61: move the slot to the next row
+            MP->insertsSwap(-1, 0);
+        else
+            MP->insertsNavigate(-1, 0);
         return;
     }
     if (MP->displayType == cMasterParams::displayMode::mixer)

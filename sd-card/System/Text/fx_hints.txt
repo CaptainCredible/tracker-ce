@@ -654,6 +654,63 @@ Ends the punch-in FX (1-6) this track brought in: ALL of
 them, or only the one shown (1A to 2C). The slot then lets
 go over its Release. Muting the track ends them too.
 
+[MACRO_1]
+Destination: Insert slot 1 of this track, macro A
+
+Sets macro A of the track's insert slot 1 (0-100) and
+holds it until another Macro 1A on this track, or Stop.
+Each of its two destinations (set on the Inserts page)
+moves from its knob by its AMT as the value goes up;
+0 leaves the knobs as set. The LFO still moves around it.
+An Asplode in the slot plays while macro A is above 0.
+
+[MACRO_2]
+Destination: Insert slot 2 of this track, macro A
+
+Sets macro A of the track's insert slot 2 (0-100) and
+holds it until another Macro 2A on this track, or Stop.
+Each of its two destinations (set on the Inserts page)
+moves from its knob by its AMT as the value goes up;
+0 leaves the knobs as set. The LFO still moves around it.
+An Asplode in the slot plays while macro A is above 0.
+
+[MACRO_3]
+Destination: Insert slot 3 of this track, macro A
+
+Sets macro A of the track's insert slot 3 (0-100) and
+holds it until another Macro 3A on this track, or Stop.
+Each of its two destinations (set on the Inserts page)
+moves from its knob by its AMT as the value goes up;
+0 leaves the knobs as set. The LFO still moves around it.
+An Asplode in the slot plays while macro A is above 0.
+
+[MACRO_1B]
+Destination: Insert slot 1 of this track, macro B
+
+Sets macro B of the track's insert slot 1 (0-100) and
+holds it until another Macro 1B on this track, or Stop.
+Each of its two destinations (set on the Inserts page)
+moves from its knob by its AMT as the value goes up;
+0 leaves the knobs as set. The LFO still moves around it.
+
+[MACRO_2B]
+Destination: Insert slot 2 of this track, macro B
+
+Sets macro B of the track's insert slot 2 (0-100) and
+holds it until another Macro 2B on this track, or Stop.
+Each of its two destinations (set on the Inserts page)
+moves from its knob by its AMT as the value goes up;
+0 leaves the knobs as set. The LFO still moves around it.
+
+[MACRO_3B]
+Destination: Insert slot 3 of this track, macro B
+
+Sets macro B of the track's insert slot 3 (0-100) and
+holds it until another Macro 3B on this track, or Stop.
+Each of its two destinations (set on the Inserts page)
+moves from its knob by its AMT as the value goes up;
+0 leaves the knobs as set. The LFO still moves around it.
+
 [BREAK_PATTERN]
 Destination: Pattern 
 

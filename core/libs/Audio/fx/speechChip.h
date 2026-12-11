@@ -21,6 +21,7 @@ enum Excite : uint8_t
     kTrack, // buzz at the input's pitch when it has one, noise when not
     kBuzz,  // buzz at TUNE semitones from 110 Hz, always
     kNoise, // whispered
+    kNote,  // CE-CC 1.1.57: buzz at the note held on a MIDI channel (fx/noteBus), TUNE from it; silent between notes
     kExciteCount
 };
 
@@ -43,6 +44,7 @@ struct Params
     float tone;      // Hz: the output's low pass
     float level;     // gain
     float mix;       // 0..1
+    float noteHz;    // kNote: the held note's frequency, 0 for none
 };
 
 // One block, in place; r may be null (mono). memory: kMemoryBytes, zeroed for a fresh start.

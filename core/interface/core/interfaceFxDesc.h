@@ -57,6 +57,12 @@ constexpr const char* const fxHintKeys[FX_COUNT] = {
     "PUNCH_2B",          // FX_TYPE_PUNCH_2B (CE-CC)
     "PUNCH_2C",          // FX_TYPE_PUNCH_2C (CE-CC)
     "PUNCH_OFF",         // FX_TYPE_PUNCH_OFF (CE-CC)
+    "MACRO_1",           // FX_TYPE_MACRO_1 (CE-CC)
+    "MACRO_2",           // FX_TYPE_MACRO_2 (CE-CC)
+    "MACRO_3",           // FX_TYPE_MACRO_3 (CE-CC)
+    "MACRO_1B",          // FX_TYPE_MACRO_1B (CE-CC)
+    "MACRO_2B",          // FX_TYPE_MACRO_2B (CE-CC)
+    "MACRO_3B",          // FX_TYPE_MACRO_3B (CE-CC)
     "BREAK_PATTERN",     // FX_TYPE_BREAK_PATTERN
 };
 

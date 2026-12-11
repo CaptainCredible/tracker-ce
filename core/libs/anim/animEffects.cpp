@@ -54,6 +54,7 @@ enum Effect
     kSpeechChip,
     kSmear,
     kWaveFilter,
+    kRingMod,
 };
 
 constexpr float kTwoPi = 6.2831853f;
@@ -178,18 +179,15 @@ void drawOff(Canvas& c, State& s, const Input& in)
     (void)in;
 }
 
-// Asplode: a bomb waits; the press blows it up, and rings pulse out at the loop's rate while the
-// loop opens (Level, Time, Start), the right channel's ring further out (Spread); Pitch below
-// the middle plays backwards: the rings fall inwards.
-void drawAsplode(Canvas& c, State& s, const Input& in, float dt)
+// Asplode's picture, centred at cy and scaled: a bomb waits; the press blows it up, and rings pulse
+// out at the loop's rate (loopSec), the right channel's ring further out (Spread); Pitch below the
+// middle plays backwards: the rings fall inwards. s.f[kMisc] is its flash.
+void drawAsplodeBurst(Canvas& c, State& s, const Input& in, float dt, int cy, float scale, float loopSec)
 {
-    c.clear(pal(kBlack));
-    stars(c, in, 30, 0.6f + in.level);
-    const int cx = kW / 2, cy = kH / 2 + 2;
-
+    const int cx = kW / 2;
     if (in.held && !s.wasHeld)
     {
-        spawnBurst(s, cx, cy, 55.0f);
+        spawnBurst(s, cx, cy, 55.0f * scale);
         s.f[kMisc] = 1.0f; // flash
     }
 
@@ -204,18 +202,13 @@ void drawAsplode(Canvas& c, State& s, const Input& in, float dt)
 
     if (in.held)
     {
-        const float levelV = 0.01f + 9.99f * in.p[0];
-        const float attack = std::exp2(15.0f - 9.0f * in.p[2] - 10.0f);
-        const float open = clamp01(in.since / (attack > 0.01f ? attack : 0.01f)) * levelV / 10.0f;
-        const float start = 1.0f - (0.94f + 0.06f * in.p[3]); // the loop before it opens, 0..0.06 of 2 s
-        const float loopSec = 2.0f * clamp01(start + open) + 0.02f;
         const float pitch = -5.0f + 10.0f * in.p[5];
         const float speed = std::exp2(std::fabs(pitch) - 5.0f);
         const float period = loopSec / (speed > 0.03f ? speed : 0.03f);
         float phase = std::fmod(in.since / period, 1.0f);
         if (pitch < 0.0f)
             phase = 1.0f - phase;
-        const float maxR = 8.0f + 40.0f * clamp01(loopSec / 2.0f + 0.2f);
+        const float maxR = (8.0f + 40.0f * clamp01(loopSec / 2.0f + 0.2f)) * scale;
         static const uint8_t kRing[] = { kWhite, kYellow, kOrange, kRed, kPurple, kNavy };
         for (int k = 0; k < 3; k++)
         {
@@ -225,12 +218,12 @@ void drawAsplode(Canvas& c, State& s, const Input& in, float dt)
             const float spread = 1.0f + in.p[1] * 0.25f;
             c.circle(cx, cy, static_cast<int>(ph * maxR * spread), pal(k == 0 ? kPink : kPurple));
         }
-        const int core = 2 + static_cast<int>(3.0f * in.level + 2.0f * (1.0f - phase));
+        const int core = 2 + static_cast<int>((3.0f * in.level + 2.0f * (1.0f - phase)) * scale);
         c.disc(cx, cy, core, pal(kYellow));
         c.disc(cx, cy, core / 2, pal(kWhite));
     }
 
-    runParticles(c, s, dt, 30.0f);
+    runParticles(c, s, dt, 30.0f * scale);
 
     if (s.f[kMisc] > 0.0f)
     {
@@ -239,18 +232,73 @@ void drawAsplode(Canvas& c, State& s, const Input& in, float dt)
     }
 }
 
-// Asplode2: a strip of tape recording from the press (the bright edge). The loop runs from the
-// press (green) to an end (red) that moves out pass by pass; the playhead (white) runs round it.
-// Drift moves the start along the tape.
+// Asplode: the burst, full size; the loop opens from Start (Level, Time).
+void drawAsplode(Canvas& c, State& s, const Input& in, float dt)
+{
+    c.clear(pal(kBlack));
+    stars(c, in, 30, 0.6f + in.level);
+    float loopSec = 0.02f;
+    if (in.held)
+    {
+        const float levelV = 0.01f + 9.99f * in.p[0];
+        const float attack = std::exp2(15.0f - 9.0f * in.p[2] - 10.0f);
+        const float open = clamp01(in.since / (attack > 0.01f ? attack : 0.01f)) * levelV / 10.0f;
+        const float start = 1.0f - (0.94f + 0.06f * in.p[3]); // the loop before it opens, 0..0.06 of 2 s
+        loopSec = 2.0f * clamp01(start + open) + 0.02f;
+    }
+    drawAsplodeBurst(c, s, in, dt, kH / 2 + 2, 1.0f, loopSec);
+}
+
+// Asplode2: Asplode's burst in the top half (its rings at this pass's loop length), and below it a
+// strip of tape recording from the press (the bright edge). The loop runs from the press (green) to an
+// end (red) that moves out pass by pass; the playhead (white) runs round it. Drift moves the start
+// along the tape. Its own state from s.f[kMisc + 10] (the burst's flash is s.f[kMisc]).
 void drawAsplode2(Canvas& c, State& s, const Input& in, float dt)
 {
-    (void)dt;
+    constexpr int kTape = kMisc + 10;
     c.clear(pal(kBlack));
     constexpr float kPxPerSec = 36.0f;
-    const int y0 = 14, y1 = 36, mid = (y0 + y1) / 2;
+    const int y0 = 31, y1 = 43, mid = (y0 + y1) / 2;
     const float pitch = -5.0f + 10.0f * in.p[5];
     const float speed = std::exp2(std::fabs(pitch) - 5.0f);
     const float drift = in.p[6] * in.p[6];
+
+    // passes: each one keeps the length the loop had when it began
+    const float levelV = 0.01f + 9.99f * in.p[0];
+    const float attack = std::exp2(15.0f - 9.0f * in.p[2] - 10.0f);
+    auto lenAt = [&](float t) {
+        const float env = clamp01(t / (attack > 0.01f ? attack : 0.01f)) * levelV;
+        const float v = 5.0f * in.p[3] * in.p[3] + env;
+        const float sec = v * 0.2f; // 10 V = 2 s
+        return sec < 0.01f ? 0.01f : sec > 1.9f ? 1.9f : sec;
+    };
+    float pos = 0.0f;
+    if (in.held)
+    {
+        if (!s.wasHeld)
+        {
+            s.f[kTape] = 0.0f;                 // this pass began (since)
+            s.f[kTape + 1] = lenAt(0.0f);      // its length
+            s.f[kTape + 2] = 0.0f;             // its start on the tape
+            s.i[0] = 0;                        // passes
+        }
+        pos = (in.since - s.f[kTape]) * speed;
+        const float maxPos = in.since - s.f[kTape + 2];
+        if (pos >= s.f[kTape + 1] || pos > maxPos)
+        {
+            s.f[kTape] = in.since;
+            s.f[kTape + 2] = drift * in.since;
+            s.f[kTape + 1] = lenAt(in.since);
+            s.i[0]++;
+            pos = 0.0f;
+        }
+    }
+
+    // the top half: Asplode's burst
+    stars(c, in, 20, 0.6f + in.level);
+    drawAsplodeBurst(c, s, in, dt, 13, 0.5f, in.held ? s.f[kTape + 1] : 0.02f);
+    c.fill(0, 26, kW, kH - 26, pal(kBlack));
+    c.fill(0, 26, kW, 1, pal(kDarkGrey));
 
     // world time on screen: the live edge sits at most at x = 88
     const float live = in.held ? in.since : in.t;
@@ -265,7 +313,7 @@ void drawAsplode2(Canvas& c, State& s, const Input& in, float dt)
         if (sec > live)
             break;
         const uint32_t h = hash(static_cast<uint32_t>((anchor + sec) * kPxPerSec));
-        const int amp = 1 + static_cast<int>((h % 9) * (0.35f + in.level));
+        const int amp = 1 + static_cast<int>((h % 6) * (0.35f + in.level));
         c.line(x, mid - amp, x, mid + amp, pal(in.held ? kBlue : kNavy));
     }
     c.fill(4, y0 - 1, kW - 8, 1, pal(kDarkGrey));
@@ -275,38 +323,12 @@ void drawAsplode2(Canvas& c, State& s, const Input& in, float dt)
 
     if (!in.held)
     {
-        c.text("REC", kW - 16, 3, pal((static_cast<int>(in.t * 2) & 1) ? kRed : kDarkGrey));
+        c.text("REC", kW - 16, 28 - 0, pal((static_cast<int>(in.t * 2) & 1) ? kRed : kDarkGrey));
         return;
     }
 
-    // passes: each one keeps the length the loop had when it began
-    const float levelV = 0.01f + 9.99f * in.p[0];
-    const float attack = std::exp2(15.0f - 9.0f * in.p[2] - 10.0f);
-    auto lenAt = [&](float t) {
-        const float env = clamp01(t / (attack > 0.01f ? attack : 0.01f)) * levelV;
-        const float v = 0.6f * in.p[3] + env;
-        const float sec = v * 0.2f; // 10 V = 2 s
-        return sec < 0.01f ? 0.01f : sec > 1.9f ? 1.9f : sec;
-    };
-    if (!s.wasHeld)
-    {
-        s.f[kMisc] = 0.0f;                 // this pass began (since)
-        s.f[kMisc + 1] = lenAt(0.0f);      // its length
-        s.f[kMisc + 2] = 0.0f;             // its start on the tape
-        s.i[0] = 0;                        // passes
-    }
-    float pos = (in.since - s.f[kMisc]) * speed;
-    const float maxPos = in.since - s.f[kMisc + 2];
-    if (pos >= s.f[kMisc + 1] || pos > maxPos)
-    {
-        s.f[kMisc] = in.since;
-        s.f[kMisc + 2] = drift * in.since;
-        s.f[kMisc + 1] = lenAt(in.since);
-        s.i[0]++;
-        pos = 0.0f;
-    }
-    const float start = s.f[kMisc + 2];
-    const float end = start + s.f[kMisc + 1];
+    const float start = s.f[kTape + 2];
+    const float end = start + s.f[kTape + 1];
     const int xs = xOf(start), xe = xOf(end);
     c.dither(xs, y0, (xe < edge ? xe : edge) - xs, y1 - y0 + 1, pal(kDarkGreen), 6);
     c.fill(xs, y0 - 3, 1, y1 - y0 + 7, pal(kGreen));
@@ -321,7 +343,7 @@ void drawAsplode2(Canvas& c, State& s, const Input& in, float dt)
     int n = s.i[0] + 1;
     buf[1] = static_cast<char>('0' + (n / 10) % 10);
     buf[2] = static_cast<char>('0' + n % 10);
-    c.text(buf, kW - 15, kH - 7, pal(kLightGrey));
+    c.text(buf, kW - 15, 28, pal(kLightGrey));
 }
 
 // Tape stop: two reels slowing to a standstill as the stop's curve says; released with Spin-up
@@ -1200,24 +1222,152 @@ void drawExciter(Canvas& c, State& s, const Input& in, float dt)
 }
 
 // Flanger, phaser, chorus: two waves of colour sweeping through each other.
-void drawMotion(Canvas& c, State& s, const Input& in, float dt)
+// CE-CC 1.1.59: Chorus: its voices as copies of one wave, each drifting on its own slow LFO (DEPTH how
+// far, RATE how fast), fanned apart by SPREAD, in their own colours; the sum on top in white.
+void drawChorus(Canvas& c, State& s, const Input& in, float dt)
 {
-    (void)s;
     (void)dt;
-    const float rate = 0.1f + in.p[0] * 0.8f;
-    const float depth = 0.3f + in.p[1] * 0.7f;
-    const uint8_t* bands = scheme(in.type).c;
-    for (int y = 0; y < kH; y++)
+    c.clear(pal(kBlack));
+    const int voices = 2 + static_cast<int>(in.p[3] * 2.0f + 0.5f); // 2..4
+    const float rate = 0.15f + in.p[0] * 1.2f;
+    const float depth = 2.0f + in.p[1] * 9.0f;  // pixels of drift
+    const float fan = in.p[4] * 7.0f;           // pixels apart
+    const float amp = 6.0f + in.level * 9.0f;
+    static const uint8_t kVoiceCol[4] = { kBlue, kLavender, kPink, kPeach };
+    const int mid = kH / 2;
+    int lastY[4] = { 0, 0, 0, 0 };
+    int lastSum = 0;
+    for (int x = 0; x < kW; x++)
     {
-        for (int x = 0; x < kW; x++)
+        float sum = 0.0f;
+        for (int v = 0; v < voices; v++)
         {
-            float v = sn(x / 40.0f + in.t * rate) + depth * sn((x + y * 1.5f) / 28.0f - in.t * rate * 0.7f);
-            if (in.type == kPhaser)
-                v = v + 0.5f * sn(y / 16.0f + in.t * rate * 0.5f);
-            v = (v / (1.5f + depth) + 1.0f) * 0.5f + in.level * 0.2f;
-            const int b = static_cast<int>(clamp01(v) * 4.99f);
-            c.px[y * kW + x] = pal(bands[b]);
+            const float drift = depth * sn(in.t * rate * (0.8f + 0.23f * v) + v * 0.31f);
+            const float xx = (x + drift) / static_cast<float>(kW);
+            const float w = sn(xx * 2.0f + in.t * 0.25f) * 0.7f + sn(xx * 5.0f - in.t * 0.4f) * 0.3f;
+            sum += w;
+            const int y = mid + static_cast<int>((v - (voices - 1) * 0.5f) * fan + w * amp);
+            if (x > 0)
+                c.line(x - 1, lastY[v], x, y, pal(kVoiceCol[v]));
+            lastY[v] = y;
         }
+        const int ys = mid + static_cast<int>(sum / voices * amp);
+        if (x > 0)
+            c.line(x - 1, lastSum, x, ys, pal(kWhite));
+        lastSum = ys;
+    }
+    (void)s;
+}
+
+// Flanger: the comb its short delay makes, its teeth sweeping together and apart as the delay moves
+// (RATE, DEPTH from DELAY); FEEDBK sharpens them (minus moves them half a tooth). A jet of blues.
+void drawFlanger(Canvas& c, State& s, const Input& in, float dt)
+{
+    (void)dt;
+    (void)s;
+    c.clear(pal(kBlack));
+    const float sweep = 0.5f + 0.5f * sn(in.t * (0.08f + in.p[0] * 0.6f));
+    const float delay = 0.25f + in.p[3] * 0.5f + (sweep - 0.5f) * in.p[1] * 0.7f; // 0..1
+    const float teeth = 2.0f + delay * 9.0f;                                     // across the width
+    const float fb = (in.p[2] - 0.5f) * 1.9f;                                      // -0.95..0.95
+    const float g = 0.35f + 0.6f * std::fabs(fb);
+    const float shift = fb < 0.0f ? 0.5f : 0.0f;
+    for (int x = 0; x < kW; x++)
+    {
+        const float w = kTwoPi * (x / static_cast<float>(kW) * teeth + shift);
+        const float re = 1.0f - g * std::cos(w), im = g * std::sin(w);
+        const float mag = 1.0f / std::sqrt(re * re + im * im);
+        const float norm = clamp01((mag - 1.0f / (1.0f + g)) / (1.0f / (1.0f - g) - 1.0f / (1.0f + g)));
+        const int h = 2 + static_cast<int>(norm * (0.75f + 0.25f * in.level) * (kH - 6));
+        for (int y = 0; y < h; y++)
+        {
+            const float k = y / static_cast<float>(kH - 6);
+            const int col = k > 0.8f ? kWhite : k > 0.55f ? kLightGrey : k > 0.3f ? kBlue : kNavy;
+            c.set(x, kH - 2 - y, pal(col));
+        }
+    }
+    // where the sweep is
+    c.fill(static_cast<int>(sweep * (kW - 5)), 1, 5, 2, pal(kWhite));
+}
+
+// Phaser: a few smooth notches (STAGES / 2) gliding up and down the spectrum together (RATE, DEPTH),
+// deeper and sharper with FEEDBK; warm colours, the curve in white.
+void drawPhaser(Canvas& c, State& s, const Input& in, float dt)
+{
+    (void)dt;
+    (void)s;
+    c.clear(pal(kBlack));
+    const int notches = 2 + static_cast<int>(in.p[3] * 2.0f + 0.5f); // 4, 6, 8 stages
+    const float lfo = 0.5f + 0.5f * sn(in.t * (0.08f + in.p[0] * 0.6f));
+    const float centre = 0.2f + 0.15f * (1.0f - in.p[1]) + lfo * 0.5f * in.p[1] + 0.05f; // of the width
+    const float fb = std::fabs(in.p[2] - 0.5f) * 2.0f;
+    const float width = 0.09f - 0.05f * fb;
+    int lastY = 0;
+    for (int x = 0; x < kW; x++)
+    {
+        const float fx = x / static_cast<float>(kW);
+        float mag = 1.0f;
+        for (int k = 0; k < notches; k++)
+        {
+            const float at = centre * (1.0f + k * 0.55f) - 0.1f * k * k * 0.1f;
+            const float d = (fx - at) / width;
+            mag *= 1.0f - (0.75f + 0.25f * fb) / (1.0f + d * d);
+        }
+        mag = mag * (1.0f + 0.4f * fb * 0.5f);
+        const int h = 2 + static_cast<int>(clamp01(mag) * (0.7f + 0.3f * in.level) * (kH - 8));
+        for (int y = 0; y < h; y++)
+        {
+            const float k = y / static_cast<float>(kH - 8);
+            c.set(x, kH - 2 - y, pal(k > 0.66f ? kYellow : k > 0.33f ? kOrange : kRed));
+        }
+        const int top = kH - 2 - h;
+        if (x > 0)
+            c.line(x - 1, lastY, x, top, pal(kWhite));
+        lastY = top;
+    }
+}
+
+// Ring Mod: a scope: the input (lavender, top), the carrier (blue, its frequency from FREQ; a bus's
+// sound with SC1-SC3), and their product (yellow, big, at the bottom).
+void drawRingMod(Canvas& c, State& s, const Input& in, float dt)
+{
+    (void)dt;
+    (void)s;
+    c.clear(pal(kBlack));
+    const bool sc = in.p[0] > 0.5f; // SC1-SC3 (3..5 of 0..5)
+    const int shape = static_cast<int>(in.p[0] * 5.0f + 0.5f);
+    const float cycles = 1.0f + in.p[1] * in.p[1] * 22.0f; // carrier cycles across the width
+    const float amp = 4.0f + in.level * 4.0f;
+    int last[3] = { 0, 0, 0 };
+    for (int x = 0; x < kW; x++)
+    {
+        const float fx = x / static_cast<float>(kW);
+        const float input = 0.7f * sn(fx * 1.5f + in.t * 0.3f) + 0.3f * sn(fx * 3.7f - in.t * 0.2f);
+        float car;
+        if (sc)
+            car = 0.6f * sn(fx * 4.3f + in.t * 0.7f) + 0.4f * sn(fx * 9.1f - in.t * 1.1f);
+        else
+        {
+            const float ph = fx * cycles + in.t * 0.5f;
+            const float frac = ph - std::floor(ph);
+            car = shape == 0 ? sn(ph) : shape == 1 ? (frac < 0.5f ? 4.0f * frac - 1.0f : 3.0f - 4.0f * frac)
+                                                  : (frac < 0.5f ? 1.0f : -1.0f);
+        }
+        const int y[3] = { 8 + static_cast<int>(input * amp * 0.8f), 20 + static_cast<int>(car * 4.0f),
+                           36 + static_cast<int>(input * car * (amp + 4.0f)) };
+        static const uint8_t kCol[3] = { kLavender, kBlue, kYellow };
+        for (int k = 0; k < 3; k++)
+        {
+            if (x > 0)
+                c.line(x - 1, last[k], x, y[k], pal(kCol[k]));
+            last[k] = y[k];
+        }
+    }
+    c.fill(0, 28, kW, 1, pal(kDarkGrey));
+    if (sc)
+    {
+        static const char* const kBus[3] = { "SC1", "SC2", "SC3" };
+        c.text(kBus[(shape - 3) < 0 ? 0 : (shape - 3) > 2 ? 2 : (shape - 3)], 2, 14, pal(kLightGrey));
     }
 }
 
@@ -1270,9 +1420,10 @@ void render(Canvas& c, State& s, const Input& in)
         case kConsole:
         case kSaturate: drawWarm(c, s, in, dt); break;
         case kExciter: drawExciter(c, s, in, dt); break;
-        case kFlanger:
-        case kPhaser:
-        case kChorus: drawMotion(c, s, in, dt); break;
+        case kFlanger: drawFlanger(c, s, in, dt); break;
+        case kPhaser: drawPhaser(c, s, in, dt); break;
+        case kChorus: drawChorus(c, s, in, dt); break;
+        case kRingMod: drawRingMod(c, s, in, dt); break;
         case kReverb: drawReverb(c, s, in, dt); break;
         case kCassette: drawCassette(c, s, in, dt); break;
         case kAsplode: drawAsplode(c, s, in, dt); break;

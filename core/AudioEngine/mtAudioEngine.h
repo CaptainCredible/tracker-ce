@@ -70,6 +70,10 @@ class audioEngine
     bool setPunchSlot(int slot, const strPunchSlot& settings, uint8_t* why = nullptr);
     // Loads every slot of mtInsertSlots and mtPunch into the engine (after a project load).
     void refreshInserts();
+    // CE-CC 1.1.58: the tracks' and synths' routing to the mix or a group (mtInsertGroupOf), and the
+    // tracks mixer's gain for one of them (0 while it goes through a group)
+    void refreshGroups();
+    static float mainGain(int source);
     void refreshTrackVolume();
     void refreshReverbVolume();
     void refreshDelayVolume();

@@ -467,8 +467,9 @@ AUDIO_CORE_RAM void playerEngine::handleNoteOnPanning()
     assert(playMemPtr[0] != nullptr);
     if (!playMemPtr[0]->isPlaying()) // todo: see handleNoteOnGain() description
     {
-        engine.getMixerAndFx()->getTracksMixer(MixerAndFxChannelType::kLeft)->gain(nChannel, 1.0f);
-        engine.getMixerAndFx()->getTracksMixer(MixerAndFxChannelType::kRight)->gain(nChannel, 1.0f);
+        // CE-CC 1.1.58: 0 while the track goes through a group
+        engine.getMixerAndFx()->getTracksMixer(MixerAndFxChannelType::kLeft)->gain(nChannel, audioEngine::mainGain(nChannel));
+        engine.getMixerAndFx()->getTracksMixer(MixerAndFxChannelType::kRight)->gain(nChannel, audioEngine::mainGain(nChannel));
     }
 
     setRefreshBit(PANNING_MASK);

@@ -13,6 +13,9 @@ namespace insertsFile
 // Every slot empty (in memory only).
 void clear();
 
+// CE-CC 1.1.59: goes up with every clear and load, so the Inserts page knows a project changed.
+uint32_t generation();
+
 // Reads the workspace file into mtInsertSlots (empty slots if it is missing or invalid).
 void loadFromWorkspace(FileSystem* fileSystem);
 

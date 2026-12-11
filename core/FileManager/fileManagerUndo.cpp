@@ -8,7 +8,7 @@
 #include <algorithm>
 static cPatternEditor* PTE = &patternEditor;
 
-const uint8_t UNDO_CAPACITY = 20;
+const uint8_t UNDO_CAPACITY = 17; // CE-CC 1.1.58: was 20; the room went to the group buses' inserts
 __NOINIT(EXTERNAL_RAM) Sequencer::strPattern undoPatternBuffer[UNDO_CAPACITY];
 __NOINIT(EXTERNAL_RAM) uint8_t undoPatternBuffer_Indexes[UNDO_CAPACITY];
 

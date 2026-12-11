@@ -94,11 +94,11 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   <div class="wrap top">
     <div>
       <h1>Tracker CE-CC for the Tracker Mini</h1>
-      <p class="lede">Captain Credible's edition of Polyend's Tracker Community Edition. It adds sub-patterns, triplet grids, insert effects with LFOs on every channel and on the line in, punch-in effects you play live or from the pattern, animated effect screens, a smarter song page and direct MIDI control of the synths, and keeps your projects openable on stock CE.</p>
-      <a class="dl" href="downloads/TrackerMini_CE-CC_1.1.41b.zip" download>Download 1.1.41b <small>firmware + System folder, .zip</small></a>
+      <p class="lede">Captain Credible's edition of Polyend's Tracker Community Edition. It adds sub-patterns, triplet grids, insert effects with LFOs and macros on every channel, the line in and two group buses, sidechain buses, punch-in effects you play live or from the pattern, animated effect screens, a smarter song page and direct MIDI control of the synths, and keeps your projects openable on stock CE.</p>
+      <a class="dl" href="downloads/TrackerMini_CE-CC_1.1.61b.zip" download>Download 1.1.61b <small>firmware + System folder, .zip</small></a>
     </div>
     <div class="facts">
-      <div class="fact"><b>1.1.41b</b><span>firmware version</span></div>
+      <div class="fact"><b>1.1.61b</b><span>firmware version</span></div>
       <div class="fact"><b>Mini only</b><span>built for the Tracker Mini</span></div>
       <div class="fact"><b>CE compatible</b><span>projects open on stock CE</span></div>
     </div>
@@ -115,15 +115,15 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
 </div>
 
 <nav class="nav" aria-label="Sections"><div class="scroll">
-  <a href="#install">Install</a><a href="#subpatterns">Sub-patterns</a><a href="#triplets">Triplet grid</a><a href="#inserts">Insert effects</a><a href="#lfo">LFO</a><a href="#punch">Punch-in effects</a><a href="#animations">Animations</a><a href="#linein">Line in</a><a href="#song">Song page</a><a href="#midi">Synth MIDI</a><a href="#fixes">Fixes</a><a href="#base">Tracker CE features</a><a href="#credits">Credits</a>
+  <a href="#install">Install</a><a href="#subpatterns">Sub-patterns</a><a href="#triplets">Triplet grid</a><a href="#inserts">Insert effects</a><a href="#lfo">LFO</a><a href="#macros">Macros</a><a href="#groups">Groups</a><a href="#sidechain">Sidechain</a><a href="#punch">Punch-in effects</a><a href="#animations">Animations</a><a href="#linein">Line in</a><a href="#song">Song page</a><a href="#midi">Synth MIDI</a><a href="#fixes">Fixes</a><a href="#base">Tracker CE features</a><a href="#credits">Credits</a>
 </div></nav>
 
 <section id="install" class="band"><div class="wrap cols">
   <div>
     <h2>Install and compatibility</h2>
     <ol class="steps">
-      <li><a href="downloads/TrackerMini_CE-CC_1.1.41b.zip" download>Download the zip</a> and unzip it. It holds a <code>Firmware</code> and a <code>System</code> folder.</li>
-      <li>Copy <code>TrackerMini_CE-CC_1.1.41b.ptf</code> to the <code>/Firmware/</code> folder of the Mini's SD card. Keep only one <code>.ptf</code> file there.</li>
+      <li><a href="downloads/TrackerMini_CE-CC_1.1.61b.zip" download>Download the zip</a> and unzip it. It holds a <code>Firmware</code> and a <code>System</code> folder.</li>
+      <li>Copy <code>TrackerMini_CE-CC_1.1.61b.ptf</code> to the <code>/Firmware/</code> folder of the Mini's SD card. Keep only one <code>.ptf</code> file there.</li>
       <li>Copy what is inside the zip's <code>System</code> folder into <code>/System/</code> on the card, replacing files with the same names. Don't replace the whole folder: your own snapshots and files there would go. It holds the synth engines, effects and the help text for the new FX.</li>
       <li>Update the firmware the usual way for Tracker firmware. If a build ever fails to boot, the Tracker's recovery mode can flash a stable <code>.ptf</code> from the card.</li>
     </ol>
@@ -188,17 +188,20 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   <h2>Insert effects on every channel</h2>
   <div class="cols">
     <div>
-      <p>Every sample track, every synth part, the line in and the master have <b>three insert slots</b>. Open them from the Master screen's fourth mode, <b>Inserts</b>.</p>
+      <p>Every sample track, every synth part, the line in, the two <a href="#groups">group buses</a> and the master have <b>three insert slots</b>. Open them from the Master screen's fourth mode, <b>Inserts</b>.</p>
       <ul class="plain">
-        <li><b>Channel</b> runs Master, Track 1–8, Synth 1–3, Line In, then the punch-in chains PFX1 and PFX2. The big <kbd>+</kbd> jumps to PFX2, the big <kbd>−</kbd> back to Master.</li>
-        <li><b>Slot</b> picks slot 1 to 3. <b>Effect</b> picks the effect; big <kbd>+</kbd> jumps to Cassette, big <kbd>−</kbd> to Off. The list skips what a slot can't take, and says why when nothing further fits.</li>
-        <li><b>Page</b> flips through the effect's parameters, four at a time, then the slot's <a href="#lfo">LFO page</a>.</li>
+        <li><b>Channel</b> runs Master, Track 1–8, Synth 1–3, Line In, Group 1 and 2, then the punch-in chains PFX1 and PFX2. The big <kbd>+</kbd> jumps to PFX2, the big <kbd>−</kbd> back to Master.</li>
+        <li><b>Slot</b> picks slot 1 to 3. <b>Effect</b> picks the effect; big <kbd>+</kbd> jumps to Cassette, big <kbd>−</kbd> to Off. The list skips what a slot can't take, and says why when nothing further fits. Press <b>Effect</b> again while it's selected to <b>bypass</b> the slot: the label reads <b>Bypassed</b>, the sound passes untouched and the settings stay. Press it once more to bring it back.</li>
+        <li><b>Page</b> flips through the effect's parameters, four at a time, then the slot's <a href="#lfo">LFO page</a>, its <a href="#macros">MACRO A and MACRO B</a> pages, and on tracks and synths the <b>OUTPUT</b> page (see <a href="#groups">Group buses</a>).</li>
         <li>The arrows move around the grid: up and down between channels, left and right between slots.</li>
+        <li><kbd>Shift</kbd> + <kbd>←</kbd>/<kbd>→</kbd> swaps the slot with its neighbour, settings and all. <kbd>Shift</kbd> + <kbd>↑</kbd>/<kbd>↓</kbd> swaps it with the same slot on the next row. Insert rows swap with insert rows, and PFX1 with PFX2.</li>
+        <li><kbd>Copy</kbd> copies the slot and <kbd>Shift</kbd> + <kbd>Copy</kbd> pastes it, onto any channel. Between an insert row and a PFX row only the effect and its settings go across.</li>
+        <li>Each slot remembers the settings of the last four effects it held. Pick one of them again and its settings come back, not the defaults. They're kept until you open another project or switch off.</li>
         <li><kbd>Delete</kbd> on Effect clears the slot; on a parameter it restores the default.</li>
         <li>Bars for settings that go both ways (gains, amounts) fill from the middle.</li>
       </ul>
       <h3>The overview grid</h3>
-      <p>The left of the page shows every channel's slots at once, Master at the bottom and PFX2 at the top, so <kbd>+</kbd> moves up the grid. Each filled slot shows the effect's short name, coloured by family. Each row has its own input and output meters, and the orange strip on a slot's right edge shows a compressor's gain reduction.</p>
+      <p>The left of the page shows every channel's slots at once, Master at the bottom and PFX2 at the top, so <kbd>+</kbd> moves up the grid. G1 and G2 sit between IN and PFX1. Each filled slot shows the effect's short name, coloured by family; a bypassed slot shows its name greyed out on an empty cell. Each row has its own input and output meters, and the orange strip on a slot's right edge shows a compressor's gain reduction.</p>
       <p>The right of the page shows the selected effect's <a href="#animations">animation</a> above its parameter bars. An EQ shows its curve there instead.</p>
       <div class="fam">
         <span><i class="sw" style="background:#4FA8E8"></i>EQ</span>
@@ -212,14 +215,15 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     <div>
       <h3 style="margin-top:0">How the signal flows</h3>
       <ul class="plain">
-        <li>Tracks and synths: source, then slots 1 → 2 → 3, then the fader and sends. Sends take the signal after the inserts.</li>
+        <li>Tracks and synths: source, then slots 1 → 2 → 3, then the fader and sends. Sends take the signal after the inserts. Then the mix, or a group bus.</li>
+        <li>Group buses: the tracks and synths routed to them, then their slots, then the mix.</li>
         <li>Line in: the input, then its slots, then its volume and sends. See <a href="#linein">Line in</a>.</li>
         <li>Master: the full mix, then the master inserts, then the limiter.</li>
         <li>Punch-in effects: on the armed tracks after their faders, while they're held. See <a href="#punch">Punch-in effects</a>.</li>
-        <li>A mono sample turns stereo only when a widening insert is on it (Chorus, Reverb, or Cassette with Stereo above 0).</li>
+        <li>A mono sample turns stereo only when a widening insert is on it: Chorus, Reverb, TwinBand, Asplode, Asplode2, Grey, Cassette with Stereo above 0, Gater with R SHIFT above 0, or Ring Mod with SPREAD above 0 on its own carrier.</li>
       </ul>
       <h3>CPU</h3>
-      <p>Empty slots cost almost nothing. A synth part with inserts goes idle again once it's silent and its effect tails have died away. Reverb is the heaviest effect, then Cassette, then the motion effects. Up to 4 reverbs can run at once; the CPU box at the top of the screen turns yellow, orange and red as a block nears its time budget.</p>
+      <p>Empty slots cost almost nothing. A synth part with inserts goes idle again once it's silent and its effect tails have died away. Reverb is the heaviest effect, then Cassette, then the motion effects. Up to 4 reverbs and 4 Smears can run at once; the CPU box at the top of the screen turns yellow, orange and red as a block nears its time budget.</p>
       <figure class="shot" data-shot><img src="img/pages/inserts.png" alt="The Inserts page: the overview grid of every channel's slots on the left, the selected effect's animation and its parameter bars on the right" onerror="this.closest('figure').remove()"><figcaption>The Inserts page: the grid on the left, the selected slot's animation and parameters on the right.</figcaption></figure>
       <div class="note go">Cassette is a full tape machine: drive, wow, flutter, hiss, dropouts, a stereo second head, low and high cut. Put it on the master for the old master-bus sound, or on any single track.</div>
     </div>
@@ -230,10 +234,12 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     <li><b>Ported from Tracker Enhanced</b> (21): EQ 3, PEQ 4, Comp, Limiter, Glue Comp, FET Comp, Overdrive, Digiclip, Bit Crush, Soft Clip, Diode, Tape, Tube, Brick, Console, Saturator, Exciter, Flanger, Phaser, Chorus and Reverb. Some have shorter names here: EQ 3 Band, EQ PQ 4 Band, Compressor, Digital Clip, Diode Drive and Transformer (now Brick) in Tracker Enhanced.</li>
     <li><b>Cassette</b> follows the LarkOS Cassette effect, rewritten for CE-CC with its author's permission. The stereo setting is CE-CC's own.</li>
     <li><b>Asplode</b> is a port of ASPLODE (CCAM, 2006).</li>
-    <li><b>New in CE-CC:</b> Filter, Comb, Tape Stop, Grey and Asplode2.</li>
+    <li><b>TwinBand</b> is a port of the TwinBand plugin.</li>
+    <li><b>New in CE-CC:</b> Filter, Comb, Tape Stop, Grey, Asplode2, SC Send, NoiseRect, Disperser, Gater, Shifter, Speek, Smear, WaveFilter and Ring Mod.</li>
   </ul>
-  <p>CE-CC gives every effect an <a href="#lfo">LFO</a> and an <a href="#animations">animation</a>. Any effect can go in a <a href="#punch">punch-in</a> slot, and all but the punch-in-only four can go on the <a href="#linein">line in</a>.</p>
-  <p>The last four in the table are punch-in only: they go in the PFX rows, once each (Asplode and Asplode2 count as one).</p>
+  <p>CE-CC gives every effect an <a href="#lfo">LFO</a> and an <a href="#animations">animation</a>. Any effect can go in a <a href="#punch">punch-in</a> slot, and all but Tape Stop can go on any channel, the <a href="#linein">line in</a> included.</p>
+  <p>Tape Stop is punch-in only. Asplode, Asplode2 and Grey can go anywhere, but only one of each in the whole project, inserts and PFX rows together (Asplode and Asplode2 count as one). As an insert, an Asplode loops while its <a href="#macros">macro A</a> is above 0, and Grey runs all the time.</p>
+  <p>The four compressors (Comp, Limiter, Glue Comp, FET Comp) have a last setting, <b>SIDECHN</b>: OFF, or a <a href="#sidechain">sidechain bus</a> for the detector to listen to.</p>
   <div class="scroll"><table class="stack">
     <thead><tr><th>Effect</th><th>Short</th><th>Family</th><th>From</th><th>Parameters</th></tr></thead>
     <tbody id="fx"></tbody>
@@ -249,7 +255,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
       <div class="scroll"><table>
         <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
         <tbody>
-          <tr><td class="n"><b>LFO TO</b></td><td>The parameter it moves, or NONE (the default: the LFO is off).</td></tr>
+          <tr><td class="n"><b>LFO TO</b></td><td>The parameter it moves, MACRO A or MACRO B (then it moves the macro's destinations, and presses an Asplode insert), or NONE (the default: the LFO is off).</td></tr>
           <tr><td class="n"><b>LFO AMT</b></td><td>−100 to +100 %: how far it moves the parameter either side of its value. A negative amount turns the wave upside down.</td></tr>
           <tr><td class="n"><b>LFO RATE</b></td><td>0.05 to 20 Hz.</td></tr>
           <tr><td class="n"><b>LFO WAVE</b></td><td>SINE, TRI, SQUARE, SAW (falling), RANDOM (a new value each cycle) or MEANDER (glides smoothly to a new random value each cycle; it keeps its full depth at any rate).</td></tr>
@@ -265,6 +271,74 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
         <li>Punch-in slots have their own LFO page, with the envelope, and their LFO restarts with each press. See <a href="#punch">Punch-in effects</a>.</li>
       </ul>
       <figure class="shot"><img src="img/pages/inserts-lfo.png" alt="An insert slot's LFO page with the scope in place of the LFO WAVE bar" onerror="this.closest('figure').remove()"><figcaption>The LFO page, with the scope in LFO WAVE's place.</figcaption></figure>
+    </div>
+  </div>
+</div></section>
+
+
+<section id="macros" class="band"><div class="wrap">
+  <h2>Macros: two per slot, played from the pattern</h2>
+  <div class="cols">
+    <div>
+      <p>Every insert slot has two macros, <b>A</b> and <b>B</b>, each on a page of its own after the LFO page. A macro moves up to two settings at once:</p>
+      <div class="scroll"><table>
+        <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td class="n"><b>MACRO A1</b>, <b>MACRO A2</b></td><td>The two settings macro A moves, or NONE. A new slot starts with the effect's most useful setting on A1 (CUTOFF on Filter, FREQ on Ring Mod).</td></tr>
+          <tr><td class="n"><b>A1 AMT</b>, <b>A2 AMT</b></td><td>−100 to +100 %: how far a full macro moves each one, up or down.</td></tr>
+          <tr><td class="n"><b>MACRO B1</b> … <b>B2 AMT</b></td><td>The same for macro B.</td></tr>
+        </tbody>
+      </table></div>
+      <p>The macro adds to the knob: the setting stays where you put it until a macro moves it, and never leaves its range. When both macros move the same setting, they add up. The LFO moves around the macro's value.</p>
+    </div>
+    <div>
+      <h3 style="margin-top:0">From the pattern</h3>
+      <ul class="plain">
+        <li><b>Macro 1A</b>, <b>2A</b>, <b>3A</b> (grid symbols <code>7</code>, <code>8</code>, <code>9</code>) set macro A of slot 1, 2 or 3 on the step's track. <b>Macro 1B</b>, <b>2B</b>, <b>3B</b> (<code>K</code>, <code>N</code>, <code>W</code>) set macro B.</li>
+        <li>The value, 1 to 100, holds until the next macro command on that slot. Stop lets all macros go, back to the knobs.</li>
+        <li>They work on the sample tracks 1–8.</li>
+        <li>An Asplode insert loops while its macro A is above 0, so a Macro command plays it from the pattern; the LFO set to MACRO A can play it too.</li>
+      </ul>
+      <p class="mini">Punch-in slots keep their own single MACRO, which the trigger's value sweeps (see <a href="#punch">Punch-in effects</a>).</p>
+    </div>
+  </div>
+</div></section>
+
+<section id="groups" class="band"><div class="wrap">
+  <h2>Group buses</h2>
+  <div class="cols">
+    <div>
+      <p>Two group buses, <b>G1</b> and <b>G2</b>, each with three insert slots of their own. Send drums to one and put a single compressor, filter or reverb on all of them together.</p>
+      <ul class="plain">
+        <li>Every track and synth row has an <b>OUTPUT</b> page last: <b>MAIN</b> (the mix, as before), <b>GRP1</b> or <b>GRP2</b>. An empty slot shows only that page.</li>
+        <li>The group takes each track after its fader and panning, runs its slots and goes to the mix.</li>
+        <li>The delay and reverb sends stay on each track, before the group.</li>
+      </ul>
+    </div>
+    <div>
+      <ul class="plain">
+        <li>The routing is saved with the project. Older projects open with everything on MAIN.</li>
+        <li>To make room for the buses, undo now keeps 17 steps instead of 20.</li>
+      </ul>
+    </div>
+  </div>
+</div></section>
+
+<section id="sidechain" class="band"><div class="wrap">
+  <h2>Sidechain buses</h2>
+  <div class="cols">
+    <div>
+      <p>Three buses, <b>SC1</b> to <b>SC3</b>, carry sound from one channel to effects on another. Nothing on them is heard by itself.</p>
+      <ul class="plain">
+        <li><b>SC Send</b>, as an insert, puts its channel on a bus at that point of the chain. DRY sets what the channel passes on: OFF for a send-only track, such as a ghost kick.</li>
+        <li>The compressors' <b>SIDECHN</b> makes them duck to a bus instead of their own sound.</li>
+        <li><b>Ring Mod</b> with SOURCE on a bus multiplies its channel by the bus's sound.</li>
+      </ul>
+    </div>
+    <div>
+      <p>A bus arrives one block (2.9 ms) late, whatever the order of the channels. A bus nobody sends to is silent: a compressor listening to it does nothing.</p>
+      <h3>The MIDI notes, for Speek</h3>
+      <p>Speek's EXCITE <b>NOTE</b> buzzes at the note held on its MIDI channel (<b>CH</b>, 1–16), with TUNE on top, and is silent with no note held. It hears notes the sequencer sends out to MIDI and notes coming in on the MIDI jack or USB, so it follows the pattern and exports with it.</p>
     </div>
   </div>
 </div></section>
@@ -314,10 +388,11 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
         <li><b>RELEASE:</b> how long the slot takes to let go, from OFF up to 10 s. The macro's setting glides back to the slot's own value. With the macro on WET or NONE, the effect fades out instead. The Asplodes keep looping while they release.</li>
       </ul>
       <figure class="shot"><img src="img/pages/punch-settings.png" alt="A punch-in slot's settings page on the Inserts page" onerror="this.closest('figure').remove()"><figcaption>A punch-in slot's own settings, after its effect's pages.</figcaption></figure>
-      <h3>Punch-in only effects</h3>
+      <h3>The engine effects</h3>
+      <p>Tape Stop works only in the PFX rows. Asplode, Asplode2 and Grey also work as inserts on any channel (see the <a href="#inserts">effect reference</a>).</p>
       <ul class="plain">
         <li><b>Asplode:</b> keeps a two-second recording of the armed tracks and, while held, loops a slice of it. The macro starts on PITCH.</li>
-        <li><b>Asplode2</b> (on trial): loops from the exact moment you press. LENGTH sets the loop and DRIFT walks it forward through the sound. Only one of the two Asplodes can be in the chains.</li>
+        <li><b>Asplode2</b> (on trial): loops from the exact moment you press. LENGTH sets the loop, up to a second, and DRIFT walks it forward through the sound. Only one of the two Asplodes can be in the chains.</li>
         <li><b>Tape Stop:</b> slows the sound to a halt like a tape machine losing power. TIME 50 ms to 3 s, CURVE from keeping speed then dropping to slowing at once, and SPIN-UP to bring it back up to speed when you let go.</li>
         <li><b>Grey:</b> a one-knob transition. AMOUNT narrows the sound to the midrange while a tempo-synced ping-pong delay (TIME, FEEDBK) washes it out and the direct sound fades (FADE).</li>
       </ul>
@@ -349,7 +424,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     <figure><img class="px" src="img/anim/full_tapestop.gif" alt="Tape Stop's full-screen animation: two tape reels slowing down" width="384" height="192"><figcaption>Tape Stop: the reels slow to a halt.</figcaption></figure>
   </div>
   <h3>Every effect</h3>
-  <p class="mini">Punch-in effects are shown pressed, then let go.</p>
+  <p class="mini">Asplode, Asplode2, Grey and Tape Stop are shown pressed, then let go.</p>
   <div class="gallery" id="gallery"></div>
 </div></section>
 
@@ -390,6 +465,8 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
         <li>leaving the song page and coming back to paste.</li>
       </ul>
       <p>Pasting a longer track into a shorter pattern makes the pattern long enough. The pattern open in the editor is saved before copy, paste and delete.</p>
+      <h3>Song previews</h3>
+      <p>After you save a project, the File screen asks <b>Record a new preview?</b> Pick a <b>PATTERN</b> and a <b>LENGTH</b> (1–30 s) and press Yes: it renders <code>preview.wav</code> into the project folder, from that pattern on. Open Project and the File Manager play a project's preview when you select it, at <b>Preview Vol</b>.</p>
       <div class="note">A song slot holds a pattern number. If the same pattern sits in several slots, editing, pasting or changing the length in one changes them all: they are one pattern.</div>
     </div>
   </div>
@@ -462,17 +539,17 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   </div>
 </div></section>
 
-<footer><div class="wrap">Tracker CE-CC 1.1.41b manual. The song screen above is a drawing, with example patterns; the animations are rendered from the firmware's own drawing code.</div></footer>
+<footer><div class="wrap">Tracker CE-CC 1.1.61b manual. The song screen above is a drawing, with example patterns; the animations are rendered from the firmware's own drawing code.</div></footer>
 
 <script>
 {
   const fx = [
     ['EQ 3','EQ3','EQ','LF freq, LF gain, MF freq, MF gain, MF Q, HF freq, HF gain','te'],
     ['PEQ 4','PEQ','EQ','Four bands (freq, gain, Q), low cut, high cut, output','te'],
-    ['Comp','COMP','Dynamics','Threshold, ratio, attack, release, knee, makeup, mix','te'],
-    ['Limiter','LIM','Dynamics','Ceiling, release, gain','te'],
-    ['Glue Comp','GLUE','Dynamics','Threshold, ratio, attack, release, makeup, mix','te'],
-    ['FET Comp','FET','Dynamics','Input, output, attack, release, ratio','te'],
+    ['Comp','COMP','Dynamics','Threshold, ratio, attack, release, knee, makeup, mix, sidechain','te'],
+    ['Limiter','LIM','Dynamics','Ceiling, release, gain, sidechain','te'],
+    ['Glue Comp','GLUE','Dynamics','Threshold, ratio, attack, release, makeup, mix, sidechain','te'],
+    ['FET Comp','FET','Dynamics','Input, output, attack, release, ratio, sidechain','te'],
     ['Overdrive','OD','Drive','Drive, tone, level, mix','te'],
     ['Digiclip','DIG','Drive','Drive, fold, level, mix','te'],
     ['Bit Crush','CRSH','Drive','Bits, rate, mix','te'],
@@ -488,18 +565,30 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     ['Flanger','FLNG','Motion','Rate, depth, feedback, delay, mix','te'],
     ['Phaser','PHAS','Motion','Rate, depth, feedback, stages, mix','te'],
     ['Chorus','CHOR','Motion','Rate, depth, delay, voices, spread, tone, mix','te'],
-    ['Reverb','VERB','Space','Size, damping, pre-delay, diffusion, mix','te'],
+    ['Reverb','VERB','Space','Size, damping, pre-delay, diffusion, mix, hold (shuts the input out and lets the tail ring on)','te'],
     ['Filter','FILT','EQ','Mode (LP, HP, BP), slope (6, 12, 24 dB), flavour (clean, ladder, dirty), cutoff, resonance, drive, mix','cc'],
     ['Comb','COMB','EQ','Type (Comb+, Comb−), freq (45 Hz to 5 kHz), feedback, damping, mix','cc'],
-    ['Asplode','ASPL','Motion','Punch-in only. Level, spread, time, start, crossfade, pitch','ccam'],
-    ['Asplode2','ASP2','Motion','Punch-in only, on trial. Level, spread, time, length, crossfade, pitch, drift','cc'],
-    ['Tape Stop','STOP','Motion','Punch-in only. Time, curve, spin-up','cc'],
-    ['Grey','GREY','Space','Punch-in only. Amount, time, feedback, narrow, fade','cc']
+    ['TwinBand','TWIN','EQ','A high pass and a low pass per side, each cutoff swept between its min and max by its own LFO: four ranges per side, four rates, shape (sine, tri, random), phase, slope (12, 24 dB), mix','tw'],
+    ['SC Send','SEND','Dynamics','Bus (SC1 to SC3), level, dry (what the channel passes on, OFF to 0 dB)','cc'],
+    ['NoiseRect','NRCT','Drive','Noise that follows the input: amount, threshold, tone, level, mix','cc'],
+    ['Disperser','DISP','Colour','Up to 96 all-pass stages that smear the phase: stages, freq, spread, pinch, mix','cc'],
+    ['Gater','GATE','Dynamics','Tempo-synced gate: pattern (12 presets or CUSTOM), rate (1/32 to 1/4), length, width, attack, release, depth, accent, swing, R shift, step and ON/OFF to draw your own pattern','cc'],
+    ['Shifter','SHFT','Motion','Pitch shifter for voices and lines: pitch (±12 st), fine, formant, lock, sloppy, mix, track (FAST or BETTER pitch tracking)','cc'],
+    ['Speek','SPEK','Colour','An old speech chip: excite (TRACK, BUZZ, NOISE or NOTE), tune, rate, bits, order, sample rate, tone, level, mix, CH (the MIDI channel NOTE follows)','cc'],
+    ['Smear','SMR','Colour','Spectral blur: quality, smear, diffuse, low, high, mix, hold (freezes the sound into a drone). Up to 4 at once','cc'],
+    ['WaveFilter','WFLT','EQ','Up to 32 resonant peaks shaped like a waveform: table (SAW, PWM, VOWEL, SYNC, ODDEVEN, COMB), scan, freq, harmonics, resonance, stretch, level, mix','cc'],
+    ['Ring Mod','RING','Drive','Source (SINE, TRI, SQUARE, or a sidechain bus SC1 to SC3), freq, spread, level, mix','cc'],
+    ['Asplode','ASPL','Motion','Level, spread, time, start, crossfade, pitch. One in the project','ccam'],
+    ['Asplode2','ASP2','Motion','On trial. Level, spread, time, length (up to 1 s), crossfade, pitch, drift. Shares Asplode\'s one place','cc'],
+    ['Grey','GREY','Space','Amount, time, feedback, narrow, fade. One in the project','cc'],
+    ['Tape Stop','STOP','Motion','Punch-in only. Time, curve, spin-up','cc']
   ];
   const anims = [['EQ 3','eq3'],['PEQ 4','peq4'],['Filter','filter'],['Comb','comb'],['Comp','comp'],['Limiter','limiter'],['Glue Comp','gluecomp'],['FET Comp','fetcomp'],
     ['Overdrive','overdrive'],['Digiclip','digiclip'],['Bit Crush','bitcrush'],['Soft Clip','softclip'],['Diode','diode'],['Tape','tape'],['Tube','tube'],['Brick','brick'],
     ['Console','console'],['Saturator','saturator'],['Exciter','exciter'],['Cassette','cassette'],['Flanger','flanger'],['Phaser','phaser'],['Chorus','chorus'],['Reverb','reverb'],
-    ['Asplode','asplode','punch-in'],['Asplode2','asplode2','punch-in'],['Tape Stop','tapestop','punch-in'],['Grey','grey','punch-in']];
+    ['TwinBand','twinband'],['SC Send','scsend'],['NoiseRect','noiserect'],['Disperser','disperser'],['Gater','gater'],['Shifter','shifter'],['Speek','speek'],['Smear','smear'],
+    ['WaveFilter','wavefilter'],['Ring Mod','ringmod'],
+    ['Asplode','asplode','pressed'],['Asplode2','asplode2','pressed'],['Tape Stop','tapestop','punch-in'],['Grey','grey','pressed']];
   // The Mini's boot splash (startScreen.cpp), played once over the song screen and then faded away:
   // the lettering fades in, then copies of it grow behind, 2 px further down and right each, round
   // the rainbow, as the project loads, the colours turning all the while. 40 ms a frame, as on the Mini.
@@ -547,7 +636,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   document.getElementById('gallery').innerHTML = anims.map(([n,f,k]) =>
     `<figure><img class="px" src="img/anim/${f}.gif" alt="${n}'s animation" width="192" height="96" loading="lazy"><figcaption>${n}${k ? ' <span>· ' + k + '</span>' : ''}</figcaption></figure>`).join('');
   const famColor = {EQ:'#4FA8E8',Dynamics:'#F0A030',Drive:'#E8505B',Colour:'#E0C050',Motion:'#A080E8',Space:'#40C8A8'};
-  const from = {te:'Tracker Enhanced', cc:'New in CE-CC', lark:'CE-CC, after LarkOS', ccam:'CE-CC, after ASPLODE (CCAM)'};
+  const from = {te:'Tracker Enhanced', cc:'New in CE-CC', lark:'CE-CC, after LarkOS', tw:'CE-CC, after TwinBand', ccam:'CE-CC, after ASPLODE (CCAM)'};
   document.getElementById('fx').innerHTML = fx.map(([n,a,f,p,o]) =>
     `<tr><td><b>${n}</b></td><td class="n"><code>${a}</code></td><td class="n"><i class="sw" style="background:${famColor[f]}"></i>${f}</td><td class="n">${from[o]}</td><td>${p}</td></tr>`).join('');
 
@@ -572,7 +661,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   const bw = 56, sp = 4, bh = 23, x0 = 5, y0 = 64;
   let out = `<rect width="800" height="480" fill="#0a0a0a"/>`;
   out += `<rect width="800" height="26" fill="#161718"/><text x="12" y="18" fill="#f2f2f2" font-size="15" font-family="Barlow,sans-serif" font-weight="600">Song</text>`;
-  out += `<text x="788" y="18" fill="#9a9da1" font-size="13" text-anchor="end" font-family="Barlow,sans-serif">CE-CC 1.1.41b</text>`;
+  out += `<text x="788" y="18" fill="#9a9da1" font-size="13" text-anchor="end" font-family="Barlow,sans-serif">CE-CC 1.1.61b</text>`;
   for (let t = 0; t < 8; t++) out += `<text x="${x0 + t * (bw + sp) + bw / 2}" y="52" fill="#9a9da1" font-size="13" text-anchor="middle" font-family="Barlow,sans-serif">Track ${t + 1}</text>`;
   playlist.forEach((p, r) => {
     const y = y0 + r * (bh + sp);

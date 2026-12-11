@@ -164,6 +164,109 @@ Ordinary insert types (any channel and the punch-in slots), appended after kFade
   Comb- (inverted feedback: odd harmonics an octave down), Freq 45 Hz-5 kHz, Feedback (to 0.97, wet
   scaled by sqrt(1 - fb), soft-clipped), Damp (low pass in the loop), Mix. Punch macro default: Freq.
 
+## Row moves, bypassed cells, LFO to macros (1.1.61)
+
+- Shift+Up/Down: `insertsSwap(channelStep, slotStep)` swaps with the same slot on the next row in
+  picker order. Insert rows swap with insert rows and PFX1 with PFX2, never across that boundary.
+- Overview `bypassed[row][col]`: the name is drawn in colour 0 (the background) on the empty-slot
+  colour.
+- Macro page labels: MACRO A1 / A1 AMT / MACRO A2 / A2 AMT, then the same for B.
+- The LFO can target a macro: `lfoTo` kInsertParams+1 or +2 (older firmware's sanitize resets those
+  to none). `insertfx::kModMacroA/B` = kParams/+1, and none is now `kModNone` (0xff). In
+  `processChannel` the LFO adds `lfo x amount x 0.5` to the macro's value (-100..100, around the
+  pattern's value or 0) before the destinations, and the Asplode press follows that value. UI
+  targets `kUiTargetMacroA/B` (30/31) appear only on insert slots' LFO TO.
+
+## Bypass, swap, copy/paste, remembered slots, macros A/B, Ring Mod (1.1.59-1.1.60)
+
+- **Inserts file version 5**: `strInsertSlot` gains 8 bytes: `bypass`, and macros A/B with two
+  destinations each (`macroTo` from 1.1.55 is A's first; `macroAmt`, `macroTo2/Amt2`,
+  `macroBTo/BAmt`, `macroBTo2/BAmt2`). Versions 2-4 slots are `kVersion4SlotSize` and load with
+  `setInsertV5Defaults` (amounts 100, the rest none). Use `emptyInsertSlot()`, not `strInsertSlot{}`
+  (amounts 0). Punch slots: `bypass` took `spare[0]`, so no punch-file change.
+- **Macros** are relative ("depth from knob"): a destination's param = knob + amt% x macro/100 x range,
+  clamped, and both macros add. Macro 0 or -1 leaves the knob. `Channel.macroTo/macroAmt[slot][m][d]`
+  and `macro[slot][m]`. The Asplode insert is pressed while macro A > 0. Pattern fx:
+  `FX_TYPE_MACRO_1..3` are now 1A-3A, and `FX_TYPE_MACRO_1B..3B` are appended ("K/N/W - Macro 1B-3B").
+  FX_COUNT is 60, FX_MAX 61. Dispatch: `k = type - MACRO_1`, slot `k % 3`, macro `k / 3`.
+- **Inserts page**: insert slots have an LFO page, then a page each for macro A and B (A TO 1, A AMT 1,
+  A TO 2, A AMT 2; `kMacroParamBase - k` pseudo params), then OUTPUT for tracks/synths. The
+  Effect button on the already-selected Effect toggles bypass (label "Bypassed"; the overview cell
+  goes grey; `processChannel` skips it; punch treats it as Off). Shift+Left/Right swap the slot with
+  its neighbour (both set to Off first so pools and one-of-a-kind checks never see two). Copy /
+  Shift+Copy is a clipboard (full slot within inserts or within punch rows; type+params across).
+  Each slot remembers its last 4 non-default effects (`rememberedInserts/Punch`, SDRAM, cleared
+  when `insertsFile::generation()` changes); the picker restores one instead of the defaults.
+- **Ring Mod** (`kRingMod`, family Drive): SOURCE SINE/TRI/SQUARE/SC1-SC3, FREQ (hz), SPREAD (right
+  carrier up to +1/2 octave), LEVEL, MIX. An SC source multiplies by the bus's last block (x2).
+  It widens when SPREAD > 0 on an internal carrier.
+- **Smear HOLD v2**: per-bin running phases (`phase[kBins]` uint16, +k/4 turn a hop plus a random
+  drift of up to 1/16 turn, x(1 + 3 DIFFUSE)), levels blurred on the first held frame (1 + 10 SMEAR
+  passes, power kept), and a slow per-bin wobble (0.4..1.6, a new point every 24 frames). No makeup
+  gain. Envelope modulation at the hop rate is about 7 %.
+- **Animations**: Chorus (voices as drifting waves), Flanger (sweeping comb), Phaser (gliding
+  notches), Ring Mod (scope: input, carrier, product). `drawMotion` is gone.
+
+## Group buses GRP1/GRP2 (1.1.58)
+
+- Insert channels `insertfx::kGroup0/kGroup1` = 13/14. PFX1/PFX2 moved to 15/16, and
+  `kInsertChannels` is 15 (still == `kPunch`). Inserts file version 4 has 15 channels plus
+  `groupOf[12]` at the end (`mtInsertGroupOf[11]`: 8 tracks, then 3 synth parts; 0 mix, 1 GRP1,
+  2 GRP2). Versions 1-3 load with empty groups and everything to the mix. `mtInsertGroupOf` lives in
+  zeroed DTC bss, not SDRAM.
+- Mixer: `groupBus[2][L/R]` (AudioMixer<11>, all gains 0) and then `groupInsert[2]` (stereo
+  AudioEffectInsert), into new tracks-mixer inputs `kGroupInput + g` (the tracks mixer is now
+  AudioMixer<14>, explicitly instantiated in mixer.cpp). They are declared before the tracks mixer so
+  they update first. Every voice's and synth part's panning amps feed both group buses.
+  `audioEngine::refreshGroups()` (called from `refreshInserts`) sets each source's tracks-mixer gain
+  to 0 and its group bus gain to 1 when routed. `handleNoteOnPanning` and the engine init use
+  `audioEngine::mainGain(source)` instead of 1. Sends (pre-panning, from the voice insert) and the
+  punch bus are unaffected: the sends stay per track, before the group.
+- Inserts page: rows G1/G2 between IN and PFX1 (overview `kRows` 17). Track and synth rows end with
+  a page holding OUTPUT (MAIN/GRP1/GRP2, `kRouteParam`). An empty slot shows only that page.
+- Room: `UNDO_CAPACITY` went from 20 to 17 (~49 KB) for the groups' delay lines (6 x 8 KB).
+- **Later, if needed: a delay-line pool.** Every insert slot (17 channels x 3) has its own 8 KB
+  delay line (`insertChannels.cpp` `delayLines`, ~420 KB of SDRAM). Only Chorus, Flanger/Phaser, Comb,
+  Cassette, Disperser, WaveFilter, Shifter, Speek, Smear and the Vocoder use it. Shared pool, like the
+  reverbs: `setSlot` takes a block (cleared) only for those types, gives it back on change/clear,
+  refuses with a popup ("N delay effects at most") when empty, and the loader drops extras as it does
+  a 5th reverb. The cap counts all those types together, not per type: Smear's own limit of 4 still
+  applies and counts toward it. A pool of 16 frees ~290 KB, enough to give undo back its 20 steps and
+  leave room for more. It only saves SDRAM: the insert delay lines were never in fast RAM. DTC (97%)
+  is mostly stock: the send reverb's `internalRamReverbBuff` (32 KB), the audio engine and
+  instrument players.
+
+## Insert macros, Asplode/Grey inserts, HOLD, Speek NOTE (1.1.54-1.1.57)
+
+- **Asplode2** LENGTH: `5 * len²` V, so up to 1 s (5 V) and still fine at the short end (was 0.6 V
+  straight). Its animation shows the OG Asplode burst in the top half (`drawAsplodeBurst`, scale 0.5)
+  and the tape strip in the bottom half.
+- **HOLD** (append-only params, 0 = old behaviour): Reverb param 5 (`kReverbHold`) shuts the input
+  out (`SetInputGain(0)`) and runs the loop at time 0.999 with no LP. Smear `kSmearHold` freezes the
+  levels, gives new random phases every frame (×1.35, since the overlaps add in power) and silences
+  bins outside LOW..HIGH. Both keep sounding with no input: `AudioEffectInsert` only sleeps once the
+  output is silent too.
+- **Insert macros**: `strInsertSlot.macroTo` (was `reserved`, always 0) is 0 for the type's default
+  (`insertfx::defaultMacro`, a table in insertFx.cpp, one per type), 1..16 for param+1, and
+  `kInsertMacroNone` (255) for none, so no file version change was needed. `Channel.macroTarget/macro`
+  hold the target and the value (-1 = the knob's). `processChannel` applies the macro first, then the
+  LFO around it. Pattern fx `FX_TYPE_MACRO_1..3` (list "7/8/9 - Macro 1-3", FX_COUNT 57, FX_MAX 58)
+  call `insertfx::setMacro(kTrack0 + row, slot, value)` (sample tracks 0-7 only). `Sequencer::stop`
+  calls `releaseMacros()`. Inserts page: MACRO is on a second LFO page for insert slots (targets are
+  params + NONE, no envelope targets).
+- **Asplode, Asplode2 and Grey as track inserts**: `isPunchEngine` (all four engine types) vs
+  `isPunchOnly` (Tape Stop only). There is one of each kind anywhere: `setSlot` checks every channel
+  (punch and inserts), and the Asplodes share the ring (`punchKind`). `processChannel` runs them
+  through `punch::runInsert`: the Asplodes are pressed while the slot's macro > 0 (5 ms fade,
+  `insertFade`), Grey runs all the time. Mono channels get a copy in `monoR` and are folded back.
+  `setMacro(>0)` wakes a sleeping channel. They count as stereo wideners. Refusal popup: "Already in
+  use".
+- **Note bus** (fx/noteBus): the last note held per MIDI channel 1-16. It is fed by `sendMidiNoteOn/Off`
+  (non-synth, before the render-mode return, so exports follow) and by the jack/USB note handlers
+  (raw pitch, before any filtering). `Sequencer::stop` releases all. Speek EXCITE `NOTE` (index 3)
+  buzzes at the held note on CH (`kSpeechChannel`, 1-16, appended) with TUNE as an offset, and is
+  silent with no note.
+
 ## Smear, WaveFilter, Shifter TRACK (1.1.53)
 
 - fx/fft: a 512-point real FFT (a 256-point complex radix 2 and the split), twiddles in fftTables.h

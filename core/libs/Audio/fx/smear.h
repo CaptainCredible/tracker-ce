@@ -22,6 +22,7 @@ struct Params
     float diffuse; // 0..1
     float low, high; // Hz: the bins outside pass untouched
     float mix;     // 0..1
+    bool hold;     // the levels frozen; each frame new random phases, so it sounds on without input
 };
 
 // One block, in place; r may be null (mono). memory: kMemoryBytes, zeroed for a fresh start.

@@ -167,9 +167,15 @@ float synthesise(Memory& m, const Params& p)
         period = chipRate / (110.0f * std::exp2(p.tune / 12.0f));
     else if (p.excite == kTrack && m.period > 0.0f)
         period = m.period / std::exp2(p.tune / 12.0f);
+    else if (p.excite == kNote && p.noteHz > 0.0f)
+        period = chipRate / (p.noteHz * std::exp2(p.tune / 12.0f));
 
     float ex;
-    if (period > 0.0f)
+    if (p.excite == kNote && period <= 0.0f)
+    {
+        ex = 0.0f; // no note held
+    }
+    else if (period > 0.0f)
     {
         period = period < 2.0f ? 2.0f : period;
         m.phase += 1.0f;

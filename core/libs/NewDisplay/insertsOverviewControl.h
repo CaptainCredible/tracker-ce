@@ -10,7 +10,7 @@
 
 struct strInsertsOverview
 {
-    static constexpr uint8_t kRows = 15; // 13 channels (CE-CC: + the line in) and the punch-in rows PFX1, PFX2
+    static constexpr uint8_t kRows = 17; // 15 channels (CE-CC: + the line in, + groups G1, G2) and the punch-in rows PFX1, PFX2
     static constexpr uint8_t kCols = 3;
     static constexpr uint8_t kFamilies = 7; // family 0 is an empty slot
     // No member defaults: the one instance is __NOINIT in EXTERNAL_RAM (see strInsertSlot in
@@ -18,6 +18,7 @@ struct strInsertsOverview
     const char* rowName[kRows];
     const char* cell[kRows][kCols];
     uint8_t family[kRows][kCols];
+    uint8_t bypassed[kRows][kCols]; // CE-CC 1.1.61: 1: the name in the background colour on an empty slot
     uint8_t selRow, selCol;
     int8_t meter; // 0..100 down the strip on the right (gain reduction), -1: none
     uint8_t inLevel[kRows], outLevel[kRows]; // 0..100 of the row's meters

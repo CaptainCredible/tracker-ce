@@ -82,6 +82,9 @@ class cMasterParams : public ModuleBase
     void insertsClear();
     void insertsNextPage();
     void insertsPreview(bool on); // the centre button on the punch-in row
+    void insertsToggleBypass();   // CE-CC 1.1.59
+    void insertsSwap(int8_t channelStep, int8_t slotStep); // Shift+arrows
+    void insertsCopy(bool paste); // Copy, Shift+Copy
     uint8_t insertsChannel = kInsertMasterChannel;
     uint8_t insertsSlot = 0;
     uint8_t insertsPage = 0;

@@ -282,6 +282,29 @@ void describe(anim::Input& in, int channel, int slot, uint32_t ms)
         in.amount = 1.0f;
         in.macro = -1.0f;
         in.level = windowLevel;
+        // CE-CC 1.1.55: the macro (the pattern's Macro fx) where it holds its parameter; an insert
+        // Asplode is pressed while it is up
+        const insertfx::Channel& ch = insertfx::channel(static_cast<insertfx::ChannelId>(channel));
+        const int macro = slot >= 0 && slot < insertfx::kSlots ? ch.macro[slot][0] : -1; // macro A
+        if (macro >= 0)
+        {
+            for (int m = 0; m < insertfx::kMacros; m++)
+            {
+                const int v = ch.macro[slot][m];
+                for (int dd = 0; dd < insertfx::kMacroDests && v > 0; dd++)
+                {
+                    const uint8_t mt = ch.macroTo[slot][m][dd];
+                    if (mt < d.count && d.p[mt].max > d.p[mt].min)
+                    {
+                        const float moved = in.p[mt] + ch.macroAmt[slot][m][dd] * v * 0.0001f;
+                        in.p[mt] = moved < 0.0f ? 0.0f : moved > 1.0f ? 1.0f : moved;
+                    }
+                }
+            }
+            in.macro = macro / 100.0f;
+        }
+        if (type == insertfx::kAsplode || type == insertfx::kAsplode2)
+            in.held = macro > 0;
     }
 
     const int key = channel * 8 + slot;

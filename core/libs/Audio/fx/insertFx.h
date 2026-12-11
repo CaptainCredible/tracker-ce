@@ -58,6 +58,7 @@ enum Type : uint8_t
     kSpeechChip, // an LPC speech chip (fx/speechChip), on the slot's delay line ("Speek")
     kSmear,      // spectral blur and codec smudge (fx/smear, FFT), on the slot's delay line
     kWaveFilter, // a bank of resonant peaks at a note's harmonics, shaped by a scanned wavetable
+    kRingMod,    // CE-CC 1.1.59: the sound times a carrier: a sine, triangle or square, or a sidechain bus
     kTypeCount
 };
 
@@ -144,6 +145,14 @@ struct State
 };
 static_assert(cassette::kTapeLength == kDelayLength, "the cassette's tape is the slot's delay line");
 
+// CE-CC 1.1.55: the parameter an insert slot's macro moves unless set otherwise (the Inserts page's
+// MACRO; the pattern's Macro 1-3 fx drive it). kParams for none (Off).
+uint8_t defaultMacro(Type type);
+
+// The Reverb's parameters: SIZE, DAMP, PREDLY, DIFFUS, MIX, then (CE-CC) HOLD: OFF, ON (the input
+// shut out and the tail kept going).
+constexpr int kReverbHold = 5;
+
 // kCassette's parameters, in order (the insert page shows four per page).
 enum CassetteParam : uint8_t
 {
@@ -178,11 +187,14 @@ void run(State& state, const Slot& slot, float* l, float* r, uint32_t n);
 float responseDb(const Slot& slot, float hz);
 inline bool isEq(Type type) { return type == kEq3 || type == kPq; }
 inline bool isDynamics(Type type) { return type == kComp || type == kLimit || type == kGlue || type == kFet; }
-// Effects that only the punch-in slots can hold (fx/punch), one of each at most.
-inline bool isPunchOnly(Type type)
+// Effects that run on fx/punch's engines (one recording each), so one of each at most, punch-in
+// and insert slots together. CE-CC 1.1.55: Asplode, Asplode2 and Grey go in insert slots too
+// (punch::runInsert); only Tape stop stays punch-in only.
+inline bool isPunchEngine(Type type)
 {
     return type == kAsplode || type == kTapeStop || type == kFadeToGrey || type == kAsplode2;
 }
+inline bool isPunchOnly(Type type) { return type == kTapeStop; }
 // Punch-only effects that count as one for the one-of-each rule: the two Asplodes share a ring.
 inline Type punchKind(Type type) { return type == kAsplode2 ? kAsplode : type; }
 
@@ -304,7 +316,8 @@ enum ShifterParam : uint8_t
 };
 enum SpeechChipParam : uint8_t
 {
-    kSpeechExcite, // TRACK (buzz at the input's pitch, noise when it has none), BUZZ (at TUNE), NOISE
+    kSpeechExcite, // TRACK (buzz at the input's pitch, noise when it has none), BUZZ (at TUNE), NOISE,
+                   // NOTE (1.1.57: at the note held on MIDI channel CH)
     kSpeechTune,   // semitones: moves the tracked pitch; BUZZ's from 110 Hz
     kSpeechRate,   // frames a second, 10..200
     kSpeechBits,   // the coefficients' resolution
@@ -313,6 +326,7 @@ enum SpeechChipParam : uint8_t
     kSpeechTone,   // the output's low pass
     kSpeechLevel,
     kSpeechMix,
+    kSpeechChannel, // CE-CC 1.1.57: EXCITE NOTE's MIDI channel, 1..16
     kSpeechParamCount
 };
 enum SmearParam : uint8_t
@@ -323,6 +337,7 @@ enum SmearParam : uint8_t
     kSmearLow,     // the range it works on; outside it passes untouched
     kSmearHigh,
     kSmearMix,
+    kSmearHold,    // OFF, ON: the spectrum frozen as it is, sounding on with new phases each frame
     kSmearParamCount
 };
 enum WaveFilterParam : uint8_t
@@ -338,6 +353,16 @@ enum WaveFilterParam : uint8_t
     kWaveFilterParamCount
 };
 constexpr int kWaveMaxHarms = 32;
+enum RingModParam : uint8_t
+{
+    kRingSource, // SINE, TRI, SQUARE, then SC1-SC3 (the bus's sound is the carrier)
+    kRingFreq,   // the internal carrier's frequency
+    kRingSpread, // the right side's carrier up to half an octave higher (internal carriers)
+    kRingLevel,
+    kRingMix,
+    kRingParamCount
+};
+constexpr int kRingSources = 6;
 // The Gater's pattern (a bit a step) from its parameters: a preset's, or the custom one.
 uint16_t gateMask(const int16_t* params);
 uint16_t gatePresetMask(int pattern);

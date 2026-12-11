@@ -116,6 +116,11 @@ void setSettings(int slot, const Settings& settings);
 // Audio side: the song's tempo, for Fade to Grey's delay.
 void setTempo(float bpm);
 
+// CE-CC 1.1.55, audio side: an Asplode, Asplode2 or Grey in an insert slot (insertfx::processChannel),
+// on the same engines as the punch-in slots. pressed: the slot's macro is up. r may be null (mono).
+// False when the block was left as it came.
+bool runInsert(const insertfx::Slot& slot, bool pressed, float* l, float* r, uint32_t n);
+
 // Audio side, once per block before process: whether the slot is triggered, and the macro's value
 // (1..100), or -1 to leave the macro's target as set.
 void setGate(int slot, bool on, int macro);

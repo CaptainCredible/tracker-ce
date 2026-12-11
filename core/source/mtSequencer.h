@@ -196,6 +196,14 @@ class Sequencer
             FX_TYPE_PUNCH_2B,
             FX_TYPE_PUNCH_2C,
             FX_TYPE_PUNCH_OFF, // value 0: every punch slot the track holds; 1-6: FX1A..FX2C
+            // CE-CC 1.1.55: value 0 to 100 sets the macro of the track's insert slot 1-3 and holds it
+            // until changed or Stop (insertfx::setMacro)
+            FX_TYPE_MACRO_1, // CE-CC 1.1.59: macro A of slot 1-3 ("Macro 1A-3A")
+            FX_TYPE_MACRO_2,
+            FX_TYPE_MACRO_3,
+            FX_TYPE_MACRO_1B, // and macro B ("Macro 1B-3B")
+            FX_TYPE_MACRO_2B,
+            FX_TYPE_MACRO_3B,
 
         };
 

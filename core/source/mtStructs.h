@@ -126,9 +126,15 @@ static constexpr int kCCMaxValue = 127;
 // the master and (CE-CC, 1.1.41b) the line in. type is an insertfx::Type (append-only). Not part of
 // the project file: they live in mtInsertSlots and the "inserts" file beside it
 // (FileManager/InsertsFile), so projects stay readable by stock CE.
-static constexpr int kInsertChannels = 13;
+static constexpr int kInsertChannels = 15; // CE-CC 1.1.58: + the groups
 static constexpr int kInsertMasterChannel = 11; // insertfx::kMaster
 static constexpr int kInsertLineInChannel = 12; // insertfx::kLineIn
+// CE-CC 1.1.58: group buses GRP1, GRP2 (insertfx::kGroup0, kGroup1). Each track and synth part goes to
+// the mix as before (0) or through group 1 or 2 instead (its sends stay its own, before the group).
+static constexpr int kInsertGroupChannel = 13;
+static constexpr int kInsertGroups = 2;
+static constexpr int kGroupSources = 11; // the 8 sample tracks, then the 3 synth parts
+extern uint8_t mtInsertGroupOf[kGroupSources]; // 0 the mix, 1 GRP1, 2 GRP2 (inserts file version 4)
 static constexpr int kInsertSlots = 3;
 static constexpr int kInsertParams = 16;
 // No member defaults on purpose: instances live in EXTERNAL_RAM, and a default would give them a
@@ -137,14 +143,54 @@ static constexpr int kInsertParams = 16;
 struct strInsertSlot
 {
     uint8_t type;
-    uint8_t reserved;
+    // CE-CC 1.1.55 (was reserved, always 0, so older files load with the default): the parameter the
+    // macro moves: 0 the type's own (insertfx::defaultMacro), 1..kInsertParams that parameter + 1,
+    // kInsertMacroNone none
+    uint8_t macroTo;
     int16_t params[kInsertParams];
     // 1.1.37b (inserts file version 2; version 1's slots load with setInsertLfoDefaults): the LFO
-    uint8_t lfoTo;    // 0 none, 1..kInsertParams: that parameter + 1 (so an empty slot has none)
+    uint8_t lfoTo;    // 0 none, 1..kInsertParams: that parameter + 1 (so an empty slot has none);
+                      // CE-CC 1.1.61: kInsertParams + 1, + 2: macro A, B
     uint8_t lfoShape; // lfo::Shape
     uint8_t lfoRate;  // 0..127: 0.05..20 Hz
     int8_t lfoAmount; // -100..100 % of the parameter's range, either way of its value
+    // CE-CC 1.1.59b (inserts file version 5; older slots load with setInsertV5Defaults)
+    uint8_t bypass;    // 1: the effect is skipped, its settings kept
+    // Two macros, A and B (the pattern's Macro 1A-3A and 1B-3B fx), with two destinations each. A
+    // destination's parameter moves from its knob's value by amount % of its range as the macro goes
+    // 0..100. Macro A's first destination is macroTo above (0: the type's own); the others are 0 for
+    // none or the parameter + 1.
+    int8_t macroAmt;   // macro A, first destination: -100..100
+    uint8_t macroTo2;  // macro A, second destination
+    int8_t macroAmt2;
+    uint8_t macroBTo;  // macro B, first destination
+    int8_t macroBAmt;
+    uint8_t macroBTo2; // macro B, second destination
+    int8_t macroBAmt2;
 };
+static constexpr uint8_t kInsertMacroNone = 255;
+static constexpr int kInsertMacros = 2;
+// An empty slot (strInsertSlot{} with the version 5 defaults).
+inline strInsertSlot emptyInsertSlot();
+// The fields a version 5 file added, for an older slot: not bypassed, macro A's first destination at
+// 100 %, the rest none.
+inline void setInsertV5Defaults(strInsertSlot& slot)
+{
+    slot.bypass = 0;
+    slot.macroAmt = 100;
+    slot.macroTo2 = 0;
+    slot.macroAmt2 = 100;
+    slot.macroBTo = 0;
+    slot.macroBAmt = 100;
+    slot.macroBTo2 = 0;
+    slot.macroBAmt2 = 100;
+}
+inline strInsertSlot emptyInsertSlot()
+{
+    strInsertSlot slot{};
+    setInsertV5Defaults(slot);
+    return slot;
+}
 // An effect's LFO as it starts: none, sine, about 1 Hz, 50 %.
 inline void setInsertLfoDefaults(strInsertSlot& slot)
 {
@@ -179,7 +225,8 @@ struct strPunchSlot
     int8_t lfoAmount;  // -100..100 % of the target's range, either way of its value
     // 1.1.35b (punch file version 4)
     uint8_t envSustain; // 0..100 % (0: attack/decay only, as before)
-    uint8_t spare[3];   // written 0
+    uint8_t bypass;     // CE-CC 1.1.59b: 1 skips the effect, settings kept (was spare, written 0)
+    uint8_t spare[2];   // written 0
 };
 struct strPunch
 {
@@ -194,8 +241,8 @@ const uint8_t SYNTH_INSTRUMENTS_START_IDX = MIDI_INSTRUMENTS_START_IDX + kMidiIn
 const uint8_t PATTERN_INDEX_MIN = 1;
 const uint8_t PATTERN_INDEX_MAX = 255;
 
-const uint8_t FX_MAX = 55; // CE-CC: was 49; the fx list's indexes go up to FX_COUNT - 1
-const uint8_t FX_COUNT = 54; // CE-CC: + Sub-pattern, + Punch FX1A-FX2C, + PFX Off
+const uint8_t FX_MAX = 61; // CE-CC: was 49; the fx list's indexes go up to FX_COUNT - 1
+const uint8_t FX_COUNT = 60; // CE-CC: + Sub-pattern, + Punch FX1A-FX2C, + PFX Off, + Macro 1A-3B
 const uint8_t FX_COUNT_HIDDEN_FXes = 1; // ile fxów na końcu listy jest ukrytych
 
 const uint8_t FX_VALUE_MAX = 127;

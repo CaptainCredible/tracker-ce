@@ -1,6 +1,7 @@
 #ifndef AUDIOENGINE_MIXERANDFXS_H_
 #define AUDIOENGINE_MIXERANDFXS_H_
 #include "Audio.h"
+#include "effect_insert.h"
 #include "effect_punch.h"
 
 enum struct MixerAndFxChannelType
@@ -39,7 +40,10 @@ class MixerAndFxs
     // CE-CC: the tracks mixer has one more input after the tracks and synths: the punch-in effects'
     // change to the armed tracks, which arrives halved and is added at gain 2 (effect_punch.h).
     static constexpr int kPunchInput = kTracksAndSynthVoices;
-    static constexpr int kTracksMixerInputs = kTracksAndSynthVoices + 1;
+    // CE-CC 1.1.58: then the group buses GRP1 and GRP2 after their inserts
+    static constexpr int kGroups = 2;
+    static constexpr int kGroupInput = kPunchInput + 1;
+    static constexpr int kTracksMixerInputs = kGroupInput + kGroups;
     // The punch-in bus: the tracks and synths, then the line in (after its inserts, CE-CC 1.1.41b).
     static constexpr int kPunchLineInput = kTracksAndSynthVoices;
     static constexpr int kPunchBusInputs = kTracksAndSynthVoices + 1;
@@ -51,6 +55,10 @@ class MixerAndFxs
     // routed, and the line in at its mix volume.
     AudioMixer<kPunchBusInputs>* getPunchBus(MixerAndFxChannelType channel);
     AudioEffectPunch* getPunch();
+    // CE-CC 1.1.58: a group's bus (the tracks and synths, as the tracks mixer has them: gain 1 for those
+    // routed to it, 0 for the rest) and its insert point (insertfx::kGroup0 + group)
+    AudioMixer<kTracksAndSynthVoices>* getGroupBus(int group, MixerAndFxChannelType channel);
+    AudioEffectInsert* getGroupInsert(int group);
     AudioMixer<kTrackAndSendsMixerInputs>* getTracksAndSendsMixer(MixerAndFxChannelType channel);
     AudioEffectShortDelay* getDelay();
     AudioEffectPolyverb* getPolyverb();
@@ -67,6 +75,9 @@ class MixerAndFxs
     // the punch-in change to the very block it was made from.
     AudioMixer<kPunchBusInputs> punchBus[(int)MixerAndFxChannelType::kChannelCount];
     AudioEffectPunch punch;
+    // likewise before the tracks mixer, so it gets the groups' sound of this very block
+    AudioMixer<kTracksAndSynthVoices> groupBus[kGroups][(int)MixerAndFxChannelType::kChannelCount];
+    AudioEffectInsert groupInsert[kGroups];
     AudioMixer<kTracksMixerInputs>
       tracksAndSynthMixer[(int)MixerAndFxChannelType::kChannelCount];
     AudioMixer<kTrackAndSendsMixerInputs>

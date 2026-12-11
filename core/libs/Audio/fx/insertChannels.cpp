@@ -1,4 +1,5 @@
 #include "insertChannels.h"
+#include "punch.h"
 #include "sidechain.h"
 
 #if FEATURE_REALTIME_FX
@@ -72,8 +73,12 @@ void runReverb(State& st, const Slot& slot, float* l, float* r, uint32_t n)
         const int16_t v = slot.params[i];
         p[i] = (v < d.p[i].min ? d.p[i].min : v > d.p[i].max ? d.p[i].max : v) / 127.0f;
     }
-    rv.SetTime(0.97f * p[0]);
-    rv.SetLP(1.0f - p[1]);
+    // CE-CC: HOLD shuts the input out and keeps the tail going: no loss in the loop's filters, and a
+    // time just short of 1 (60 dB down after about half an hour, so it can't build up)
+    const bool hold = slot.params[kReverbHold] > 0;
+    rv.SetInputGain(hold ? 0.0f : 0.2f);
+    rv.SetTime(hold ? 0.999f : 0.97f * p[0]);
+    rv.SetLP(hold ? 1.0f : 1.0f - p[1]);
     rv.SetPredelayLength(p[2]);
     rv.SetDiffusion(p[3]);
     rv.SetAmount(p[4]);
@@ -114,7 +119,14 @@ void initChannels()
         for (int s = 0; s < kSlots; s++)
         {
             setDefaults(ch.slot[s], kOff);
-            ch.mod[s].target = kParams; // memset left none's amount at 0 too
+            ch.mod[s].target = kModNone; // memset left none's amount at 0 too
+            for (int m = 0; m < kMacros; m++)
+            {
+                ch.macro[s][m] = -1;
+                for (int d = 0; d < kMacroDests; d++)
+                    ch.macroTo[s][m][d] = kParams;
+            }
+            ch.bypass[s] = false;
             ch.state[s].delay = delayLines[c][s];
             reset(ch.state[s]);
         }
@@ -135,10 +147,10 @@ bool setSlot(ChannelId id, int slotIdx, const Slot& slot, SetSlotResult* result)
         *result = kSetSlotOk;
     if (id >= kChannelCount || slotIdx < 0 || slotIdx >= kSlots)
         return false;
-    if (isPunchOnly(slot.type))
+    if (isPunchEngine(slot.type))
     {
-        SetSlotResult refused = isPunchChannel(id) ? kSetSlotOk : kSetSlotPunchOnly;
-        for (const ChannelId other : { kPunch, kPunch2 })
+        SetSlotResult refused = isPunchChannel(id) || !isPunchOnly(slot.type) ? kSetSlotOk : kSetSlotPunchOnly;
+        for (int other = 0; other < kChannelCount && refused == kSetSlotOk; other++) // CE-CC 1.1.55: inserts too
         {
             for (int s = 0; s < kSlots && refused == kSetSlotOk; s++)
             {
@@ -194,6 +206,50 @@ bool setSlot(ChannelId id, int slotIdx, const Slot& slot, SetSlotResult* result)
     return ok;
 }
 
+void setMacroDests(ChannelId id, int slotIdx, const MacroDest (&dests)[kMacros][kMacroDests])
+{
+    if (id >= kChannelCount || isPunchChannel(id) || slotIdx < 0 || slotIdx >= kSlots)
+        return;
+    DISABLE_AUDIO_INTERRUPTS();
+    for (int m = 0; m < kMacros; m++)
+    {
+        for (int d = 0; d < kMacroDests; d++)
+        {
+            channels[id].macroTo[slotIdx][m][d] = dests[m][d].to;
+            channels[id].macroAmt[slotIdx][m][d] = dests[m][d].amount;
+        }
+    }
+    ENABLE_AUDIO_INTERRUPTS();
+}
+
+void setMacro(ChannelId id, int slotIdx, int macro, int value)
+{
+    if (id >= kChannelCount || isPunchChannel(id) || slotIdx < 0 || slotIdx >= kSlots || macro < 0 || macro >= kMacros)
+        return;
+    channels[id].macro[slotIdx][macro] = static_cast<int8_t>(value < 0 ? -1 : value > 100 ? 100 : value);
+    if (value > 0)
+        channels[id].sleeping = false; // an Asplode pressed plays its recording, input or not
+}
+
+void releaseMacros()
+{
+    for (Channel& ch : channels)
+    {
+        for (auto& slotMacros : ch.macro)
+        {
+            for (int8_t& m : slotMacros)
+                m = -1;
+        }
+    }
+}
+
+void setBypass(ChannelId id, int slotIdx, bool bypass)
+{
+    if (id >= kChannelCount || slotIdx < 0 || slotIdx >= kSlots)
+        return;
+    channels[id].bypass[slotIdx] = bypass;
+}
+
 void setMod(ChannelId id, int slotIdx, const Mod& mod)
 {
     if (id >= kChannelCount || isPunchChannel(id) || slotIdx < 0 || slotIdx >= kSlots)
@@ -232,12 +288,15 @@ bool widensStereo(const Channel& ch)
         return false;
     for (const Slot& s : ch.slot)
     {
-        if (s.type == kChorus || s.type == kReverb || s.type == kTwinBand || s.type == kVocoder)
+        if (s.type == kChorus || s.type == kReverb || s.type == kTwinBand || s.type == kVocoder ||
+            s.type == kAsplode || s.type == kAsplode2 || s.type == kFadeToGrey)
             return true;
         if (s.type == kGate && s.params[kGateShift] > 0) // the right side's pattern runs apart
             return true;
         // Cassette widens when its second tape head is on (Stereo above 0).
         if (s.type == kCassette && s.params[kCassetteStereo] > 0)
+            return true;
+        if (s.type == kRingMod && s.params[kRingSpread] > 0 && s.params[kRingSource] < 3) // CE-CC 1.1.59
             return true;
     }
     return false;
@@ -281,23 +340,60 @@ void processChannel(Channel& ch, float* l, float* r, uint32_t n)
     {
         const Slot* slot = &ch.slot[s];
         Slot moved;
+        if (slot->type != kOff && ch.bypass[s])
+            continue; // CE-CC 1.1.59: bypassed, its settings kept
+        int macroA = ch.macro[s][0];
         if (slot->type != kOff)
         {
-            const Mod& m = ch.mod[s];
-            const float v = lfo::value(ch.lfo[s], m.shape);
-            lfo::advance(ch.lfo[s], n * lfo::hz(m.rate) / kSampleRate, lfoSeed);
+            const Mod& mod = ch.mod[s];
+            const float lfoNow = lfo::value(ch.lfo[s], mod.shape);
+            lfo::advance(ch.lfo[s], n * lfo::hz(mod.rate) / kSampleRate, lfoSeed);
+            // the macros first (each destination from its knob by its amount), then the LFO around that.
+            // CE-CC 1.1.61: an LFO on a macro moves its value (-100..100) around the pattern's (or 0).
+            const Desc& desc = describe(slot->type);
+            for (int m = 0; m < kMacros; m++)
+            {
+                int v = ch.macro[s][m] < 0 ? 0 : ch.macro[s][m];
+                if (mod.target == kModMacroA + m && mod.amount != 0)
+                {
+                    v += static_cast<int>(std::lround(lfoNow * mod.amount * 0.5f));
+                    v = v < -100 ? -100 : v > 100 ? 100 : v;
+                }
+                if (m == 0)
+                    macroA = v;
+                if (v == 0)
+                    continue;
+                for (int d = 0; d < kMacroDests; d++)
+                {
+                    const uint8_t t = ch.macroTo[s][m][d];
+                    if (t >= desc.count || ch.macroAmt[s][m][d] == 0)
+                        continue;
+                    const ParamDesc& p = desc.p[t];
+                    if (slot != &moved)
+                    {
+                        moved = *slot;
+                        slot = &moved;
+                    }
+                    const int k = moved.params[t] +
+                                  static_cast<int>(std::lround(ch.macroAmt[s][m][d] * v * 0.0001f * (p.max - p.min)));
+                    moved.params[t] = static_cast<int16_t>(k < p.min ? p.min : k > p.max ? p.max : k);
+                }
+            }
             if (modActive(ch, s))
             {
-                const ParamDesc& p = describe(slot->type).p[m.target];
-                moved = *slot;
-                const float to = moved.params[m.target] + v * m.amount * 0.005f * (p.max - p.min);
+                const ParamDesc& p = describe(slot->type).p[mod.target];
+                if (slot != &moved)
+                    moved = *slot;
+                const float to = moved.params[mod.target] + lfoNow * mod.amount * 0.005f * (p.max - p.min);
                 const int k = static_cast<int>(std::lround(to));
-                moved.params[m.target] = static_cast<int16_t>(k < p.min ? p.min : k > p.max ? p.max : k);
+                moved.params[mod.target] = static_cast<int16_t>(k < p.min ? p.min : k > p.max ? p.max : k);
                 slot = &moved;
             }
         }
         if (slot->type == kReverb)
             runReverb(ch.state[s], *slot, l, r, n);
+        else if (isPunchEngine(slot->type))
+            punch::runInsert(*slot, macroA > 0, l, r, n); // pressed while macro A is up (its LFO too)
         else
             run(ch.state[s], *slot, l, r, n);
     }

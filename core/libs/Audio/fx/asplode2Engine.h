@@ -30,7 +30,7 @@ struct Params
     float level;  // 0.01..10 V: how far the envelope opens the loop
     float spread; // 0..1.5 V: right channel's extra loop length
     float time;   // 15..6: envelope attack, 1 V/oct, 10 V = 1 s
-    float length; // 0..0.6 V: the loop's length before the envelope opens it (0.6 V = 120 ms)
+    float length; // 0..5 V: the loop's length before the envelope opens it (5 V = 1 s)
     float xfade;  // 0..1000: loop-seam crossfade in samples
     float pitch;  // -5..5: playback speed, 1 V/oct, 5 = as recorded, below 0 reverse
     float drift;  // 0..1: the start's speed forward, as a fraction of real time

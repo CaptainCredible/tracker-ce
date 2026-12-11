@@ -174,5 +174,6 @@ template class AudioMixer<18>;
 #ifdef PLATFORM_IMX
 template class AudioMixer<11>;
 template class AudioMixer<12>; // CE-CC: tracks mixer with the Asplode input
+template class AudioMixer<14>; // CE-CC 1.1.58: and the two group buses
 template class AudioMixer<21>;
 #endif

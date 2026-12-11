@@ -8,6 +8,8 @@
 #include "log.h"
 #include "mtAudioEngine.h"
 #include "punchControl.h"
+#include "fx/insertChannels.h"
+#include "fx/noteBus.h"
 #include "mtSequencer.h"
 #include "subPatterns.h"
 #include "mtStructs.h"
@@ -315,6 +317,16 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
                     punch::patternOff(row, stepFx.value == 0 || stepFx.value > punch::kPatternSlots
                                              ? kAllPunchSlots
                                              : static_cast<uint8_t>(1u << (stepFx.value - 1)));
+                }
+                else if (pass == 1 && stepFx.type >= fx.FX_TYPE_MACRO_1 && stepFx.type <= fx.FX_TYPE_MACRO_3B)
+                {
+                    // CE-CC 1.1.59: the track's insert slot's macro A or B, held until changed or Stop
+#if FEATURE_REALTIME_FX
+                    const int k = stepFx.type - fx.FX_TYPE_MACRO_1;
+                    if (row < 8)
+                        insertfx::setMacro(static_cast<insertfx::ChannelId>(insertfx::kTrack0 + row), k % 3, k / 3,
+                                           stepFx.value);
+#endif
                 }
                 else if (pass == 1 && stepFx.type >= fx.FX_TYPE_PUNCH_1A && stepFx.type <= fx.FX_TYPE_PUNCH_2C)
                 {
@@ -1820,6 +1832,10 @@ void Sequencer::stop(StopContext context)
     stopAllOpenNotes();
     cancelFxes();
     punch::patternReleaseAll();
+    notebus::releaseAll(); // CE-CC: no note left hanging for Speek
+#if FEATURE_REALTIME_FX
+    insertfx::releaseMacros(); // CE-CC: the Macro fx' values back to the knobs
+#endif
 
     player.isPlay = 0;
     player.isStop = 1;

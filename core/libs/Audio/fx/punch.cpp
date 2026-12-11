@@ -39,6 +39,8 @@ __NOINIT(EXTERNAL_RAM) int16_t tapeRing[2][tapestop::kCapacity];
 __NOINIT(EXTERNAL_RAM) int16_t greyRing[2][fadetogrey::kCapacity];
 __NOINIT(EXTERNAL_RAM) float dryL[kMaxBlock];
 __NOINIT(EXTERNAL_RAM) float dryR[kMaxBlock];
+__NOINIT(EXTERNAL_RAM) float monoR[kMaxBlock]; // runInsert on a mono channel
+float insertFade = 0.0f; // runInsert's Asplode in and out (only one Asplode runs anywhere)
 
 asplode::Engine asplodeEngine;
 asplode2::Engine asplode2Engine;
@@ -126,7 +128,9 @@ asplode2::Params asplode2Params(const insertfx::Slot& slot)
     p.level = 0.01f + 9.99f * fraction(slot, insertfx::kAsplode2Level);
     p.spread = 1.5f * fraction(slot, insertfx::kAsplode2Spread);
     p.time = 15.0f - 9.0f * fraction(slot, insertfx::kAsplode2Time);
-    p.length = 0.6f * fraction(slot, insertfx::kAsplode2Length); // Asplode's START range, the other way up
+    // CE-CC 1.1.54: up to 5 V (1 s), on a square curve so the short end stays fine (was 0.6 V straight)
+    const float len = fraction(slot, insertfx::kAsplode2Length);
+    p.length = 5.0f * len * len;
     p.xfade = 1000.0f * fraction(slot, insertfx::kAsplode2Crossfade);
     p.pitch = -5.0f + 10.0f * fraction(slot, insertfx::kAsplode2Pitch);
     const float d = fraction(slot, insertfx::kAsplode2Drift);
@@ -419,6 +423,69 @@ bool needsInput()
     return false;
 }
 
+// CE-CC 1.1.55: an Asplode, Asplode2 or Grey in an insert slot, on the punch-in's engines (one of each
+// kind anywhere, so they never run twice in a block). The Asplodes are pressed while the slot's macro
+// is up (the pattern's Macro fx above 0) and record the rest of the time; Grey runs all the time.
+bool runInsert(const insertfx::Slot& slot, bool pressed, float* l, float* r, uint32_t n)
+{
+    if (!ready || n > kMaxBlock)
+        return false;
+    float* right = r;
+    if (right == nullptr)
+    {
+        std::memcpy(monoR, l, n * sizeof(float));
+        right = monoR;
+    }
+    const Type type = slot.type;
+    bool changed = true;
+    if (type == insertfx::kFadeToGrey)
+    {
+        greyEngine.process(l, right, static_cast<int>(n), greyParams(slot));
+    }
+    else if (type == insertfx::kAsplode || type == insertfx::kAsplode2)
+    {
+        if (!pressed && insertFade <= 0.0f)
+        {
+            if (type == insertfx::kAsplode)
+                changed = asplodeEngine.process(l, right, static_cast<int>(n), false, 1.0f, asplodeParams(slot));
+            else
+            {
+                asplode2Engine.reset();
+                changed = false;
+            }
+        }
+        else
+        {
+            std::memcpy(dryL, l, n * sizeof(float));
+            std::memcpy(dryR, right, n * sizeof(float));
+            if (type == insertfx::kAsplode)
+                asplodeEngine.process(l, right, static_cast<int>(n), pressed, 1.0f, asplodeParams(slot));
+            else
+                asplode2Engine.process(l, right, static_cast<int>(n), pressed, asplode2Params(slot));
+            const float target = pressed ? 1.0f : 0.0f;
+            float fade = insertFade;
+            for (uint32_t i = 0; i < n; i++)
+            {
+                fade = fade < target ? (fade + kFadeStep > target ? target : fade + kFadeStep)
+                                     : (fade - kFadeStep < target ? target : fade - kFadeStep);
+                l[i] = dryL[i] + fade * (l[i] - dryL[i]);
+                right[i] = dryR[i] + fade * (right[i] - dryR[i]);
+            }
+            insertFade = fade;
+        }
+    }
+    else
+    {
+        return false;
+    }
+    if (r == nullptr && changed)
+    {
+        for (uint32_t i = 0; i < n; i++)
+            l[i] = 0.5f * (l[i] + monoR[i]);
+    }
+    return changed;
+}
+
 PUNCH_HOT bool process(float* l, float* r, uint32_t n)
 {
     if (!ready || !insertfx::ready() || n > kMaxBlock)
@@ -444,7 +511,8 @@ PUNCH_HOT bool process(float* l, float* r, uint32_t n)
                 busPeak = inPeak;
         }
 
-        const Type type = ch.slot[idx].type;
+        // CE-CC 1.1.59: a bypassed slot counts as empty (its settings kept)
+        const Type type = ch.bypass[idx] ? insertfx::kOff : ch.slot[idx].type;
         Run& run = runs[s];
         const bool rising = run.gate && !run.wasGate;
         const bool falling = !run.gate && run.wasGate;
@@ -472,7 +540,7 @@ PUNCH_HOT bool process(float* l, float* r, uint32_t n)
                 // a fresh start, unless it is still fading out (Asplode and Tape stop start themselves)
                 if (run.fade <= 0.0f && type == insertfx::kFadeToGrey)
                     greyEngine.reset();
-                else if (run.fade <= 0.0f && !insertfx::isPunchOnly(type))
+                else if (run.fade <= 0.0f && !insertfx::isPunchEngine(type))
                     insertfx::reset(ch.state[idx]);
             }
 

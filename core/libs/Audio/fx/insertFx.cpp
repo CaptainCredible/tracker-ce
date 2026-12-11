@@ -2,6 +2,7 @@
 #include "sidechain.h"
 #include "songClock.h"
 #include "shifter.h"
+#include "noteBus.h"
 #include "speechChip.h"
 #include "smear.h"
 
@@ -57,8 +58,9 @@ const char* const kGatePatternNames[] = { "ALL",    "8THS",   "OFFBEAT", "TRANCE
                                           "STUTTER", "SPARSE", "BROKEN",  "SYNCO",   "ROLL",    "CUSTOM" };
 const char* const kOffOn[] = { "OFF", "ON" };
 const char* const kShifterTracks[] = { "FAST", "BETTER" };
-const char* const kSpeechExcites[] = { "TRACK", "BUZZ", "NOISE" };
+const char* const kSpeechExcites[] = { "TRACK", "BUZZ", "NOISE", "NOTE" };
 const char* const kSpeechRates[] = { "7k", "11k", "22k" };
+const char* const kRingSourceNames[] = { "SINE", "TRI", "SQUARE", "SC1", "SC2", "SC3" };
 const char* const kWaveTables[] = { "SAW", "PWM", "VOWEL", "SYNC", "ODDEVEN", "COMB" };
 constexpr uint16_t kGatePatterns[] = {
     gatePattern("xxxxxxxxxxxxxxxx"), gatePattern("x.x.x.x.x.x.x.x."), gatePattern("..x...x...x...x."),
@@ -155,8 +157,9 @@ const Desc kDescs[kTypeCount] = {
     { "Diode", "DIOD", kFamilyDrive, 4,
       { pct("DRIVE", 40), pct("TONE", 90), num("LEVEL", -12, 12, 0, "dB"), pct("MIX", 127) } },
     { "Exciter", "EXCT", kFamilyColour, 3, { pct("FREQ", 70), pct("AMOUNT", 50), pct("MIX", 64) } },
-    { "Reverb", "VERB", kFamilySpace, 5,
-      { pct("SIZE", 90), pct("DAMP", 40), pct("PREDLY", 0), pct("DIFFUS", 80), pct("MIX", 40) } },
+    { "Reverb", "VERB", kFamilySpace, 6,
+      { pct("SIZE", 90), pct("DAMP", 40), pct("PREDLY", 0), pct("DIFFUS", 80), pct("MIX", 40),
+        list("HOLD", 1, 0, kOffOn) } },
     // Defaults are the old master Cassette's (0-100 there, 0-127 here).
     { "Cassette", "CASS", kFamilyColour, kCassetteParamCount,
       { pct("DRIVE", 38), pct("WOW", 38), pct("FLUTTER", 38), pct("HISS", 19), pct("DROPOUT", 25),
@@ -214,15 +217,20 @@ const Desc kDescs[kTypeCount] = {
         list("TRACK", 1, 0, kShifterTracks) } },
     // RATE 68: about 50 frames a second, as LPC-10's 44
     { "Speek", "SPEK", kFamilyColour, kSpeechParamCount,
-      { list("EXCITE", 2, 0, kSpeechExcites), num("TUNE", -24, 24, 0, "st"), pct("RATE", 68),
+      { list("EXCITE", 3, 0, kSpeechExcites), num("TUNE", -24, 24, 0, "st"), pct("RATE", 68),
         num("BITS", 2, 8, 4), num("ORDER", 4, 16, 10), list("SR", 2, 0, kSpeechRates), pct("TONE", 100),
-        num("LEVEL", -12, 12, 0, "dB"), pct("MIX", 127) } },
+        num("LEVEL", -12, 12, 0, "dB"), pct("MIX", 127), num("CH", 1, 16, 1) } },
     { "Smear", "SMR", kFamilyColour, kSmearParamCount,
-      { pct("QUALITY", 80), pct("SMEAR", 40), pct("DIFFUSE", 0), hz("LOW", 0), hz("HIGH", 127), pct("MIX", 127) } },
+      { pct("QUALITY", 80), pct("SMEAR", 40), pct("DIFFUSE", 0), hz("LOW", 0), hz("HIGH", 127), pct("MIX", 127),
+        list("HOLD", 1, 0, kOffOn) } },
     // FREQ 31: about 110 Hz
     { "WaveFilter", "WFLT", kFamilyEq, kWaveFilterParamCount,
       { list("TABLE", 5, 0, kWaveTables), pct("SCAN", 0), hz("FREQ", 31), num("HARMS", 4, 32, 16),
         pct("RESO", 64), num("STRETCH", -50, 50, 0), num("LEVEL", -12, 12, 0, "dB"), pct("MIX", 127) } },
+    // FREQ 54: about 300 Hz
+    { "Ring Mod", "RING", kFamilyDrive, kRingParamCount,
+      { list("SOURCE", 5, 0, kRingSourceNames), hz("FREQ", 54), pct("SPREAD", 0), num("LEVEL", -12, 12, 0, "dB"),
+        pct("MIX", 127) } },
 };
 
 using polysynth::sdk::fastPow2;
@@ -1332,6 +1340,65 @@ namespace
 {
 // Noise Rect, after a SynthEdit patch: the wave's bottom half passes; above THRESH it is multiplied by
 // rectified white noise (AMOUNT blends that in), then a DC blocker takes out the offset it leaves.
+// Ring Mod: the sound times a carrier. Internal: a sine, triangle or square at FREQ (the right side's
+// up to half an octave higher with SPREAD); SC1-SC3: the bus's last block, sample by sample (the
+// sidechain is a block late, like the compressors' and the Vocoder's), silence while nothing is sent.
+void runRingMod(State& e, float* l, float* r, uint32_t n)
+{
+    const float* p = e.param;
+    const int source = static_cast<int>(p[kRingSource]);
+    const float level = dbToGain(p[kRingLevel]), mix = p[kRingMix] / 127.0f;
+    float* ch[2] = { l, r };
+    if (source >= 3)
+    {
+        const int bus = source - 3;
+        const float* cl = sidechain::left(bus);
+        const float* cr = sidechain::right(bus);
+        if (n > static_cast<uint32_t>(sidechain::kBlock))
+            return;
+        for (int c = 0; c < 2; c++)
+        {
+            float* x = ch[c];
+            if (x == nullptr)
+                continue;
+            const float* car = c == 0 || cr == nullptr ? cl : cr;
+            for (uint32_t i = 0; i < n; i++)
+            {
+                const float wet = car != nullptr ? x[i] * car[i] * 2.0f : 0.0f; // a bus at -6 dB keeps the level
+                x[i] = mix * wet * level + (1.0f - mix) * x[i];
+            }
+        }
+        return;
+    }
+    const float hz = hzOf(p[kRingFreq]);
+    const float inc[2] = { hz / kFs, hz * std::exp2(0.5f * p[kRingSpread] / 127.0f) / kFs };
+    float phase[2] = { e.hold[0], e.hold[1] };
+    for (int c = 0; c < 2; c++)
+    {
+        float* x = ch[c];
+        if (x == nullptr)
+            continue;
+        float ph = phase[c];
+        for (uint32_t i = 0; i < n; i++)
+        {
+            float car;
+            if (source == 0)
+                car = fastSine(ph);
+            else if (source == 1)
+                car = ph < 0.5f ? 4.0f * ph - 1.0f : 3.0f - 4.0f * ph;
+            else
+                car = ph < 0.5f ? 1.0f : -1.0f;
+            ph += inc[c];
+            ph -= ph >= 1.0f ? 1.0f : 0.0f;
+            x[i] = mix * x[i] * car * level + (1.0f - mix) * x[i];
+        }
+        phase[c] = ph;
+    }
+    // a mono channel: the right side's phase follows the left's, ready if it turns stereo
+    e.hold[0] = phase[0];
+    e.hold[1] = r != nullptr ? phase[1] : phase[0];
+}
+
 void runNoiseRect(State& e, float* l, float* r, uint32_t n)
 {
     const float* p = e.param;
@@ -1545,7 +1612,7 @@ float responseDb(const Slot& slot, float hz)
 
 void run(State& e, const Slot& slot, float* l, float* r, uint32_t n)
 {
-    if (slot.type == kOff || slot.type == kReverb || isPunchOnly(slot.type) || slot.type >= kTypeCount)
+    if (slot.type == kOff || slot.type == kReverb || isPunchEngine(slot.type) || slot.type >= kTypeCount)
         return;
     if (!e.ready || e.type != slot.type ||
         std::memcmp(e.p, slot.params, sizeof(int16_t) * describe(slot.type).count) != 0)
@@ -1585,6 +1652,7 @@ void run(State& e, const Slot& slot, float* l, float* r, uint32_t n)
 #endif
             break;
         case kNoiseRect: runNoiseRect(e, l, r, n); break;
+        case kRingMod: runRingMod(e, l, r, n); break;
         case kDisperser: runDisperser(e, l, r, n); break;
         case kGate: runGate(e, l, r, n); break;
         case kShifter:
@@ -1602,7 +1670,8 @@ void run(State& e, const Slot& slot, float* l, float* r, uint32_t n)
             {
                 const float* p = e.param;
                 const smear::Params sp{ p[kSmearQuality] / 127.0f, p[kSmearAmount] / 127.0f, p[kSmearDiffuse] / 127.0f,
-                                        hzOf(p[kSmearLow]), hzOf(p[kSmearHigh]), p[kSmearMix] / 127.0f };
+                                        hzOf(p[kSmearLow]), hzOf(p[kSmearHigh]), p[kSmearMix] / 127.0f,
+                                        p[kSmearHold] > 0.5f };
                 smear::process(e.delay, sp, l, r, n);
             }
             break;
@@ -1615,7 +1684,8 @@ void run(State& e, const Slot& slot, float* l, float* r, uint32_t n)
                                              lerpLog(10.0f, 200.0f, p[kSpeechRate]), static_cast<int>(p[kSpeechBits]),
                                              static_cast<int>(p[kSpeechOrder]), static_cast<speechchip::Rate>(p[kSpeechSr]),
                                              lerpLog(800.0f, 16000.0f, p[kSpeechTone]), dbToGain(p[kSpeechLevel]),
-                                             p[kSpeechMix] / 127.0f };
+                                             p[kSpeechMix] / 127.0f,
+                                             notebus::heldHz(static_cast<int>(p[kSpeechChannel])) };
                 speechchip::process(e.delay, sp, l, r, n);
             }
             break;
@@ -1625,6 +1695,56 @@ void run(State& e, const Slot& slot, float* l, float* r, uint32_t n)
             break;
         default: runDrive(e, slot.type, l, r, n); break;
     }
+}
+
+// CE-CC 1.1.55: an insert slot's macro unless set otherwise (in Type's order)
+constexpr uint8_t kDefaultMacro[] = {
+    kParams, // Off
+    3,       // EQ 3: MF GAIN
+    13,      // PEQ 4: HIGH CUT
+    0,       // Comp: THRESH
+    2,       // Limiter: GAIN
+    0,       // Glue: THRESH
+    0,       // FET: INPUT
+    0,       // Overdrive: DRIVE
+    0,       // Digiclip: DRIVE
+    1,       // Bit Crush: RATE
+    0,       // Tape: AMOUNT
+    0,       // Tube: AMOUNT
+    0,       // Brick: AMOUNT
+    0,       // Console: AMOUNT
+    1,       // Flanger: DEPTH
+    1,       // Phaser: DEPTH
+    1,       // Chorus: DEPTH
+    0,       // Soft Clip: DRIVE
+    0,       // Saturator: DRIVE
+    0,       // Diode: DRIVE
+    1,       // Exciter: AMOUNT
+    4,       // Reverb: MIX
+    1,       // Cassette: WOW
+    5,       // Asplode: PITCH
+    0,       // Tape Stop: TIME
+    0,       // Grey: AMOUNT
+    3,       // Filter: CUTOFF
+    1,       // Comb: FREQ
+    5,       // Asplode2: PITCH
+    15,      // TwinBand: MIX
+    1,       // SC Send: LEVEL
+    3,       // Vocoder: FORMANT
+    0,       // NoiseRect: AMOUNT
+    1,       // Disperser: FREQ
+    6,       // Gater: DEPTH
+    0,       // Shifter: PITCH
+    1,       // Speek: TUNE
+    1,       // Smear: SMEAR
+    1,       // WaveFilter: SCAN
+    1,       // Ring Mod: FREQ
+};
+static_assert(sizeof(kDefaultMacro) == kTypeCount, "a default macro for every type");
+
+uint8_t defaultMacro(Type type)
+{
+    return type < kTypeCount ? kDefaultMacro[type] : kParams;
 }
 
 } // namespace insertfx
