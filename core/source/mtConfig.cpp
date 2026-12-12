@@ -484,7 +484,11 @@ void checkConfig()
     else if (mtConfig.common.equalSliceNumber > 48)
         mtConfig.common.equalSliceNumber = 8;
 
+#ifdef PLATFORM_IMX
+    if (mtConfig.common.usbAudioMode >= 6) // 4, 5 = stereo out variants (Mini only)
+#else
     if (mtConfig.common.usbAudioMode >= 4)
+#endif
         mtConfig.common.usbAudioMode = 0;
 
     // cassette: out of range means a config from before Cassette, so back to the defaults
@@ -518,6 +522,10 @@ void checkConfig()
     if (mtConfig.common.lineInGate > 5)
     {
         mtConfig.common.lineInGate = 0;
+    }
+    if (mtConfig.common.lineInSource > 1)
+    {
+        mtConfig.common.lineInSource = 0;
     }
 
     // TODO dodac zapis spowrotem do configu jesli np przy sprawdzaniu wazne dane sie nie zgadzały
@@ -639,6 +647,7 @@ void resetConfig()
     mtConfig.common.punchShiftAll = 0;
     mtConfig.common.punchImportSetup = 1;
     mtConfig.common.lineInGate = 0;
+    mtConfig.common.lineInSource = 0;
 }
 
 // The LarkOS defaults: off, and when on, a worn but working deck.

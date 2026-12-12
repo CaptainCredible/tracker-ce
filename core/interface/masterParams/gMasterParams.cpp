@@ -1190,10 +1190,15 @@ void cMasterParams::resizeBarControl(displayMode val)
         display.setControlShow(barControl[3]);
         display.refreshControl(barControl[3]);
 #ifdef FEATURE_SYNTH
-        for (uint8_t i = 0; i < 7; i++)
+        for (uint8_t i = 0; i < screenPositionCount; i++)
         {
             static constexpr int kGlobalMixerBars = 4;
-            if (i < kGlobalMixerBars)
+            if (i == lineInSourceScreenPosition)
+            {
+                display.setControlHide(trackVolumeBar[i]);
+                display.refreshControl(trackVolumeBar[i]);
+            }
+            else if (i < kGlobalMixerBars)
             {
                 display.setControlPosition(trackVolumeBar[i], (800 / 8) * i + 2, 64);
                 display.setControlSize(trackVolumeBar[i], 32, 359);
@@ -1214,7 +1219,7 @@ void cMasterParams::resizeBarControl(displayMode val)
                 display.refreshControl(trackVolumeBar[i]);
 
                 static constexpr int kSynthBarOffset = kGlobalMixerBars * 2;
-                int synthIdx = i - kGlobalMixerBars;
+                int synthIdx = i - synthVolumeScreenPositionStart;
 
                 display.setControlPosition(
                   barControl[kSynthBarOffset + synthIdx], (800 / 8) * i + 2 + 800 / 16, 64);
@@ -1237,6 +1242,8 @@ void cMasterParams::resizeBarControl(displayMode val)
             display.setControlSize(barControl[i + 4], 32, 359);
             display.refreshControl(barControl[i + 4]);
         }
+        display.setControlHide(trackVolumeBar[lineInSourceScreenPosition]);
+        display.refreshControl(trackVolumeBar[lineInSourceScreenPosition]);
 #endif
     }
 }
@@ -1607,6 +1614,10 @@ void cMasterParams::showMixerDelayReverbScreen()
                         mixerLabelFormat,
                         soloTrack == lineInIsSolo ? unsoloText : soloText);
             }
+            else if (i == lineInSourceScreenPosition)
+            {
+                sprintf(mixerLabel[i], mixerLabelFormat, " ");
+            }
 #ifdef FEATURE_SYNTH
             else if (i >= synthVolumeScreenPositionStart && i <= synthVolumeScreenPositionEnd)
             {
@@ -1645,6 +1656,10 @@ void cMasterParams::showMixerDelayReverbScreen()
                 sprintf(mixerLabel[i],
                         mixerLabelFormat,
                         mtProject.values.lineInMute ? unmuteText : muteText);
+            }
+            else if (i == lineInSourceScreenPosition)
+            {
+                sprintf(mixerLabel[i], mixerLabelFormat, " ");
             }
 #ifdef FEATURE_SYNTH
             else if (i >= synthVolumeScreenPositionStart && i <= synthVolumeScreenPositionEnd)
@@ -1686,7 +1701,15 @@ void cMasterParams::showMixerDelayReverbScreen()
         display.setControlText(trackNameLabel[delayVolumeScreenPosition], "Delay");
         display.setControlText(trackNameLabel[reverbVolumeScreenPosition], "Reverb");
         display.setControlText(trackNameLabel[dryMixVolumeScreenPosition], "Dry Mix");
-        display.setControlText(trackNameLabel[lineInVolumeScreenPosition], "Line In");
+        display.setControlText(trackNameLabel[lineInVolumeScreenPosition],
+                               mtConfig.common.lineInSource ? "Mic" : "Line In");
+        display.setControlText(trackNameLabel[lineInSourceScreenPosition], "Source");
+        display.setControlText(label[lineInSourceScreenPosition],
+                               mtConfig.common.lineInSource ? "Mic" : "Line in");
+        display.setControlColors(label[lineInSourceScreenPosition],
+                                 display.getTheme().activeLabelsColors);
+        display.setControlHide(trackVolumeBar[lineInSourceScreenPosition]);
+        display.refreshControl(trackVolumeBar[lineInSourceScreenPosition]);
 #ifdef FEATURE_SYNTH
         for (int labelIdx = synthVolumeScreenPositionStart;
              labelIdx <= synthVolumeScreenPositionEnd;
@@ -1754,13 +1777,13 @@ void cMasterParams::showMixerDelayReverbScreen()
 
     // empty space covers
 #ifdef FEATURE_SYNTH
-    display.setControlPosition(blankSpaceCover[0], (800 / 8) * 7 + 2, -1);
-    display.setControlSize(blankSpaceCover[0], (800 / 8) * 1 - 4, -1);
+    // all eight columns are in use (Source sits after Line In)
+    display.setControlHide(blankSpaceCover[0]);
 #else
-    display.setControlPosition(blankSpaceCover[0], (800 / 8) * 4 + 2, -1);
-    display.setControlSize(blankSpaceCover[0], (800 / 8) * 4 - 4, -1);
-#endif
+    display.setControlPosition(blankSpaceCover[0], (800 / 8) * screenPositionCount + 2, -1);
+    display.setControlSize(blankSpaceCover[0], (800 / 8) * (8 - screenPositionCount) - 4, -1);
     display.setControlShow(blankSpaceCover[0]);
+#endif
     display.refreshControl(blankSpaceCover[0]);
 
     display.setControlHide(blankSpaceCover[1]);

@@ -59,6 +59,7 @@ enum Type : uint8_t
     kSmear,      // spectral blur and codec smudge (fx/smear, FFT), on the slot's delay line
     kWaveFilter, // a bank of resonant peaks at a note's harmonics, shaped by a scanned wavetable
     kRingMod,    // CE-CC 1.1.59: the sound times a carrier: a sine, triangle or square, or a sidechain bus
+    kNoiseGate,  // CE-CC 1.1.69: closes below THRESH (or a sidechain bus's level), down to RANGE
     kTypeCount
 };
 
@@ -142,6 +143,7 @@ struct State
     cassette::Machine tape; // kCassette; its tape is the delay line
     lfo::Run twin[4];       // kTwinBand: its four LFOs (L HP, L LP, R HP, R LP)
     uint32_t twinSeed[4];
+    float noteHz; // kComb, kWaveFilter following a MIDI channel: the last note's pitch (0: none yet)
 };
 static_assert(cassette::kTapeLength == kDelayLength, "the cassette's tape is the slot's delay line");
 
@@ -186,7 +188,10 @@ void run(State& state, const Slot& slot, float* l, float* r, uint32_t n);
 // so it is right while the channel sleeps). 0 for other types.
 float responseDb(const Slot& slot, float hz);
 inline bool isEq(Type type) { return type == kEq3 || type == kPq; }
-inline bool isDynamics(Type type) { return type == kComp || type == kLimit || type == kGlue || type == kFet; }
+inline bool isDynamics(Type type)
+{
+    return type == kComp || type == kLimit || type == kGlue || type == kFet || type == kNoiseGate;
+}
 // Effects that run on fx/punch's engines (one recording each), so one of each at most, punch-in
 // and insert slots together. CE-CC 1.1.55: Asplode, Asplode2 and Grey go in insert slots too
 // (punch::runInsert); only Tape stop stays punch-in only.
@@ -350,6 +355,7 @@ enum WaveFilterParam : uint8_t
     kWaveStretch, // the harmonics pulled apart (+) or together (-), bell-like
     kWaveLevel,
     kWaveMix,
+    kWaveChannel, // CE-CC 1.1.68: OFF, or the MIDI channel whose held note sets FREQ (fx/noteBus)
     kWaveFilterParamCount
 };
 constexpr int kWaveMaxHarms = 32;
@@ -363,6 +369,16 @@ enum RingModParam : uint8_t
     kRingParamCount
 };
 constexpr int kRingSources = 6;
+enum NoiseGateParam : uint8_t
+{
+    kNGateThresh,  // opens above it, closes 6 dB under it
+    kNGateRange,   // how far it closes: -80 dB is silence
+    kNGateAttack,
+    kNGateHold,    // stays open this long after the level falls
+    kNGateRelease,
+    kNGateSidechain, // OFF, SC1-SC3: a bus's level opens it
+    kNoiseGateParamCount
+};
 // The Gater's pattern (a bit a step) from its parameters: a preset's, or the custom one.
 uint16_t gateMask(const int16_t* params);
 uint16_t gatePresetMask(int pattern);
@@ -395,6 +411,7 @@ enum CombParam : uint8_t
     kCombFeedback,
     kCombDamp,
     kCombMix,
+    kCombChannel, // CE-CC 1.1.68: OFF, or the MIDI channel whose held note sets FREQ (fx/noteBus)
     kCombParamCount
 };
 enum FadeToGreyParam : uint8_t

@@ -885,7 +885,7 @@ void audioEngine::performanceModeEndAll()
 
 void audioEngine::refreshOutputSourceOutsideTheRecorder()
 {
-    bool isUsbOutputAndInput = mtConfig.common.usbAudioMode == 3;
+    bool isUsbOutputAndInput = mtConfig.common.usbAudioMode == 3 || mtConfig.common.usbAudioMode == 5;
 
     // to handle  usb feedback loop
     if (isUsbOutputAndInput && usb->isAttached() && usbAudio != nullptr && usbAudio->isInputActive())
@@ -1805,8 +1805,22 @@ void audioEngine::setOutputSource(OutputSourceType source)
 
 void audioEngine::setInputConfigOutsideRecorderInterfaceModule()
 {
-    codec->setInputType(Sgtl5000::InputType::kLineIn);
-    codec->setLineInLevel(0);
+    if (mtConfig.common.lineInSource == 1)
+    {
+        // CE-CC: the mixer's Line In column listens to the mic, at the recorder's
+        // low-gain mic setting (saved with the project), mapped as the recorder does
+        codec->setInputType(Sgtl5000::InputType::kMic);
+#ifdef TRACKER_MINI
+        codec->setMicGain(mtProject.values.gainMicLow * 44.0f / 100.0f);
+#else
+        codec->setMicGain(mtProject.values.gainMicLow * 25.0f / 100.0f);
+#endif
+    }
+    else
+    {
+        codec->setInputType(Sgtl5000::InputType::kLineIn);
+        codec->setLineInLevel(0);
+    }
 #ifndef TRACKER_MINI
     radio->enableLineInput(false);
 #endif

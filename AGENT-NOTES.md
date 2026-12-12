@@ -164,6 +164,33 @@ Ordinary insert types (any channel and the punch-in slots), appended after kFade
   Comb- (inverted feedback: odd harmonics an octave down), Freq 45 Hz-5 kHz, Feedback (to 0.97, wet
   scaled by sqrt(1 - fb), soft-clipped), Damp (low pass in the loop), Mix. Punch macro default: Freq.
 
+## USB stereo out, mixer mic, note-following filters, Noise Gate (1.1.65-1.1.73)
+
+- **USB audio 2 out**: `usbAudioMode` 4 Output (2 out) and 5 In/Out (2 in, 2 out), Mini only
+  (`kUsbAudioList[6]`; mk66 keeps 4). `usbAudioChange` calls `Usb::setAudioOutChannels(2 or 28)` ->
+  `setUsbAudioRecChannels` (audio_unified.c): the IN ring's stride and length follow the channel count,
+  `fillUsbAudioChannelData` drops channels past it (master is USB 0/1), and
+  `USB_DeviceGetConfigurationDescriptor` patches bNrChannels and bmChannelConfig (0x03 FL/FR for 2)
+  before copying the audio descriptors. Applied on the reconnect that `usb->reset()` causes.
+- **Sample rate**: the clock is fixed at 44.1 kHz. GET_CUR always answers 44100 (SET_CUR used to be
+  stored and echoed), and the clock source's bmControls is 0x05 (frequency read-only, was 0x07).
+- **iPhone dropouts were power**: straight into an iPhone 17 Pro there were about 150 ms gaps at random
+  moments. Through a powered hub it ran 30 min clean. The firmware can't set the charge current
+  (MAX17262 is only a fuel gauge) and declares bMaxPower 100 mA. A 1 ms packet interval and USB
+  diagnostics were tried (1.1.70, 1.1.72) and removed.
+- **Mixer mic**: `mtConfig.common.lineInSource` (0 line, 1 mic, appended). Global Mixer 3/3 has a
+  `lineInSourceScreenPosition` column after Line In (button 4 toggles; synths moved to buttons 5-7,
+  all eight columns used). `setInputConfigOutsideRecorderInterfaceModule` picks the codec input; mic
+  gain = `mtProject.values.gainMicLow` mapped as the recorder does, also applied on project load.
+- **Comb / WaveFilter CH** (`kCombChannel`, `kWaveChannel`, appended, OFF default): `followNote` reads
+  `notebus::heldHz`, keeps the last pitch in `State::noteHz`. WaveFilter re-prepares its peaks when
+  the note changes; Comb computes its delay per block (45 Hz-5 kHz).
+- **Noise Gate** (`kNoiseGate`, appended type, Dynamics, `isDynamics` for the GR meter): peak detector
+  with a 10 ms fall (channel or SC bus), opens above THRESH, closes 6 dB under once HOLD has run out,
+  gain eases between 1 and RANGE at ATTACK/RELEASE. State: env detector, env2 gain, hold[0] open,
+  count the hold. Animation `drawNoiseGate` (doors).
+- Config > Info: `sd-card/System/info.txt` starts "Captain Credible OS based on"; the fallback text too.
+
 ## Row moves, bypassed cells, LFO to macros (1.1.61)
 
 - Shift+Up/Down: `insertsSwap(channelStep, slotStep)` swaps with the same slot on the next row in
@@ -628,12 +655,12 @@ sits only on the line in's delay and reverb sends; the dry line in and the punch
 MIN_DB) is applied by `audioEngine::refreshLineInGate()`, via `setLineInGate()` after the config is
 read (`initConfigValuesAfterReadConfig`), on config reset and from Config → General → "Line in send gate".
 
-## Boot: logo first, then load (1.1.62)
+## Boot: splash, then load (1.1.62-1.1.64)
 
-`mtOperatingModeOpenProject` waits for `Interface::refreshStartLogo()` (interfaceMisc.cpp): the Polyend
-logo for 10 refreshes (0.4 s), faded out over the next 10 (gone at 0.8 s), then the splash fades in
-over 10 more (1.63: no crossfade, the user's call); only then
-`openStartupProject()` runs. So loading, its "Opening last project..." text (nullptr until then) and
-the rainbow copies (`startScreenTrail`, progress x 24 / 100, at most one more per 40 ms) all start on
-the full splash and the rainbow grows from zero as the bar. Boot is about 1.2 s longer.
-`refreshStartScreen` no longer fades anything.
+The Mini shows a hardcoded Polyend logo before the firmware's start screen, so since 1.1.64 the start
+screen has none (`startScreenLogoLevel` and the logo drawing are gone; the bitmap stays in
+`display.cpp`'s table, in flash). `mtOperatingModeOpenProject` waits for
+`Interface::refreshStartLogo()` (interfaceMisc.cpp): the splash fades in over 10 refreshes (0.4 s) on
+black, and only then `openStartupProject()` runs. So loading, its "Opening last project..." text
+(nullptr until then) and the rainbow copies (`startScreenTrail`, progress x 24 / 100, at most one more
+per 40 ms) all start on the full splash and the rainbow grows from zero as the bar.

@@ -132,10 +132,10 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     <div>
       <h1>Tracker CE-CC for the Tracker Mini</h1>
       <p class="lede">Captain Credible's edition of Polyend's Tracker Community Edition. It adds sub-patterns, triplet grids, insert effects with LFOs and macros on every channel, the line in and two group buses, sidechain buses, punch-in effects you play live or from the pattern, animated effect screens, a smarter song page and direct MIDI control of the synths, and keeps your projects openable on stock CE.</p>
-      <a class="dl" href="downloads/TrackerMini_CE-CC_1.1.63b.zip" download>Download 1.1.63b <small>firmware + System folder, .zip</small></a>
+      <a class="dl" href="downloads/TrackerMini_CE-CC_1.1.73b.zip" download>Download 1.1.73b <small>firmware + System folder, .zip</small></a>
     </div>
     <div class="facts">
-      <div class="fact"><b>1.1.63b</b><span>firmware version</span></div>
+      <div class="fact"><b>1.1.73b</b><span>firmware version</span></div>
       <div class="fact"><b>Mini only</b><span>built for the Tracker Mini</span></div>
       <div class="fact"><b>CE compatible</b><span>projects open on stock CE</span></div>
     </div>
@@ -146,7 +146,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
 <section id="features" class="band"><div class="wrap">
   <h2>Main features</h2>
   <ul class="features">
-    <li><a href="#inserts"><b>38 insert and punch-in effects</b></a> with pattern automation, <a href="#lfo">LFOs</a>, <a href="#macros">macros</a> and envelopes.</li>
+    <li><a href="#inserts"><b>39 insert and punch-in effects</b></a> with pattern automation, <a href="#lfo">LFOs</a>, <a href="#macros">macros</a> and envelopes.</li>
     <li><a href="#inserts"><b>Three insert slots on every channel:</b></a> tracks, synths, line in, groups and master.</li>
     <li><a href="#sidechain"><b>Sidechain</b></a> and <a href="#groups"><b>group</b></a> channels.</li>
     <li><a href="#punch"><b>Punch-in effects</b></a> you play live on the armed tracks or from the pattern.</li>
@@ -154,7 +154,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     <li><a href="#animations"><b>Animated effects</b></a>, full screen while you hold a punch-in.</li>
     <li><a href="#subpatterns"><b>Sub-patterns:</b></a> phrases finer than a step.</li>
     <li><a href="#triplets"><b>Triplet grid</b></a> per pattern.</li>
-    <li><a href="#linein"><b>Line in</b></a> through inserts and punch-in effects.</li>
+    <li><a href="#linein"><b>Line in or the mic</b></a> through inserts and punch-in effects.</li>
     <li><a href="#song"><b>A smarter song page:</b></a> colour-fingerprinted blocks, lengths, safe copy and paste.</li>
     <li><a href="#song"><b>Song previews</b></a> in the file browser.</li>
     <li><kbd>Shift</kbd> + <b>centre</b> in the pattern editor jumps from a note to its instrument, and from a Q FX to its <a href="#subpatterns">sub-pattern</a>.</li>
@@ -171,8 +171,8 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   <div>
     <h2>Install and compatibility</h2>
     <ol class="steps">
-      <li><a href="downloads/TrackerMini_CE-CC_1.1.63b.zip" download>Download the zip</a> and unzip it. It holds a <code>Firmware</code> and a <code>System</code> folder.</li>
-      <li>Copy <code>TrackerMini_CE-CC_1.1.63b.ptf</code> to the <code>/Firmware/</code> folder of the Mini's SD card. Keep only one <code>.ptf</code> file there.</li>
+      <li><a href="downloads/TrackerMini_CE-CC_1.1.73b.zip" download>Download the zip</a> and unzip it. It holds a <code>Firmware</code> and a <code>System</code> folder.</li>
+      <li>Copy <code>TrackerMini_CE-CC_1.1.73b.ptf</code> to the <code>/Firmware/</code> folder of the Mini's SD card. Keep only one <code>.ptf</code> file there.</li>
       <li>Copy what is inside the zip's <code>System</code> folder into <code>/System/</code> on the card, replacing files with the same names. Don't replace the whole folder: your own snapshots and files there would go. It holds the synth engines, effects and the help text for the new FX.</li>
       <li>Update the firmware the usual way for Tracker firmware. If a build ever fails to boot, the Tracker's recovery mode can flash a stable <code>.ptf</code> from the card.</li>
     </ol>
@@ -387,8 +387,9 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     </div>
     <div>
       <p>A bus arrives one block (2.9 ms) late, whatever the order of the channels. A bus nobody sends to is silent: a compressor listening to it does nothing.</p>
-      <h3>The MIDI notes, for Speek</h3>
+      <h3>The MIDI notes, for Speek, Comb and WaveFilter</h3>
       <p>Speek's EXCITE <b>NOTE</b> buzzes at the note held on its MIDI channel (<b>CH</b>, 1–16), with TUNE on top, and is silent with no note held. It hears notes the sequencer sends out to MIDI and notes coming in on the MIDI jack or USB, so it follows the pattern and exports with it.</p>
+      <p><b>Comb</b> and <b>WaveFilter</b> have a <b>CH</b> setting too: OFF, or a MIDI channel whose held note sets their frequency, so they ring at the pattern's notes. They keep the last note's pitch after it ends, and use FREQ until the first one.</p>
     </div>
   </div>
 </div></section>
@@ -491,6 +492,10 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     <p class="mini">The punch-in effects take the line in at its mixer volume, so mute and volume apply to them too.</p>
     <h3>The send gate</h3>
     <p>A gate sits in front of the line in's delay and reverb sends, to keep hiss out of them. It listens to the line in before its volume, so turning the volume or the sends up doesn't open it. Stock CE opens it at −32 dB, which leaves a quiet source with no delay or reverb at all and cuts tails short. <b>Config → General → Line in send gate</b> sets it: −32 dB (as stock), −40, −50, −60, −70 dB or Off. The dry line in is never gated.</p>
+    <h3>Line in or mic</h3>
+    <p>Global Mixer 3/3 has a <b>Source</b> column next to Line In: press its button to switch between <b>Line in</b> and the built-in <b>Mic</b>. The Line In column is then named Mic, with the same volume, mute, solo, sends and inserts. The mic's level is the sample recorder's Mic low gain (saved with the project), so raise that first. Mind the feedback with a speaker nearby. The sample recorder still picks its own source while it's open.</p>
+    <h3>Audio over USB</h3>
+    <p><b>Config → USB → Audio</b> adds <b>Output (2 out)</b> and <b>In/Out (2 in, 2 out)</b> to the 28-channel modes: just the master, as a plain stereo device, which is lighter on the Mini and simpler for phones and tablets. A phone may not power the Mini well enough for steady audio: if a recording has short gaps, put a powered USB hub between them.</p>
   </div>
   <div>
     <figure class="shot" style="margin-top:0"><img src="img/pages/perform-linein.png" alt="The perform screen with the title Performance FX + LINE IN" onerror="this.closest('figure').remove()"><figcaption>The perform screen with the line in armed.</figcaption></figure>
@@ -591,7 +596,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   </div>
 </div></section>
 
-<footer><div class="wrap">Tracker CE-CC 1.1.63b manual. The song screen above is a drawing, with example patterns; the animations are rendered from the firmware's own drawing code.</div></footer>
+<footer><div class="wrap">Tracker CE-CC 1.1.73b manual. The song screen above is a drawing, with example patterns; the animations are rendered from the firmware's own drawing code.</div></footer>
 
 <script>
 {
@@ -602,6 +607,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     ['Limiter','LIM','Dynamics','Ceiling, release, gain, sidechain','te'],
     ['Glue Comp','GLUE','Dynamics','Threshold, ratio, attack, release, makeup, mix, sidechain','te'],
     ['FET Comp','FET','Dynamics','Input, output, attack, release, ratio, sidechain','te'],
+    ['Noise Gate','NGTE','Dynamics','Threshold, range (how far it closes), attack, hold, release, sidechain','cc'],
     ['Overdrive','OD','Drive','Drive, tone, level, mix','te'],
     ['Digiclip','DIG','Drive','Drive, fold, level, mix','te'],
     ['Bit Crush','CRSH','Drive','Bits, rate, mix','te'],
@@ -619,7 +625,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     ['Chorus','CHOR','Motion','Rate, depth, delay, voices, spread, tone, mix','te'],
     ['Reverb','VERB','Space','Size, damping, pre-delay, diffusion, mix, hold (shuts the input out and lets the tail ring on)','te'],
     ['Filter','FILT','EQ','Mode (LP, HP, BP), slope (6, 12, 24 dB), flavour (clean, ladder, dirty), cutoff, resonance, drive, mix','cc'],
-    ['Comb','COMB','EQ','Type (Comb+, Comb−), freq (45 Hz to 5 kHz), feedback, damping, mix','cc'],
+    ['Comb','COMB','EQ','Type (Comb+, Comb−), freq (45 Hz to 5 kHz), feedback, damping, mix, CH (follows a MIDI channel\'s note)','cc'],
     ['TwinBand','TWIN','EQ','A high pass and a low pass per side, each cutoff swept between its min and max by its own LFO: four ranges per side, four rates, shape (sine, tri, random), phase, slope (12, 24 dB), mix','tw'],
     ['SC Send','SEND','Dynamics','Bus (SC1 to SC3), level, dry (what the channel passes on, OFF to 0 dB)','cc'],
     ['NoiseRect','NRCT','Drive','Noise that follows the input: amount, threshold, tone, level, mix','cc'],
@@ -628,14 +634,14 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     ['Shifter','SHFT','Motion','Pitch shifter for voices and lines: pitch (±12 st), fine, formant, lock, sloppy, mix, track (FAST or BETTER pitch tracking)','cc'],
     ['Speek','SPEK','Colour','An old speech chip: excite (TRACK, BUZZ, NOISE or NOTE), tune, rate, bits, order, sample rate, tone, level, mix, CH (the MIDI channel NOTE follows)','cc'],
     ['Smear','SMR','Colour','Spectral blur: quality, smear, diffuse, low, high, mix, hold (freezes the sound into a drone). Up to 4 at once','cc'],
-    ['WaveFilter','WFLT','EQ','Up to 32 resonant peaks shaped like a waveform: table (SAW, PWM, VOWEL, SYNC, ODDEVEN, COMB), scan, freq, harmonics, resonance, stretch, level, mix','cc'],
+    ['WaveFilter','WFLT','EQ','Up to 32 resonant peaks shaped like a waveform: table (SAW, PWM, VOWEL, SYNC, ODDEVEN, COMB), scan, freq, harmonics, resonance, stretch, level, mix, CH (follows a MIDI channel\'s note)','cc'],
     ['Ring Mod','RING','Drive','Source (SINE, TRI, SQUARE, or a sidechain bus SC1 to SC3), freq, spread, level, mix','cc'],
     ['Asplode','ASPL','Motion','Level, spread, time, start, crossfade, pitch. One in the project','ccam'],
     ['Asplode2','ASP2','Motion','On trial. Level, spread, time, length (up to 1 s), crossfade, pitch, drift. Shares Asplode\'s one place','cc'],
     ['Grey','GREY','Space','Amount, time, feedback, narrow, fade. One in the project','cc'],
     ['Tape Stop','STOP','Motion','Punch-in only. Time, curve, spin-up','cc']
   ];
-  const anims = [['EQ 3','eq3'],['PEQ 4','peq4'],['Filter','filter'],['Comb','comb'],['Comp','comp'],['Limiter','limiter'],['Glue Comp','gluecomp'],['FET Comp','fetcomp'],
+  const anims = [['EQ 3','eq3'],['PEQ 4','peq4'],['Filter','filter'],['Comb','comb'],['Comp','comp'],['Limiter','limiter'],['Glue Comp','gluecomp'],['FET Comp','fetcomp'],['Noise Gate','noisegate'],
     ['Overdrive','overdrive'],['Digiclip','digiclip'],['Bit Crush','bitcrush'],['Soft Clip','softclip'],['Diode','diode'],['Tape','tape'],['Tube','tube'],['Brick','brick'],
     ['Console','console'],['Saturator','saturator'],['Exciter','exciter'],['Cassette','cassette'],['Flanger','flanger'],['Phaser','phaser'],['Chorus','chorus'],['Reverb','reverb'],
     ['TwinBand','twinband'],['SC Send','scsend'],['NoiseRect','noiserect'],['Disperser','disperser'],['Gater','gater'],['Shifter','shifter'],['Speek','speek'],['Smear','smear'],
@@ -754,7 +760,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   const bw = 56, sp = 4, bh = 23, x0 = 5, y0 = 64;
   let out = `<rect width="800" height="480" fill="#0a0a0a"/>`;
   out += `<rect width="800" height="26" fill="#161718"/><text x="12" y="18" fill="#f2f2f2" font-size="15" font-family="Barlow,sans-serif" font-weight="600">Song</text>`;
-  out += `<text x="788" y="18" fill="#9a9da1" font-size="13" text-anchor="end" font-family="Barlow,sans-serif">CE-CC 1.1.63b</text>`;
+  out += `<text x="788" y="18" fill="#9a9da1" font-size="13" text-anchor="end" font-family="Barlow,sans-serif">CE-CC 1.1.73b</text>`;
   for (let t = 0; t < 8; t++) out += `<text x="${x0 + t * (bw + sp) + bw / 2}" y="52" fill="#9a9da1" font-size="13" text-anchor="middle" font-family="Barlow,sans-serif">Track ${t + 1}</text>`;
   playlist.forEach((p, r) => {
     const y = y0 + r * (bh + sp);

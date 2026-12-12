@@ -466,6 +466,9 @@ uint8_t cProjectEditor::loadProjectValues()
     sampleRecorder.recorderConfig.radioFreq = mtProject.values.radioFreq;
     sampleRecorder.recorderConfig.source =
       mtProject.values.source >= sourceCount ? 0 : mtProject.values.source;
+    // CE-CC: the mixer's Line In column may be on the mic, whose gain comes from the project
+    if (mtConfig.common.lineInSource == 1)
+        engine.setInputConfigOutsideRecorderInterfaceModule();
 
     //----------------------------------------------------------------------------------------------------
     // performance mode i inne

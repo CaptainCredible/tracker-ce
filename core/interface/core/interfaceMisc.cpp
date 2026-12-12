@@ -81,7 +81,6 @@ void Interface::initStartScreen()
     prop.style = 0; // controlStyleShow;
     prop.h = 80;
     prop.w = 420;
-    startScreenLogoLevel = 255;
     startScreenSplashLevel = 0;
     startScreenTrail = 0;
     startScreenHue = 0;
@@ -100,14 +99,10 @@ void Interface::initStartScreen()
     // uiFM.setButtonObj(interfaceButton7, buttonPress, functHide);
 }
 
-// CE-CC: before the project loads: the Polyend logo for 0.4 s, faded out by 0.8 s, and only then
-// Captain Credible's splash fades in (0.4 s); no crossfade. 40 ms steps. True once the splash is
-// full and loading may start.
-constexpr int kLogoHoldTicks = 10;
-constexpr int kLogoFadeOutTicks = 10;
-constexpr int kSplashFadeInTicks = 10;
-constexpr int kLogoGoneTick = kLogoHoldTicks + kLogoFadeOutTicks;
-constexpr int kLogoEndTick = kLogoGoneTick + kSplashFadeInTicks;
+// CE-CC: before the project loads, Captain Credible's splash fades in (0.4 s, 40 ms steps) on black.
+// No Polyend logo: the Mini shows its own before this. True once the splash is full and loading may
+// start, so the rainbow loading bar grows from zero on the full splash.
+constexpr int kLogoEndTick = 10;
 
 bool Interface::refreshStartLogo()
 {
@@ -121,12 +116,7 @@ bool Interface::refreshStartLogo()
     }
     screenRefreshTimer = 0;
     const int tick = ++splashTick;
-    const int logo = tick <= kLogoHoldTicks  ? 255
-                     : tick < kLogoGoneTick ? 255 - (tick - kLogoHoldTicks) * 255 / kLogoFadeOutTicks
-                                            : 0;
-    const int splash = tick <= kLogoGoneTick ? 0 : (tick - kLogoGoneTick) * 255 / kSplashFadeInTicks;
-    startScreenLogoLevel = static_cast<uint8_t>(logo);
-    startScreenSplashLevel = static_cast<uint8_t>(splash);
+    startScreenSplashLevel = static_cast<uint8_t>(tick * 255 / kLogoEndTick);
     startScreenTrail = 0;
     display.setControlShow(startScreenControl); // a card put in late: hidden till now
     display.refreshControl(startScreenControl);
@@ -141,7 +131,6 @@ void Interface::refreshStartScreen()
 
     // CE-CC: the splash is full by now (refreshStartLogo ran before the loading started)
     {
-        const int logo = 0;
         const int splash = 255;
         // the rainbow copies: as many as the progress so far, one more per refresh at most so they
         // grow smoothly; their colours turn all the while
@@ -149,9 +138,8 @@ void Interface::refreshStartScreen()
         const int target = progress * kStartScreenTrailMax / 100;
         const int trail = startScreenTrail < target ? startScreenTrail + 1 : startScreenTrail;
         const bool turning = splash > 0 && trail > 0;
-        if (logo != startScreenLogoLevel || splash != startScreenSplashLevel || trail != startScreenTrail || turning)
+        if (splash != startScreenSplashLevel || trail != startScreenTrail || turning)
         {
-            startScreenLogoLevel = static_cast<uint8_t>(logo);
             startScreenSplashLevel = static_cast<uint8_t>(splash);
             startScreenTrail = static_cast<uint8_t>(trail);
             startScreenHue = static_cast<uint8_t>(startScreenHue + 6);

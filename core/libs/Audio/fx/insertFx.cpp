@@ -57,6 +57,9 @@ constexpr uint16_t gatePattern(const char* steps)
 const char* const kGatePatternNames[] = { "ALL",    "8THS",   "OFFBEAT", "TRANCE1", "TRANCE2", "GALLOP", "3-3-2",
                                           "STUTTER", "SPARSE", "BROKEN",  "SYNCO",   "ROLL",    "CUSTOM" };
 const char* const kOffOn[] = { "OFF", "ON" };
+// CE-CC 1.1.68: Comb's and WaveFilter's CH: OFF (FREQ) or the MIDI channel whose notes they follow
+const char* const kNoteChannels[] = { "OFF", "1", "2",  "3",  "4",  "5",  "6",  "7",  "8",
+                                      "9",   "10", "11", "12", "13", "14", "15", "16" };
 const char* const kShifterTracks[] = { "FAST", "BETTER" };
 const char* const kSpeechExcites[] = { "TRACK", "BUZZ", "NOISE", "NOTE" };
 const char* const kSpeechRates[] = { "7k", "11k", "22k" };
@@ -179,7 +182,7 @@ const Desc kDescs[kTypeCount] = {
         pct("MIX", 127) } },
     { "Comb", "COMB", kFamilyEq, kCombParamCount,
       { list("TYPE", 1, 0, kCombTypes), pct("FREQ", 64), pct("FEEDBK", 100), pct("DAMP", 30),
-        pct("MIX", 100) } },
+        pct("MIX", 100), list("CH", 16, 0, kNoteChannels) } },
     // Punch-in only, on trial. Asplode's defaults, with LENGTH for START (0: the shortest loop).
     { "Asplode2", "ASP2", kFamilyMotion, kAsplode2ParamCount,
       { pct("LEVEL", 127), pct("SPREAD", 23), pct("TIME", 51), pct("LENGTH", 0), pct("XFADE", 67),
@@ -226,11 +229,16 @@ const Desc kDescs[kTypeCount] = {
     // FREQ 31: about 110 Hz
     { "WaveFilter", "WFLT", kFamilyEq, kWaveFilterParamCount,
       { list("TABLE", 5, 0, kWaveTables), pct("SCAN", 0), hz("FREQ", 31), num("HARMS", 4, 32, 16),
-        pct("RESO", 64), num("STRETCH", -50, 50, 0), num("LEVEL", -12, 12, 0, "dB"), pct("MIX", 127) } },
+        pct("RESO", 64), num("STRETCH", -50, 50, 0), num("LEVEL", -12, 12, 0, "dB"), pct("MIX", 127),
+        list("CH", 16, 0, kNoteChannels) } },
     // FREQ 54: about 300 Hz
     { "Ring Mod", "RING", kFamilyDrive, kRingParamCount,
       { list("SOURCE", 5, 0, kRingSourceNames), hz("FREQ", 54), pct("SPREAD", 0), num("LEVEL", -12, 12, 0, "dB"),
         pct("MIX", 127) } },
+    // ATTACK 10: about 0.2 ms; HOLD 25: about 100 ms; RELEASE 60: about 80 ms
+    { "Noise Gate", "NGTE", kFamilyDynamics, kNoiseGateParamCount,
+      { num("THRESH", -80, 0, -40, "dB"), num("RANGE", -80, 0, -80, "dB"), pct("ATTACK", 10), pct("HOLD", 25),
+        pct("RELEASE", 60), list("SIDECHN", 3, 0, kScInputs) } },
 };
 
 using polysynth::sdk::fastPow2;
@@ -413,13 +421,27 @@ float waveAmp(int table, float scan, int k, float f)
     }
 }
 
+// CE-CC 1.1.68: Comb and WaveFilter with CH set take FREQ from the note held on that MIDI channel
+// (fx/noteBus), and keep the last one's pitch once it is let go. True when the pitch changed.
+bool followNote(State& e, float channel)
+{
+    if (channel < 0.5f)
+        return false;
+    const float hz = notebus::heldHz(static_cast<int>(channel));
+    if (hz <= 0.0f || hz == e.noteHz)
+        return false;
+    e.noteHz = hz;
+    return true;
+}
+
 // The peaks: per harmonic { b0, a1, a2, level } at the start of the delay line (a band pass with 0 dB
 // at its centre: b1 = 0, b2 = -b0); e.gain the makeup, so noise comes out about as loud as it went in.
 void prepareWaveFilter(State& e)
 {
     const float* p = e.param;
     const int table = static_cast<int>(p[kWaveTable]);
-    const float scan = p[kWaveScan] / 127.0f, f0 = hzOf(p[kWaveFreq]);
+    const float scan = p[kWaveScan] / 127.0f;
+    const float f0 = (p[kWaveChannel] > 0.5f && e.noteHz > 0.0f) ? e.noteHz : hzOf(p[kWaveFreq]);
     const int harms = static_cast<int>(p[kWaveHarms]);
     const float q = lerpLog(2.0f, 80.0f, p[kWaveReso]);
     const float stretch = 1.0f + 0.3f * p[kWaveStretch] / 50.0f;
@@ -1099,7 +1121,10 @@ void runComb(State& e, float* l, float* r, uint32_t n)
         return;
     const float* p = e.param;
     const float sign = p[kCombType] > 0.5f ? -1.0f : 1.0f;
-    const float hz = 45.0f * std::pow(110.0f, p[kCombFreq] / 127.0f); // 45 Hz .. 5 kHz
+    followNote(e, p[kCombChannel]);
+    const float hz = (p[kCombChannel] > 0.5f && e.noteHz > 0.0f)
+                       ? clampf(e.noteHz, 45.0f, 5000.0f)
+                       : 45.0f * std::pow(110.0f, p[kCombFreq] / 127.0f); // 45 Hz .. 5 kHz
     const float d = clampf(kFs / hz, 2.0f, static_cast<float>(kDelayLength) - 2.0f);
     const float fb = 0.97f * p[kCombFeedback] / 127.0f;
     const float damp = 1.0f - std::exp(-kTwoPi * lerpLog(20000.0f, 800.0f, p[kCombDamp]) / kFs);
@@ -1343,6 +1368,61 @@ namespace
 // Ring Mod: the sound times a carrier. Internal: a sine, triangle or square at FREQ (the right side's
 // up to half an octave higher with SPREAD); SC1-SC3: the bus's last block, sample by sample (the
 // sidechain is a block late, like the compressors' and the Vocoder's), silence while nothing is sent.
+// CE-CC 1.1.69: a noise gate. The detector (peak, 10 ms fall) listens to the channel or a sidechain
+// bus; it opens above THRESH and closes once the level has stayed 6 dB under it for HOLD. The gain
+// moves at ATTACK and RELEASE between 1 and RANGE. State: env the detector, env2 the gain, hold[0]
+// open, count the hold left in samples.
+void runNoiseGate(State& e, float* l, float* r, uint32_t n)
+{
+    const float* p = e.param;
+    const float open = dbToGain(p[kNGateThresh]), close = open * 0.5f;
+    const float floor = p[kNGateRange] <= -79.5f ? 0.0f : dbToGain(p[kNGateRange]);
+    const float ca = coefFromMs(lerpLog(0.05f, 50.0f, p[kNGateAttack]));
+    const float cr = coefFromMs(lerpLog(5.0f, 2000.0f, p[kNGateRelease]));
+    const uint32_t holdN = static_cast<uint32_t>(0.5f * kFs * p[kNGateHold] / 127.0f); // up to 500 ms
+    const float fall = coefFromMs(10.0f);
+
+    const int scBus = static_cast<int>(p[kNGateSidechain]) - 1;
+    const float* scL = nullptr;
+    const float* scR = nullptr;
+    static const float kSilence[sidechain::kBlock] = {};
+    if (scBus >= 0)
+    {
+        scL = sidechain::left(scBus);
+        scR = sidechain::right(scBus);
+        if (scL == nullptr || n > static_cast<uint32_t>(sidechain::kBlock))
+            scL = scR = kSilence;
+    }
+
+    float lowest = 1.0f;
+    for (uint32_t i = 0; i < n; i++)
+    {
+        const float dl = scL ? scL[i] : l[i];
+        const float dr = scL ? scR[i] : (r ? r[i] : dl);
+        const float level = std::max(std::fabs(dl), std::fabs(dr));
+        e.env = level > e.env ? level : fall * e.env + (1.0f - fall) * level;
+        if (e.env > open)
+        {
+            e.hold[0] = 1.0f;
+            e.count = holdN;
+        }
+        else if (e.count > 0)
+            e.count--;
+        else if (e.env < close)
+            e.hold[0] = 0.0f;
+
+        const float target = e.hold[0] > 0.5f ? 1.0f : floor;
+        const float c = target > e.env2 ? ca : cr;
+        e.env2 = c * e.env2 + (1.0f - c) * target;
+        l[i] *= e.env2;
+        if (r)
+            r[i] *= e.env2;
+        lowest = std::min(lowest, e.env2);
+    }
+    const float grDb = std::min(80.0f, -6.0206f * fastLog2(std::max(lowest, 1e-4f)));
+    e.gainReductionDb = e.gainReductionDb * 0.8f + grDb * 0.2f;
+}
+
 void runRingMod(State& e, float* l, float* r, uint32_t n)
 {
     const float* p = e.param;
@@ -1483,6 +1563,8 @@ void runWaveFilter(State& e, float* l, float* r, uint32_t n)
 {
     if (e.delay == nullptr)
         return;
+    if (followNote(e, e.param[kWaveChannel]))
+        prepareWaveFilter(e); // a new note: the peaks move to its harmonics
     const float* c = e.delay;
     const float mix = e.param[kWaveMix] / 127.0f, gain = e.gain * mix;
     const int harms = static_cast<int>(e.param[kWaveHarms]);
@@ -1653,6 +1735,7 @@ void run(State& e, const Slot& slot, float* l, float* r, uint32_t n)
             break;
         case kNoiseRect: runNoiseRect(e, l, r, n); break;
         case kRingMod: runRingMod(e, l, r, n); break;
+        case kNoiseGate: runNoiseGate(e, l, r, n); break;
         case kDisperser: runDisperser(e, l, r, n); break;
         case kGate: runGate(e, l, r, n); break;
         case kShifter:
@@ -1739,6 +1822,7 @@ constexpr uint8_t kDefaultMacro[] = {
     1,       // Smear: SMEAR
     1,       // WaveFilter: SCAN
     1,       // Ring Mod: FREQ
+    0,       // Noise Gate: THRESH
 };
 static_assert(sizeof(kDefaultMacro) == kTypeCount, "a default macro for every type");
 

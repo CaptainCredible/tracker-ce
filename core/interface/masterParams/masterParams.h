@@ -121,6 +121,7 @@ class cMasterParams : public ModuleBase
         reverbVolumeScreenPosition,
         dryMixVolumeScreenPosition,
         lineInVolumeScreenPosition,
+        lineInSourceScreenPosition, // CE-CC: Line in / Mic, next to Line In
 #ifdef FEATURE_SYNTH
         synthVolumeScreenPositionStart,
         synthVolumeScreenPositionEnd = synthVolumeScreenPositionStart + kSynthParts - 1,

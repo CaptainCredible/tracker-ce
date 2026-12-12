@@ -72,7 +72,7 @@ Pattern info
 Choose how notes are displayed in Pattern View: Original (C4, C#4) or Traditional (C-4, C#4).
 
 [usbAudio]
-Enables audio over USB. For best results connect the device directly to your computer USB port (USB hubs are not supported) before launching your DAW and set it up as an aggregate audio device. Find more details in our user manual at polyend.com
+Enables audio over USB. For best results connect the device directly to your computer USB port (USB hubs are not supported) before launching your DAW and set it up as an aggregate audio device. Find more details in our user manual at polyend.com. The 2 out options send only the master L/R, which uses less CPU and suits phones and tablets
 
 [padsPrev]
 On the Pattern editor screen, the grid pads can highlight the note in the active line. Choose between highlighting only the active track's notes, or the entire pattern's active line. 

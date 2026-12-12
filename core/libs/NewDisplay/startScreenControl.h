@@ -6,9 +6,9 @@
 //--------------------------------------------------------------------
 //--------------------------------------------------------------------
 //--------------------------------------------------------------------
-// CE-CC: the Polyend logo's and Captain Credible's splash's opacity (0..255) on the start screen; the
-// interface fades them while the project loads (refresh the control after a change).
-extern uint8_t startScreenLogoLevel;
+// CE-CC: Captain Credible's splash's opacity (0..255) on the start screen; the interface fades it in
+// before the project loads (refresh the control after a change). No Polyend logo here: the Mini
+// shows its own before the firmware's start screen.
 extern uint8_t startScreenSplashLevel;
 // CE-CC: the splash's rainbow copies, behind its lettering and stepping down and to the right. They
 // grow with the loading progress instead of a bar: startScreenTrail copies (up to kStartScreenTrailMax),

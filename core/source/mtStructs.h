@@ -1338,6 +1338,10 @@ struct strMtConfig
         // 0 -32 dB (stock, and configs from before it), 1 -40, 2 -50, 3 -60, 4 -70, 5 OFF
         uint8_t lineInGate = 0;
 
+        // CE-CC 1.1.66: what feeds the mixer's Line In column outside the sample recorder
+        // (audioEngine::setInputConfigOutsideRecorderInterfaceModule): 0 line in (stock), 1 mic
+        uint8_t lineInSource = 0;
+
     } common;
 
     // /\ dodawac nowe wartosci do podstruktur powyżej na końcach każdej ze struktur

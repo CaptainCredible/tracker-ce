@@ -30,7 +30,8 @@ static const uint16_t framesPlacesConfigGridScreen[3][4] = {
     { (800 / 8) * 2 + 1, 424, 800 / 8 - 3, 55 }
 };
 
-static constexpr const char kAboutFallbackText[] = "Polyend Tracker Community Edition (CE)";
+static constexpr const char kAboutFallbackText[] =
+  "Captain Credible OS based on\nPolyend Tracker Community Edition (CE)";
 
 void cConfigEditor::initDisplayControls()
 {

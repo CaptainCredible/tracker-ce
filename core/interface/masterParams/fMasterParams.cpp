@@ -85,6 +85,7 @@ static void functSoloMuteReverb(uint8_t state);
 static void functSoloMuteDryMix(uint8_t state);
 static void functSoloMuteLineIn(uint8_t state);
 static void functSoloMuteDelayReverb(uint8_t state);
+static void functLineInSource(uint8_t state);
 #ifdef FEATURE_SYNTH
 static void functSelectSynth1(uint8_t state);
 static void functSelectSynth2(uint8_t state);
@@ -1332,10 +1333,11 @@ void cMasterParams::switchToMixerDelayReverb()
     ip->setButtonObj(interfaceButton1, functSoloMuteReverb);
     ip->setButtonObj(interfaceButton2, functSoloMuteDryMix);
     ip->setButtonObj(interfaceButton3, functSoloMuteLineIn);
+    ip->setButtonObj(interfaceButton4, functLineInSource);
 #ifdef FEATURE_SYNTH
-    ip->setButtonObj(interfaceButton4, functSelectSynth1);
-    ip->setButtonObj(interfaceButton5, functSelectSynth2);
-    ip->setButtonObj(interfaceButton6, functSelectSynth3);
+    ip->setButtonObj(interfaceButton5, functSelectSynth1);
+    ip->setButtonObj(interfaceButton6, functSelectSynth2);
+    ip->setButtonObj(interfaceButton7, functSelectSynth3);
 #endif
     ip->setButtonObj(interfaceButtonShift, functSoloMuteDelayReverb);
 
@@ -2229,6 +2231,20 @@ static void functSoloMuteLineIn(uint8_t state)
     {
         MP->lineInIsEdited = true;
     }
+}
+
+// CE-CC: the Source column switches the Line In column between line in and mic
+static void functLineInSource(uint8_t state)
+{
+    if (MP->displayType != cMasterParams::displayMode::mixerDelayReverb || state != buttonPress)
+    {
+        return;
+    }
+
+    mtConfig.common.lineInSource = mtConfig.common.lineInSource ? 0 : 1;
+    saveConfigAsap();
+    engine.setInputConfigOutsideRecorderInterfaceModule();
+    MP->showMixerDelayReverbScreen();
 }
 
 // funkcja podpieta do shifta - zamienia mute na solo

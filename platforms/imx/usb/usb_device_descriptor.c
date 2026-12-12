@@ -600,7 +600,8 @@ usb_audio_in_out_interface_descriptor_t g_UsbAudioInterfaceDescriptor = {
       0x01U,                                                  /* D1..0: 01: Internal Fixed Clock
                                                                  D2: 0 Clock is not synchronized to SOF
                                                                  D7..3: Reserved, should set to 0   */
-      0x07U, /* D1..0: Clock Frequency Control is present and Host programmable
+      0x05U, /* CE-CC 1.1.71: 0x05, frequency read-only (was 0x07, host programmable: the clock is fixed)
+                D1..0: Clock Frequency Control is present and Host programmable
                 D3..2: Clock Validity Control is present but read-only
                 D7..4: Reserved, should set to 0 */
       0x00U, /* This Clock Source has no association   */
@@ -946,7 +947,8 @@ usb_audio_in_interface_descriptor_t g_UsbAudioInInterfaceDescriptor = {
       0x01U,                                                  /* D1..0: 01: Internal Fixed Clock
                                                                  D2: 0 Clock is not synchronized to SOF
                                                                  D7..3: Reserved, should set to 0   */
-      0x07U, /* D1..0: Clock Frequency Control is present and Host programmable
+      0x05U, /* CE-CC 1.1.71: 0x05, frequency read-only (was 0x07, host programmable: the clock is fixed)
+                D1..0: Clock Frequency Control is present and Host programmable
                 D3..2: Clock Validity Control is present but read-only
                 D7..4: Reserved, should set to 0 */
       0x00U, /* This Clock Source has no association   */
@@ -1146,7 +1148,8 @@ usb_audio_out_interface_descriptor_t g_UsbAudioOutInterfaceDescriptor = {
       0x01U,                                                  /* D1..0: 01: Internal Fixed Clock
                                                                  D2: 0 Clock is not synchronized to SOF
                                                                  D7..3: Reserved, should set to 0   */
-      0x07U, /* D1..0: Clock Frequency Control is present and Host programmable
+      0x05U, /* CE-CC 1.1.71: 0x05, frequency read-only (was 0x07, host programmable: the clock is fixed)
+                D1..0: Clock Frequency Control is present and Host programmable
                 D3..2: Clock Validity Control is present but read-only
                 D7..4: Reserved, should set to 0 */
       0x00U, /* This Clock Source has no association   */
@@ -1735,6 +1738,26 @@ usb_status_t USB_DeviceGetDeviceQualifierDescriptor(
  *
  * @return A USB error code or kStatus_USB_Success.
  */
+extern uint8_t getUsbAudioRecChannels(void);
+
+/* Device -> host channel count (Config > USB > Audio): 28 = master + 13 track pairs,
+ * 2 = master only, announced as front left/right so hosts treat it as plain stereo. */
+static void usbAudioApplyRecChannels(void)
+{
+    const uint8_t n = getUsbAudioRecChannels();
+    const uint8_t cfg = (n == 2) ? 0x03U : 0x00U;
+
+    g_UsbAudioInterfaceDescriptor.input_terminal0.bNrChannels = n;
+    g_UsbAudioInterfaceDescriptor.input_terminal0.bmChannelConfig[0] = cfg;
+    g_UsbAudioInterfaceDescriptor.cs_as_iface0.bNrChannels = n;
+    g_UsbAudioInterfaceDescriptor.cs_as_iface0.bmChannelConfig[0] = cfg;
+
+    g_UsbAudioInInterfaceDescriptor.input_terminal.bNrChannels = n;
+    g_UsbAudioInInterfaceDescriptor.input_terminal.bmChannelConfig[0] = cfg;
+    g_UsbAudioInInterfaceDescriptor.cs_as_iface.bNrChannels = n;
+    g_UsbAudioInInterfaceDescriptor.cs_as_iface.bmChannelConfig[0] = cfg;
+}
+
 usb_status_t USB_DeviceGetConfigurationDescriptor(
   usb_device_handle handle,
   usb_device_get_configuration_descriptor_struct_t* configurationDescriptor)
@@ -1800,6 +1823,7 @@ usb_status_t USB_DeviceGetConfigurationDescriptor(
 
         if (g_UsbState.isAudioInEnabled)
         {
+            usbAudioApplyRecChannels();
             if (g_UsbState.isAudioOutEnabled)
             {
                 g_UsbDeviceAudioRecorderInterfaces[0].interfaceNumber = interfaceNum;

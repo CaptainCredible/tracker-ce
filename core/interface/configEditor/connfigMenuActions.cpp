@@ -260,11 +260,21 @@ void usbAudioChange()
             usb->setClassState(Usb::ClassType::kAudioIn, true);
             usb->setClassState(Usb::ClassType::kAudioOut, true);
             break;
+        case 4: // stereo out: master only
+            usb->setClassState(Usb::ClassType::kAudioIn, false);
+            usb->setClassState(Usb::ClassType::kAudioOut, true);
+            break;
+        case 5: // in + stereo out
+            usb->setClassState(Usb::ClassType::kAudioIn, true);
+            usb->setClassState(Usb::ClassType::kAudioOut, true);
+            break;
         default:
             usb->setClassState(Usb::ClassType::kAudioIn, false);
             usb->setClassState(Usb::ClassType::kAudioOut, false);
             break;
     }
+    const uint8_t mode = mtConfig.common.usbAudioMode;
+    usb->setAudioOutChannels((mode == 4 || mode == 5) ? 2 : 28);
     engine.refreshOutputSourceOutsideTheRecorder();
     usb->reset();
 }

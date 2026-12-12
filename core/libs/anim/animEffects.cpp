@@ -55,6 +55,7 @@ enum Effect
     kSmear,
     kWaveFilter,
     kRingMod,
+    kNoiseGate,
 };
 
 constexpr float kTwoPi = 6.2831853f;
@@ -1329,6 +1330,46 @@ void drawPhaser(Canvas& c, State& s, const Input& in, float dt)
 
 // Ring Mod: a scope: the input (lavender, top), the carrier (blue, its frequency from FREQ; a bus's
 // sound with SC1-SC3), and their product (yellow, big, at the bottom).
+// CE-CC 1.1.69: two doors that slide apart while the level is over THRESH; the wave gets through
+void drawNoiseGate(Canvas& c, State& s, const Input& in, float dt)
+{
+    c.clear(pal(kBlack));
+    const float thresh = 0.1f + 0.8f * in.p[0];
+    const float want = in.level > thresh ? 1.0f : 0.0f;
+    const float speed = want > s.f[kMisc] ? 14.0f : 3.0f;
+    s.f[kMisc] += (want - s.f[kMisc]) * clamp01(dt * speed);
+    const float open = s.f[kMisc];
+
+    const int floorY = kH - 4, top = 6;
+    const int postL = kW / 2 - 22, postR = kW / 2 + 20;
+    // the wave: full on the left, through the doorway as far as it is open
+    const float amp = 3.0f + 9.0f * in.level;
+    int last = -1;
+    for (int x = 0; x < kW; x++)
+    {
+        const float a = x < postL ? 1.0f : open;
+        const int y = (top + floorY) / 2 + static_cast<int>(amp * a * sn(x / 9.0f - in.t * 1.3f));
+        if (last >= 0)
+            c.line(x - 1, last, x, y, pal(x < postL ? kLightGrey : open > 0.3f ? kGreen : kDarkGrey));
+        last = y;
+    }
+    // the doors
+    const int half = (postR - postL - 2) / 2;
+    const int doorW = 2 + static_cast<int>((1.0f - open) * (half - 2));
+    const uint8_t door = pal(open > 0.5f ? kDarkGreen : kRed), edge = pal(kWhite);
+    c.fill(postL + 2, top, doorW, floorY - top, door);
+    c.fill(postR - doorW, top, doorW, floorY - top, door);
+    c.fill(postL + 1 + doorW, top, 1, floorY - top, edge);
+    c.fill(postR - doorW - 1, top, 1, floorY - top, edge);
+    c.fill(postL, top - 2, 2, floorY - top + 2, pal(kLightGrey));
+    c.fill(postR, top - 2, 2, floorY - top + 2, pal(kLightGrey));
+    c.fill(0, floorY, kW, 4, pal(kDarkGrey));
+    // the level and its threshold
+    const int meterH = floorY - top;
+    c.fill(4, floorY - static_cast<int>(in.level * meterH), 3, static_cast<int>(in.level * meterH), pal(kGreen));
+    c.fill(2, floorY - static_cast<int>(thresh * meterH), 7, 1, pal(kYellow));
+}
+
 void drawRingMod(Canvas& c, State& s, const Input& in, float dt)
 {
     (void)dt;
@@ -1424,6 +1465,7 @@ void render(Canvas& c, State& s, const Input& in)
         case kPhaser: drawPhaser(c, s, in, dt); break;
         case kChorus: drawChorus(c, s, in, dt); break;
         case kRingMod: drawRingMod(c, s, in, dt); break;
+        case kNoiseGate: drawNoiseGate(c, s, in, dt); break;
         case kReverb: drawReverb(c, s, in, dt); break;
         case kCassette: drawCassette(c, s, in, dt); break;
         case kAsplode: drawAsplode(c, s, in, dt); break;

@@ -30,12 +30,16 @@
 
 #define SAMPLES_CODEC       128
 #define CODEC_SAMPLE_RATE   44098
-#define CHANNELS_REC_COUNT  AUDIO_IN_FORMAT_CHANNELS
+#define CHANNELS_REC_MAX    AUDIO_IN_FORMAT_CHANNELS
+/* Channels actually sent to the host: 28 (master + every track) or 2 (master only).
+ * Chosen in Config > USB > Audio and applied on the next enumeration. */
+#define CHANNELS_REC_COUNT  ((unsigned int)usbAudioRecChannels)
 #define CHANNELS_PLAY_COUNT AUDIO_OUT_FORMAT_CHANNELS
 #define USB_SAMPLE_RATE     AUDIO_IN_SAMPLING_RATE_KHZ
 #define SINE_FREQ           441
 #define SINE_SAMPLES_COUNT  (CHANNELS_PLAY_COUNT * (USB_SAMPLE_RATE / SINE_FREQ))
 #define SAMPLES_REC_COUNT   (CHANNELS_REC_COUNT * SAMPLES_CODEC)
+#define SAMPLES_REC_MAX     (CHANNELS_REC_MAX * SAMPLES_CODEC)
 #define SAMPLES_PLAY_COUNT  (CHANNELS_PLAY_COUNT * SAMPLES_CODEC)
 
 #if (HS_ISO_IN_ENDP_INTERVAL == 4)
@@ -67,7 +71,9 @@
 
 #define USB_LOG_ENABLED 0
 
-__NOINIT(EXTERNAL_RAM) int16_t audioRecBuff[SAMPLES_REC_COUNT * AUDIO_REC_BUFFERS];
+static volatile uint8_t usbAudioRecChannels = CHANNELS_REC_MAX;
+
+__NOINIT(EXTERNAL_RAM) int16_t audioRecBuff[SAMPLES_REC_MAX * AUDIO_REC_BUFFERS];
 __BSS(SRAM_OC) int16_t audioPlayBuff[SAMPLES_PLAY_COUNT * AUDIO_PLAY_BUFFERS];
 
 volatile unsigned int audioRecWriteOffset = 0;
@@ -189,11 +195,29 @@ void resetUsbAudioBuffer()
     audioRecWriteOffset = 0;
     audioRecBuffer.rdidx = 0;
     audioRecBuffer.wridx = 0;
+    audioRecBuffer.len = SAMPLES_REC_COUNT * AUDIO_REC_BUFFERS * sizeof(audioRecBuff[0]);
     audioRecPhase = 0;
     audioRecSmoothFill = AUDIO_REC_TARGET_FRAMES << AUDIO_REC_SMOOTH_SHIFT;
     usbIsoReady = false;
     usbAudioBlockActive = false;
     audioReady = false;
+}
+
+void setUsbAudioRecChannels(uint8_t channels)
+{
+    const uint8_t n = (channels == 2) ? 2 : CHANNELS_REC_MAX;
+    if (n == usbAudioRecChannels)
+        return;
+
+    const uint32_t primask = DisableGlobalIRQ();
+    usbAudioRecChannels = n;
+    resetUsbAudioBuffer();
+    EnableGlobalIRQ(primask);
+}
+
+uint8_t getUsbAudioRecChannels(void)
+{
+    return usbAudioRecChannels;
 }
 
 bool isUsbAudioOutputActive(void)
@@ -459,6 +483,9 @@ usb_status_t USB_DeviceAudioCompositeCallback(class_handle_t handle, uint32_t ev
             error = kStatus_USB_Success;
             break;
         case USB_DEVICE_AUDIO_CS_GET_CUR_SAMPLING_FREQ_CONTROL:
+            /* CE-CC 1.1.71: the clock is fixed at 44.1 kHz: report that whatever a host asked
+             * for (it used to echo the requested rate back) */
+            g_deviceAudioComposite->audioUnified.curSampleFrequency = AUDIO_IN_SAMPLING_RATE_KHZ;
             request->buffer = (uint8_t*)&g_deviceAudioComposite->audioUnified.curSampleFrequency;
             request->length = sizeof(g_deviceAudioComposite->audioUnified.curSampleFrequency);
             error = kStatus_USB_Success;
@@ -474,6 +501,11 @@ usb_status_t USB_DeviceAudioCompositeCallback(class_handle_t handle, uint32_t ev
                 request->buffer =
                   (uint8_t*)&g_deviceAudioComposite->audioUnified.curSampleFrequency;
                 request->length = sizeof(g_deviceAudioComposite->audioUnified.curSampleFrequency);
+            }
+            else
+            {
+                /* the data stage: keep the one rate the clock runs at */
+                g_deviceAudioComposite->audioUnified.curSampleFrequency = AUDIO_IN_SAMPLING_RATE_KHZ;
             }
             error = kStatus_USB_Success;
             break;
@@ -614,6 +646,7 @@ usb_status_t USB_DeviceAudioCompositeInit(usb_device_composite_struct_t* device_
     audioRecWriteOffset = 0;
     audioRecBuffer.rdidx = 0;
     audioRecBuffer.wridx = 0;
+    audioRecBuffer.len = SAMPLES_REC_COUNT * AUDIO_REC_BUFFERS * sizeof(audioRecBuff[0]);
     audioRecPhase = 0;
     audioRecSmoothFill = AUDIO_REC_TARGET_FRAMES << AUDIO_REC_SMOOTH_SHIFT;
     g_deviceAudioComposite = device_composite;

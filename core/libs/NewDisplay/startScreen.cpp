@@ -9,7 +9,6 @@
 //--------------------------------------------------------------------------------
 //--------------------------------------------------------------------------------
 //--------------------------------------------------------------------------------
-uint8_t startScreenLogoLevel = 255;
 uint8_t startScreenSplashLevel = 0;
 uint8_t startScreenTrail = 0;
 uint8_t startScreenHue = 0;
@@ -118,24 +117,7 @@ void cStartScreen::setData(void* data)
 //--------------------------------------------------------------------------------
 void cStartScreen::update()
 {
-#define bitmap_index 0
-
     API_SAVE_CONTEXT();
-    if (startScreenLogoLevel > 0)
-    {
-        // API_BITMAP_HANDLE(0);
-        API_COLOR_A(startScreenLogoLevel);
-        API_BITMAP_SOURCE(bitmaps[bitmap_index].address);
-        API_BITMAP_LAYOUT(
-          bitmaps[bitmap_index].format, bitmaps[bitmap_index].linestride, bitmaps[bitmap_index].height);
-        API_BITMAP_SIZE(
-          NEAREST, BORDER, BORDER, bitmaps[bitmap_index].width, bitmaps[bitmap_index].height);
-
-        API_BEGIN(BITMAPS);
-        API_VERTEX2F((800 / 2) - (bitmaps[bitmap_index].width / 2), 100);
-        API_END();
-    }
-
     // CE-CC: the rainbow copies behind the splash's lettering, farthest first. Only the box around the
     // lettering is drawn (its black is transparent: an L8 bitmap's value is its alpha), so each copy
     // costs the chip a small bitmap, not the full screen.

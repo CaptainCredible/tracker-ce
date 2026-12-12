@@ -1,3 +1,4 @@
+Captain Credible OS based on
 Polyend Tracker Community Edition (CE)
 Licensed under the MIT License
 (No Wholesale Commercial Clones; see LICENSE).
@@ -5,7 +6,6 @@ Licensed under the MIT License
 All provided demo projects & samples are under CC BY-NC 4.0 license.
 
 Find out more at: github.com/polyend/tracker-ce
-
 
 
 

@@ -4,6 +4,7 @@ extern "C" void USB_Init();
 extern "C" void USB_Task();
 extern "C" void USB_DeviceReset();
 extern "C" uint8_t USB_DeviceVcomClear();
+extern "C" void setUsbAudioRecChannels(uint8_t channels);
 
 void UsbImpl::init()
 {
@@ -52,6 +53,11 @@ void UsbImpl::setClassState(Usb::ClassType type, bool enable)
             g_UsbState.isSerialEnabled = enable;
             break;
     }
+}
+
+void UsbImpl::setAudioOutChannels(uint8_t channels)
+{
+    setUsbAudioRecChannels(channels);
 }
 
 bool UsbImpl::getClassState(Usb::ClassType type)
