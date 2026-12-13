@@ -664,3 +664,34 @@ screen has none (`startScreenLogoLevel` and the logo drawing are gone; the bitma
 black, and only then `openStartupProject()` runs. So loading, its "Opening last project..." text
 (nullptr until then) and the rainbow copies (`startScreenTrail`, progress x 24 / 100, at most one more
 per 40 ms) all start on the full splash and the rainbow grows from zero as the bar.
+
+## Manual: parameter reference and audio examples
+
+- `tools/docs/fx_params.py` writes the effect reference's per-parameter data (`fxParams`, between the
+  FXPARAMS markers in docs/CE-CC-manual.html). Ranges and defaults are parsed from `kDescs` in
+  insertFx.cpp and formatted as masterInserts.cpp `formatValue` shows them; the explanations, notes
+  and audio captions are written in the script. Rerun it after adding or changing an effect (it
+  fails if a parameter has no explanation).
+- `tools/audiosim/render.py` builds core/libs/Audio/fx for the Mac (a temporary copy: the `dmb`
+  barrier, Polyverb's `ssat` and the two synth SDK helpers swapped for host code) and runs
+  `render.cpp`, which makes its own test sounds (drums, bass, chords, a formant voice, 120 BPM, 4 bars)
+  and puts them through each effect via `processChannel` (punch engines via `punch::process`).
+  Output: docs/audio/*.m4a (AAC via afconvert), `dry_<source>.m4a` for the A/B switch. Keep its
+  example list and the AUDIO captions in fx_params.py in step.
+- Overdrive and Digiclip divide by their drive gain: on a loud input more DRIVE is quieter (about
+  -30 dB at 100%). The drive sweeps are level-matched in the renderer for that reason.
+- publish_manual.sh uploads docs/audio/ next to docs/img/.
+
+## Speek POLY and GLIDE, GLIDE on Comb and WaveFilter (1.1.74)
+
+- `notebus` holds up to `kHeldMax` (8) notes per MIDI channel, each in a slot of its own (note + 1,
+  press order) so the MIDI handlers and the sequencer interrupting each other can't corrupt the list.
+  `heldHz` is the newest held note; `heldNotes(ch, hz, max)` the newest max, oldest first. Releasing
+  the newest note falls back to an older held one (before: Speek went silent).
+- Speek appends GLIDE (pct, 0 none, else 5 ms..2 s via `glideSeconds`) and POLY (1..8; 0 in old files
+  clamps to 1). EXCITE NOTE: `speechchip::voices()` once a block keeps a voice on its note while held,
+  gives a new note the nearest free voice (by its last pitch) and slides it there (three time
+  constants over GLIDE). One pulse train per voice into the one lattice, scaled by 1/sqrt(voices).
+  Voice state lives at the end of the chip's Memory (in the slot's delay line).
+- Comb and WaveFilter append GLIDE: `State::glideHz` slides to `noteHz` (`glideTo`, per block).
+  WaveFilter re-prepares its peaks only while sliding.

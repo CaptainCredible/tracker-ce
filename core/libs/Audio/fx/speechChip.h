@@ -15,13 +15,15 @@ namespace speechchip
 
 constexpr int kMemoryBytes = 8192; // insertfx: 2 x kDelayLength floats
 constexpr int kMaxOrder = 16;
+constexpr int kMaxVoices = 8; // CE-CC 1.1.74: EXCITE NOTE's POLY
 
 enum Excite : uint8_t
 {
     kTrack, // buzz at the input's pitch when it has one, noise when not
     kBuzz,  // buzz at TUNE semitones from 110 Hz, always
     kNoise, // whispered
-    kNote,  // CE-CC 1.1.57: buzz at the note held on a MIDI channel (fx/noteBus), TUNE from it; silent between notes
+    kNote,  // CE-CC 1.1.57: buzz at the note held on a MIDI channel (fx/noteBus), TUNE from it; silent between notes.
+            // CE-CC 1.1.74: a buzz for each of up to POLY held notes, each sliding to its note over GLIDE
     kExciteCount
 };
 
@@ -44,7 +46,12 @@ struct Params
     float tone;      // Hz: the output's low pass
     float level;     // gain
     float mix;       // 0..1
-    float noteHz;    // kNote: the held note's frequency, 0 for none
+    // kNote: the held notes' frequencies, oldest first (the newest poly of them), noteCount of them.
+    // CE-CC 1.1.74: a buzz each, up to poly; a new note slides from where its voice was over glide.
+    float notesHz[kMaxVoices];
+    int noteCount;
+    int poly;    // 1..kMaxVoices
+    float glide; // seconds, 0 for none
 };
 
 // One block, in place; r may be null (mono). memory: kMemoryBytes, zeroed for a fresh start.

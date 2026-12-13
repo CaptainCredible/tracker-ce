@@ -144,6 +144,7 @@ struct State
     lfo::Run twin[4];       // kTwinBand: its four LFOs (L HP, L LP, R HP, R LP)
     uint32_t twinSeed[4];
     float noteHz; // kComb, kWaveFilter following a MIDI channel: the last note's pitch (0: none yet)
+    float glideHz; // CE-CC 1.1.74: and the pitch they are at, sliding to noteHz over GLIDE (0: none yet)
 };
 static_assert(cassette::kTapeLength == kDelayLength, "the cassette's tape is the slot's delay line");
 
@@ -332,6 +333,8 @@ enum SpeechChipParam : uint8_t
     kSpeechLevel,
     kSpeechMix,
     kSpeechChannel, // CE-CC 1.1.57: EXCITE NOTE's MIDI channel, 1..16
+    kSpeechGlide,   // CE-CC 1.1.74: EXCITE NOTE: a new note slides from the last, 0 (none) .. 2 s
+    kSpeechPoly,    // CE-CC 1.1.74: EXCITE NOTE: how many held notes buzz at once, 1..8 (0 in old files: 1)
     kSpeechParamCount
 };
 enum SmearParam : uint8_t
@@ -356,6 +359,7 @@ enum WaveFilterParam : uint8_t
     kWaveLevel,
     kWaveMix,
     kWaveChannel, // CE-CC 1.1.68: OFF, or the MIDI channel whose held note sets FREQ (fx/noteBus)
+    kWaveGlide,   // CE-CC 1.1.74: with CH: a new note slides from the last, 0 (none) .. 2 s
     kWaveFilterParamCount
 };
 constexpr int kWaveMaxHarms = 32;
@@ -412,6 +416,7 @@ enum CombParam : uint8_t
     kCombDamp,
     kCombMix,
     kCombChannel, // CE-CC 1.1.68: OFF, or the MIDI channel whose held note sets FREQ (fx/noteBus)
+    kCombGlide,   // CE-CC 1.1.74: with CH: a new note slides from the last, 0 (none) .. 2 s
     kCombParamCount
 };
 enum FadeToGreyParam : uint8_t

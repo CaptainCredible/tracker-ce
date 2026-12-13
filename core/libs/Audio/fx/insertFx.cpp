@@ -182,7 +182,7 @@ const Desc kDescs[kTypeCount] = {
         pct("MIX", 127) } },
     { "Comb", "COMB", kFamilyEq, kCombParamCount,
       { list("TYPE", 1, 0, kCombTypes), pct("FREQ", 64), pct("FEEDBK", 100), pct("DAMP", 30),
-        pct("MIX", 100), list("CH", 16, 0, kNoteChannels) } },
+        pct("MIX", 100), list("CH", 16, 0, kNoteChannels), pct("GLIDE", 0) } },
     // Punch-in only, on trial. Asplode's defaults, with LENGTH for START (0: the shortest loop).
     { "Asplode2", "ASP2", kFamilyMotion, kAsplode2ParamCount,
       { pct("LEVEL", 127), pct("SPREAD", 23), pct("TIME", 51), pct("LENGTH", 0), pct("XFADE", 67),
@@ -222,7 +222,8 @@ const Desc kDescs[kTypeCount] = {
     { "Speek", "SPEK", kFamilyColour, kSpeechParamCount,
       { list("EXCITE", 3, 0, kSpeechExcites), num("TUNE", -24, 24, 0, "st"), pct("RATE", 68),
         num("BITS", 2, 8, 4), num("ORDER", 4, 16, 10), list("SR", 2, 0, kSpeechRates), pct("TONE", 100),
-        num("LEVEL", -12, 12, 0, "dB"), pct("MIX", 127), num("CH", 1, 16, 1) } },
+        num("LEVEL", -12, 12, 0, "dB"), pct("MIX", 127), num("CH", 1, 16, 1), pct("GLIDE", 0),
+        num("POLY", 1, 8, 1) } },
     { "Smear", "SMR", kFamilyColour, kSmearParamCount,
       { pct("QUALITY", 80), pct("SMEAR", 40), pct("DIFFUSE", 0), hz("LOW", 0), hz("HIGH", 127), pct("MIX", 127),
         list("HOLD", 1, 0, kOffOn) } },
@@ -230,7 +231,7 @@ const Desc kDescs[kTypeCount] = {
     { "WaveFilter", "WFLT", kFamilyEq, kWaveFilterParamCount,
       { list("TABLE", 5, 0, kWaveTables), pct("SCAN", 0), hz("FREQ", 31), num("HARMS", 4, 32, 16),
         pct("RESO", 64), num("STRETCH", -50, 50, 0), num("LEVEL", -12, 12, 0, "dB"), pct("MIX", 127),
-        list("CH", 16, 0, kNoteChannels) } },
+        list("CH", 16, 0, kNoteChannels), pct("GLIDE", 0) } },
     // FREQ 54: about 300 Hz
     { "Ring Mod", "RING", kFamilyDrive, kRingParamCount,
       { list("SOURCE", 5, 0, kRingSourceNames), hz("FREQ", 54), pct("SPREAD", 0), num("LEVEL", -12, 12, 0, "dB"),
@@ -434,6 +435,24 @@ bool followNote(State& e, float channel)
     return true;
 }
 
+// CE-CC 1.1.74: GLIDE's time: 0 none, then 5 ms .. 2 s
+inline float glideSeconds(float v)
+{
+    return v < 0.5f ? 0.0f : lerpLog(0.005f, 2.0f, v);
+}
+
+// One block's slide from hz toward target (about there after seconds: three time constants). A
+// first note (hz 0) or no glide is there at once.
+float glideTo(float hz, float target, float seconds, uint32_t n)
+{
+    if (hz <= 0.0f || seconds <= 0.0f)
+        return target;
+    const float octaves = std::log2(target / hz);
+    if (std::fabs(octaves) < 1e-4f)
+        return target;
+    return hz * std::exp2(octaves * (1.0f - std::exp(-3.0f * n / (seconds * kFs))));
+}
+
 // The peaks: per harmonic { b0, a1, a2, level } at the start of the delay line (a band pass with 0 dB
 // at its centre: b1 = 0, b2 = -b0); e.gain the makeup, so noise comes out about as loud as it went in.
 void prepareWaveFilter(State& e)
@@ -441,7 +460,7 @@ void prepareWaveFilter(State& e)
     const float* p = e.param;
     const int table = static_cast<int>(p[kWaveTable]);
     const float scan = p[kWaveScan] / 127.0f;
-    const float f0 = (p[kWaveChannel] > 0.5f && e.noteHz > 0.0f) ? e.noteHz : hzOf(p[kWaveFreq]);
+    const float f0 = (p[kWaveChannel] > 0.5f && e.glideHz > 0.0f) ? e.glideHz : hzOf(p[kWaveFreq]);
     const int harms = static_cast<int>(p[kWaveHarms]);
     const float q = lerpLog(2.0f, 80.0f, p[kWaveReso]);
     const float stretch = 1.0f + 0.3f * p[kWaveStretch] / 50.0f;
@@ -1122,8 +1141,10 @@ void runComb(State& e, float* l, float* r, uint32_t n)
     const float* p = e.param;
     const float sign = p[kCombType] > 0.5f ? -1.0f : 1.0f;
     followNote(e, p[kCombChannel]);
-    const float hz = (p[kCombChannel] > 0.5f && e.noteHz > 0.0f)
-                       ? clampf(e.noteHz, 45.0f, 5000.0f)
+    if (e.noteHz > 0.0f)
+        e.glideHz = glideTo(e.glideHz, e.noteHz, glideSeconds(p[kCombGlide]), n);
+    const float hz = (p[kCombChannel] > 0.5f && e.glideHz > 0.0f)
+                       ? clampf(e.glideHz, 45.0f, 5000.0f)
                        : 45.0f * std::pow(110.0f, p[kCombFreq] / 127.0f); // 45 Hz .. 5 kHz
     const float d = clampf(kFs / hz, 2.0f, static_cast<float>(kDelayLength) - 2.0f);
     const float fb = 0.97f * p[kCombFeedback] / 127.0f;
@@ -1563,8 +1584,13 @@ void runWaveFilter(State& e, float* l, float* r, uint32_t n)
 {
     if (e.delay == nullptr)
         return;
-    if (followNote(e, e.param[kWaveChannel]))
-        prepareWaveFilter(e); // a new note: the peaks move to its harmonics
+    followNote(e, e.param[kWaveChannel]);
+    if (e.param[kWaveChannel] > 0.5f && e.noteHz > 0.0f && e.glideHz != e.noteHz)
+    {
+        // a new note (or still sliding to it, GLIDE): the peaks move to its harmonics
+        e.glideHz = glideTo(e.glideHz, e.noteHz, glideSeconds(e.param[kWaveGlide]), n);
+        prepareWaveFilter(e);
+    }
     const float* c = e.delay;
     const float mix = e.param[kWaveMix] / 127.0f, gain = e.gain * mix;
     const int harms = static_cast<int>(e.param[kWaveHarms]);
@@ -1763,12 +1789,22 @@ void run(State& e, const Slot& slot, float* l, float* r, uint32_t n)
             if (e.delay)
             {
                 const float* p = e.param;
-                const speechchip::Params sp{ static_cast<speechchip::Excite>(p[kSpeechExcite]), p[kSpeechTune],
-                                             lerpLog(10.0f, 200.0f, p[kSpeechRate]), static_cast<int>(p[kSpeechBits]),
-                                             static_cast<int>(p[kSpeechOrder]), static_cast<speechchip::Rate>(p[kSpeechSr]),
-                                             lerpLog(800.0f, 16000.0f, p[kSpeechTone]), dbToGain(p[kSpeechLevel]),
-                                             p[kSpeechMix] / 127.0f,
-                                             notebus::heldHz(static_cast<int>(p[kSpeechChannel])) };
+                speechchip::Params sp;
+                sp.excite = static_cast<speechchip::Excite>(p[kSpeechExcite]);
+                sp.tune = p[kSpeechTune];
+                sp.frameRate = lerpLog(10.0f, 200.0f, p[kSpeechRate]);
+                sp.bits = static_cast<int>(p[kSpeechBits]);
+                sp.order = static_cast<int>(p[kSpeechOrder]);
+                sp.rate = static_cast<speechchip::Rate>(p[kSpeechSr]);
+                sp.tone = lerpLog(800.0f, 16000.0f, p[kSpeechTone]);
+                sp.level = dbToGain(p[kSpeechLevel]);
+                sp.mix = p[kSpeechMix] / 127.0f;
+                // CE-CC 1.1.74: the newest POLY held notes, each a voice sliding over GLIDE
+                sp.poly = static_cast<int>(p[kSpeechPoly]);
+                sp.glide = glideSeconds(p[kSpeechGlide]);
+                sp.noteCount = sp.excite == speechchip::kNote
+                                 ? notebus::heldNotes(static_cast<int>(p[kSpeechChannel]), sp.notesHz, sp.poly)
+                                 : 0;
                 speechchip::process(e.delay, sp, l, r, n);
             }
             break;

@@ -26,6 +26,11 @@ struct Memory
     float acc, pre, de, hold, tone;
     int32_t accCount, frameCount, write, order;
     uint32_t seed;
+    // CE-CC 1.1.74: EXCITE NOTE's voices: on, the note's pitch and where the voice is now (log2 Hz;
+    // 0: never played), its period this block (chip-rate samples) and phase
+    uint8_t voiceOn[kMaxVoices];
+    float voiceTarget[kMaxVoices], voicePitch[kMaxVoices], voicePeriod[kMaxVoices], voicePhase[kMaxVoices];
+    float voiceGain; // 1 / sqrt(voices on): the chord about as loud as one note
 };
 static_assert(sizeof(Memory) <= kMemoryBytes, "the SpeechChip fits the slot's delay line");
 static_assert((kPitchWindow + kMaxPitchLag) * 4 < kRing && kWindow[k22k] < kRing, "the analysis' reach");
@@ -167,13 +172,26 @@ float synthesise(Memory& m, const Params& p)
         period = chipRate / (110.0f * std::exp2(p.tune / 12.0f));
     else if (p.excite == kTrack && m.period > 0.0f)
         period = m.period / std::exp2(p.tune / 12.0f);
-    else if (p.excite == kNote && p.noteHz > 0.0f)
-        period = chipRate / (p.noteHz * std::exp2(p.tune / 12.0f));
 
     float ex;
-    if (p.excite == kNote && period <= 0.0f)
+    if (p.excite == kNote) // a pulse a period from each voice on (none: silent between notes)
     {
-        ex = 0.0f; // no note held
+        ex = 0.0f;
+        for (int v = 0; v < kMaxVoices; v++)
+        {
+            if (!m.voiceOn[v])
+                continue;
+            const float per = m.voicePeriod[v];
+            m.voicePhase[v] += 1.0f;
+            if (m.voicePhase[v] >= per)
+            {
+                m.voicePhase[v] -= per;
+                if (m.voicePhase[v] >= per)
+                    m.voicePhase[v] = 0.0f;
+                ex += std::sqrt(per);
+            }
+        }
+        ex *= m.voiceGain;
     }
     else if (period > 0.0f)
     {
@@ -205,6 +223,75 @@ float synthesise(Memory& m, const Params& p)
 }
 } // namespace
 
+// CE-CC 1.1.74: EXCITE NOTE's voices for this block. A voice keeps its note while it is held; a new
+// note takes the free voice nearest to it (a voice never played starts on it) and slides from there.
+static void voices(Memory& m, const Params& p, float chipRate, uint32_t n)
+{
+    const int poly = p.poly < 1 ? 1 : p.poly > kMaxVoices ? kMaxVoices : p.poly;
+    const int count = p.noteCount < poly ? (p.noteCount < 0 ? 0 : p.noteCount) : poly;
+    const float* hz = p.notesHz + (p.noteCount > count ? p.noteCount - count : 0);
+    float want[kMaxVoices];
+    bool placed[kMaxVoices];
+    for (int j = 0; j < count; j++)
+    {
+        want[j] = std::log2(hz[j] > 1.0f ? hz[j] : 1.0f);
+        placed[j] = false;
+    }
+    for (int v = 0; v < kMaxVoices; v++) // keep the voices whose note is still wanted
+    {
+        if (!m.voiceOn[v])
+            continue;
+        m.voiceOn[v] = 0;
+        for (int j = 0; j < count && v < poly; j++)
+        {
+            if (!placed[j] && std::fabs(want[j] - m.voiceTarget[v]) < 1e-4f)
+            {
+                placed[j] = true;
+                m.voiceOn[v] = 1;
+                break;
+            }
+        }
+    }
+    for (int j = 0; j < count; j++) // the new notes
+    {
+        if (placed[j])
+            continue;
+        int best = -1;
+        float bestDist = 1e9f;
+        for (int v = 0; v < poly; v++)
+        {
+            if (m.voiceOn[v])
+                continue;
+            const float d = m.voicePitch[v] > 0.0f ? std::fabs(m.voicePitch[v] - want[j]) : 1e6f;
+            if (d < bestDist)
+            {
+                bestDist = d;
+                best = v;
+            }
+        }
+        if (best < 0)
+            break;
+        m.voiceOn[best] = 1;
+        m.voiceTarget[best] = want[j];
+        if (p.glide <= 0.0f || m.voicePitch[best] <= 0.0f)
+            m.voicePitch[best] = want[j];
+    }
+    // slide: about there after glide (three time constants)
+    const float k = p.glide > 0.0f ? 1.0f - std::exp(-3.0f * n / (p.glide * kFs)) : 1.0f;
+    const float tune = p.tune / 12.0f;
+    int on = 0;
+    for (int v = 0; v < kMaxVoices; v++)
+    {
+        if (!m.voiceOn[v])
+            continue;
+        on++;
+        m.voicePitch[v] += (m.voiceTarget[v] - m.voicePitch[v]) * k;
+        const float per = chipRate / std::exp2(m.voicePitch[v] + tune);
+        m.voicePeriod[v] = per < 2.0f ? 2.0f : per;
+    }
+    m.voiceGain = on > 0 ? 1.0f / std::sqrt(static_cast<float>(on)) : 0.0f;
+}
+
 void process(void* memory, const Params& p, float* l, float* r, uint32_t n)
 {
     Memory& m = *static_cast<Memory*>(memory);
@@ -215,6 +302,8 @@ void process(void* memory, const Params& p, float* l, float* r, uint32_t n)
     const float toneCoef = 1.0f - std::exp(-6.2831853f * p.tone / kFs);
     if (m.order == 0)
         m.order = 1; // fresh: silence until the first frame
+    if (p.excite == kNote)
+        voices(m, p, chipRate, n);
 
     for (uint32_t i = 0; i < n; i++)
     {

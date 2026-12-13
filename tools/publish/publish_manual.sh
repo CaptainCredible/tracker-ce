@@ -1,6 +1,6 @@
 #!/bin/bash
 # Uploads the CE-CC manual to the web host over SFTP, then checks the page answers.
-# docs/CE-CC-manual.html becomes index.html, with docs/img/ next to it, and downloads/ holds
+# docs/CE-CC-manual.html becomes index.html, with docs/img/ and docs/audio/ next to it, and downloads/ holds
 # the firmware zip (build/sd-card's Firmware and System). Nothing else from the repo goes up.
 #
 #   tools/publish/publish_manual.sh            upload what changed
@@ -64,6 +64,7 @@ SITE="$(mktemp -d)"; LIVE="$(mktemp)"
 trap 'rm -rf "$SITE" "$LIVE"' EXIT
 cp docs/CE-CC-manual.html "$SITE/index.html"
 [ -d docs/img ] && rsync -a --exclude .DS_Store --exclude '._*' docs/img/ "$SITE/img/"
+[ -d docs/audio ] && rsync -a --exclude .DS_Store --exclude '._*' docs/audio/ "$SITE/audio/"
 mkdir -p "$SITE/downloads"
 (cd build/sd-card && zip -qrX "$SITE/downloads/$ZIP" Firmware System -x '*.DS_Store' -x '*/._*')
 echo "== $ZIP: $(du -h "$SITE/downloads/$ZIP" | cut -f1)"
