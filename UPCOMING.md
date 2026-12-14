@@ -2,7 +2,7 @@
 
 > **ℹ️ Note:** The features and fixes listed below have been merged since the **[v1.0.0](CHANGELOG.md)** stable release. They are **not yet in the stable release download**, but you can try them today via the **[Latest Beta Builds](README.md#latest-beta-builds)**.
 >
-> Looking for what is included in the current stable release? See **[`CHANGELOG.md`](CHANGELOG.md)**.
+> Looking for what's included in the current stable release? See **[`CHANGELOG.md`](CHANGELOG.md)**.
 
 ---
 
