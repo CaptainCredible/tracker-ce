@@ -704,3 +704,20 @@ per 40 ms) all start on the full splash and the rainbow grows from zero as the b
   sidechain SOURCE.
 - `insertfx::noteRelativeParam(slot)` names the setting shown as semitones; masterInserts.cpp shows it
   as NOTE / "+7 st" instead of formatValue's % or Hz.
+
+## Comb POLY, renames, Bit Crush CH, Wilter POLY (1.1.76-1.1.78)
+
+- Comb POLY (1.1.76): with CH and POLY > 1, `runCombPoly`: voice 1 on the slot's delay line, voices 2-8
+  in a `CombBank` from insertChannels' pool (`kCombPolyPool` 4, `combBanks` in EXTERNAL_RAM; mtStructs.h
+  SAMPLE_MEMORY_SIZE gives up 232 KB for it). `takeCombBank` (audio side, before run) takes one lazily;
+  setSlot gives it back when the slot stops being a Comb; `reset()` keeps `State::comb`. None free:
+  mono. Voices as Speek's; a let-go voice's input fades out (10 ms) and it rings out, then sleeps.
+- Renames (1.1.77): WaveFilter -> Wilter (WILT), Noise Gate -> Gate (GATE), Gater -> Choppr (CHOP).
+  Only the display names in kDescs; enums, files and anim ids keep the old names.
+- Bit Crush (1.1.78) gets a param enum (`CrushParam`) and appends CH and GLIDE. With CH, a phase
+  accumulator (`State::env`) resamples at `noteRelativeHz(..., zero 1)`: RATE semitones above the note.
+  `noteRelativeParam(slot, &zero)` tells the Inserts page which value is NOTE.
+- Wilter POLY (1.1.78): `runWilterPoly`: the 32 peaks shared, voice v at peaks v*per.., per =
+  min(HARMS, 32/POLY), set again each block by `wavePeaks` (the old prepare, split out). Voice state
+  (`WilterVoices`) after the peaks' filter states in the delay line; `polyLast` makes the one-note path
+  set its peaks again after polyphonic playing.

@@ -900,9 +900,10 @@ void cMasterParams::showInsertsValues()
             fxSlot.type = static_cast<insertfx::Type>(slot.type);
             for (int k = 0; k < insertfx::kParams; k++)
                 fxSlot.params[k] = k < kInsertParams ? slot.params[k] : 0;
-            if (param == insertfx::noteRelativeParam(fxSlot))
+            int zero = 64;
+            if (param == insertfx::noteRelativeParam(fxSlot, &zero))
             {
-                const int st = v - 64;
+                const int st = v - zero;
                 if (st == 0)
                     snprintf(vt, sizeof(valueText[0]), "NOTE");
                 else

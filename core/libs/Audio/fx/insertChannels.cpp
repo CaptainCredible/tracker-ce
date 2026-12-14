@@ -27,6 +27,10 @@ __NOINIT(EXTERNAL_RAM) alignas(Reverb) uint8_t reverbStorage[kReverbPool][sizeof
 __NOINIT(EXTERNAL_RAM) uint16_t reverbBuffers[kReverbPool][2][kReverbLineLength];
 __NOINIT(EXTERNAL_RAM) int16_t reverbScratch[2][128];
 bool reverbInUse[kReverbPool];
+// CE-CC 1.1.76: polyphonic Combs' voices (mtStructs.h takes their room from the sample memory)
+__NOINIT(EXTERNAL_RAM) CombBank combBanks[kCombPolyPool];
+bool combBankInUse[kCombPolyPool];
+static_assert(sizeof(combBanks) <= 232 * 1024, "the room mtStructs.h's SAMPLE_MEMORY_SIZE leaves for them");
 uint32_t lfoSeed = 0x9e3779b9u;
 constexpr float kSampleRate = 44100.0f;
 
@@ -59,6 +63,31 @@ void releaseReverb(uint8_t entry)
 {
     if (entry > 0 && entry <= kReverbPool)
         reverbInUse[entry - 1] = false;
+}
+
+// CE-CC 1.1.76: a polyphonic Comb takes a bank when it first plays more than one note (audio side) and
+// gives it back when the slot changes type (setSlot, audio interrupt off). None free: it plays mono.
+void takeCombBank(State& st, const Slot& slot)
+{
+    if (st.comb || slot.type != kComb || slot.params[kCombChannel] <= 0 || slot.params[kCombPoly] <= 1)
+        return;
+    for (int i = 0; i < kCombPolyPool; i++)
+    {
+        if (!combBankInUse[i])
+        {
+            combBankInUse[i] = true;
+            combBanks[i].ready = false;
+            st.comb = &combBanks[i];
+            return;
+        }
+    }
+}
+
+void releaseCombBank(State& st)
+{
+    if (st.comb)
+        combBankInUse[st.comb - combBanks] = false;
+    st.comb = nullptr;
 }
 
 void runReverb(State& st, const Slot& slot, float* l, float* r, uint32_t n)
@@ -112,6 +141,8 @@ void initChannels()
         rv->Reset();
         reverbInUse[i] = false;
     }
+    for (bool& b : combBankInUse)
+        b = false;
     for (int c = 0; c < kChannelCount; c++)
     {
         Channel& ch = channels[c];
@@ -198,6 +229,8 @@ bool setSlot(ChannelId id, int slotIdx, const Slot& slot, SetSlotResult* result)
         releaseReverb(st.reverb);
         st.reverb = 0;
     }
+    if (ok && ch.slot[slotIdx].type == kComb && slot.type != kComb)
+        releaseCombBank(st);
     if (ok)
         ch.slot[slotIdx] = slot;
     ENABLE_AUDIO_INTERRUPTS();
@@ -395,7 +428,10 @@ void processChannel(Channel& ch, float* l, float* r, uint32_t n)
         else if (isPunchEngine(slot->type))
             punch::runInsert(*slot, macroA > 0, l, r, n); // pressed while macro A is up (its LFO too)
         else
+        {
+            takeCombBank(ch.state[s], *slot);
             run(ch.state[s], *slot, l, r, n);
+        }
     }
     ch.outPeak = std::max(ch.outPeak, peakOf(l, r, n));
 }
@@ -407,7 +443,10 @@ void runSlot(Channel& ch, int slotIdx, const Slot& slot, float* l, float* r, uin
     if (slot.type == kReverb)
         runReverb(ch.state[slotIdx], slot, l, r, n);
     else
+    {
+        takeCombBank(ch.state[slotIdx], slot);
         run(ch.state[slotIdx], slot, l, r, n);
+    }
 }
 
 bool ready()

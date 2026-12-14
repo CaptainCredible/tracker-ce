@@ -134,7 +134,7 @@ E = {
   'RATIO': '4:1, 8:1, 12:1, 20:1, or ALL (all buttons in: a hard, squashed sound).',
   'SIDECHN': 'OFF listens to the channel, SC1–SC3 to a sidechain bus.',
  },
- 'Noise Gate': {
+ 'Gate': {
   'THRESH': 'The gate opens above this level and closes again 6 dB below it, so it doesn\'t chatter.',
   'RANGE': 'How far it closes. −80 dB is silence; −20 dB just turns the gaps down.',
   'ATTACK': 'How fast it opens: 0.05 to 50 ms.',
@@ -156,8 +156,10 @@ E = {
  },
  'Bit Crush': {
   'BITS': 'Bit depth: 16 is clean, 1 is a square wave.',
-  'RATE': 'Holds each sample for this many samples: 1 is the full 44.1 kHz, 4 about 11 kHz, 64 about 690 Hz.',
+  'RATE': 'Holds each sample for this many samples: 1 is the full 44.1 kHz, 4 about 11 kHz, 64 about 690 Hz (whole steps only). With CH set: semitones above the note (the screen shows NOTE, +12 st...): the sample rate is the note\'s, or a pitch above it, so the aliasing is in tune.',
   'MIX': 'Blend of crushed and dry.',
+  'CH': 'OFF: RATE holds whole samples. 1–16: the sample rate follows the held note on that MIDI channel, any pitch, RATE setting the interval above it.',
+  'GLIDE': 'With CH: the sample rate slides to a new note over this time: 0% jumps, then 5 ms up to 2 s.',
  },
  'Soft Clip': {
   'DRIVE': 'Gain into the clipper: 1× to 24×.',
@@ -263,6 +265,7 @@ E = {
   'MIX': 'Blend of comb and dry.',
   'CH': 'OFF uses FREQ. 1–16 follows the held note on that MIDI channel instead (sequencer MIDI out or MIDI in).',
   'GLIDE': 'With CH: portamento. A new note slides from the last one over this time: 0% jumps, then 5 ms up to 2 s.',
+  'POLY': 'With CH: how many held notes ring at once, 1 to 8, each a comb of its own: the track rings at the chord. A let-go note rings out; with none held the last chord stays. Up to 4 Combs can be polyphonic at once (more play one note).',
  },
  'TwinBand': {
   'L HP MIN': 'Left high pass: lowest point of its sweep.',
@@ -301,7 +304,7 @@ E = {
   'PINCH': 'Q of the stages, 0.5 to 8: higher focuses the smear on FREQ.',
   'MIX': 'Blend. Below 100% the phase shift combs against the dry.',
  },
- 'Gater': {
+ 'Choppr': {
   'PATTERN': '12 preset step patterns, or CUSTOM, your own.',
   'RATE': 'Length of a step: 1/32 to 1/4 note, following the tempo.',
   'LENGTH': 'Steps in the pattern, 1 to 16.',
@@ -347,7 +350,7 @@ E = {
   'MIX': 'Blend of smeared and dry.',
   'HOLD': 'ON freezes the spectrum: the sound held as a drone. Up to 4 Smears at once.',
  },
- 'WaveFilter': {
+ 'Wilter': {
   'TABLE': 'The shape the peaks are set to: SAW, PWM, VOWEL, SYNC, ODDEVEN or COMB.',
   'SCAN': 'Moves through the table: the shape changes as it goes.',
   'FREQ': 'Base note of the peaks (the first harmonic).',
@@ -358,6 +361,7 @@ E = {
   'MIX': 'Blend of filtered and dry.',
   'CH': 'OFF uses FREQ. 1–16 follows the held note on that MIDI channel.',
   'GLIDE': 'With CH: portamento. The peaks slide to a new note over this time: 0% jumps, then 5 ms up to 2 s.',
+  'POLY': 'With CH: how many held notes at once, 1 to 8. The 32 peaks are shared: each note gets HARMS of them, at most 32 ÷ POLY (4 notes: 8 each), so the CPU stays the same. A let-go note rings out; with none held the last chord stays.',
  },
  'Ring Mod': {
   'SOURCE': 'The carrier: a SINE, TRI or SQUARE at FREQ, or a sidechain bus SC1–SC3 (another channel as the carrier).',
@@ -409,7 +413,7 @@ AUDIO = {
  'Limiter': ('limiter', 'mix', 'The mix, GAIN swept from 0 to +24 dB into a −1 dB ceiling.'),
  'Glue Comp': ('gluecomp', 'mix', 'The mix, THRESH −24 dB, 4:1, +8 dB makeup.'),
  'FET Comp': ('fetcomp', 'drums', 'Drums, INPUT pushed hard, RATIO ALL.'),
- 'Noise Gate': ('noisegate', 'hiss', 'A voice with hiss under it, THRESH −30 dB, RELEASE 28%: the hiss goes in the gaps.'),
+ 'Gate': ('noisegate', 'hiss', 'A voice with hiss under it, THRESH −30 dB, RELEASE 28%: the hiss goes in the gaps.'),
  'Overdrive': ('overdrive', 'bass', 'Bass, DRIVE swept from 0 to 100%.' + LM),
  'Digiclip': ('digiclip', 'bass', 'Bass, DRIVE 70%, FOLD swept from clipping to folding.' + LM),
  'Bit Crush': ('bitcrush', 'mix', 'The mix at 6 bits, RATE swept from 1 to 32.'),
@@ -427,16 +431,16 @@ AUDIO = {
  'Chorus': ('chorus', 'chords', 'Chords, the defaults.'),
  'Reverb': ('reverb', 'drums', 'Drums, MIX 43%.'),
  'Filter': ('filter', 'mix', 'The mix through a 24 dB ladder low pass, RESO 71%, CUTOFF swept up.'),
- 'Comb': ('comb', 'drums', 'Drums, FEEDBK 91%, FREQ swept up.'),
+ 'Comb': ('combpoly', 'drums', 'Drums, CH 1, POLY 4: chords held on MIDI channel 1 (Am, F, C, G), FEEDBK 93%, DAMP 39%.'),
  'TwinBand': ('twinband', 'chords', 'Chords, the defaults: four LFOs sweeping the two sides.'),
  'SC Send': ('scsend', 'drumschords', 'Drums sent to SC1 and chords with a Comp listening to SC1: the chords duck under the drums.'),
  'NoiseRect': ('noiserect', 'drums', 'Drums, THRESH swept from 0 to 100%.'),
  'Disperser': ('disperser', 'drums', 'Drums, PINCH 71%, STAGES swept from 1 to 96.'),
- 'Gater': ('gater', 'chords', 'Chords, the TRANCE1 pattern at 120 BPM.'),
+ 'Choppr': ('gater', 'chords', 'Chords, the TRANCE1 pattern at 120 BPM.'),
  'Shifter': ('shifter', 'voice', 'A voice, +5 semitones, MIX 50%: a harmony.'),
  'Speek': ('speekpoly', 'voice', 'A voice through the chip, EXCITE NOTE, POLY 4: chords held on MIDI channel 1 (Am, F, C, G), GLIDE 31%.'),
  'Smear': ('smear', 'chords', 'Chords, DIFFUSE 47%, SMEAR swept from 0 to 100%.'),
- 'WaveFilter': ('wavefilter', 'drums', 'Drums, RESO 79%, SCAN swept through the SAW table.'),
+ 'Wilter': ('wilterpoly', 'drums', 'Drums, CH 1, POLY 4, RESO 87%: chords held on MIDI channel 1 (Am, F, C, G).'),
  'Ring Mod': ('ringmod', 'voice', 'A voice, a sine carrier swept up from about 100 Hz to 2.6 kHz.'),
  'Asplode': ('asplode', 'drums', 'Drums, pressed on bar 2, beat 3 (it loops what it heard), released on bar 3, beat 3.'),
  'Asplode2': ('asplode2', 'drums', 'Drums, pressed on bar 2, beat 3, released on bar 3, beat 3.'),
@@ -458,7 +462,7 @@ def main():
     for name, params in parse():
         rows = []
         for label, rng, dflt in params:
-            if label.startswith('BITS ') and name == 'Gater':
+            if label.startswith('BITS ') and name == 'Choppr':
                 continue  # hidden on the Mini: CUSTOM's storage
             text = E.get(name, {}).get(label)
             if text is None:

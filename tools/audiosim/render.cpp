@@ -437,13 +437,12 @@ Stereo renderSidechain(const Stereo& dr, const Stereo& ch)
     return out;
 }
 
-// Speek's EXCITE NOTE with POLY: the voice through the chip, the chords (Am, F, C, G, a fourth note
-// on top) held on MIDI channel 1 a bar each, GLIDE 30%: the voice sings the chords.
-Stereo renderSpeekPoly(const Stereo& in)
+// An effect following MIDI channel 1 with POLY: the chords (Am, F, C, G, a fourth note on top) held a
+// bar each. Speek: the voice sings the chords; Comb: the drums ring at them.
+Stereo renderChords(const Stereo& in, Type type, const std::vector<Set>& set)
 {
     clearAll();
-    setSlot(kTrack0, 0, kSpeechChip,
-            { { "EXCITE", 3 }, { "CH", 1 }, { "POLY", 4 }, { "GLIDE", 40 }, { "RATE", 90 }, { "ORDER", 14 }, { "SR", 2 } });
+    setSlot(kTrack0, 0, type, set);
     Stereo out = in;
     int held[4] = { -1, -1, -1, -1 };
     for (int b = 0; b * kBlock < kLen; b++)
@@ -548,14 +547,12 @@ int main(int argc, char** argv)
         { "chorus", kChorus, "chords", {} },
         { "reverb", kReverb, "drums", { { "MIX", 55 } } },
         { "filter", kFilter, "mix", { { "FLAVOUR", 1 }, { "SLOPE", 2 }, { "RESO", 90 } }, "CUTOFF", 30, 127 },
-        { "comb", kComb, "drums", { { "FEEDBK", 115 } }, "FREQ", 20, 110 },
         { "twinband", kTwinBand, "chords", {} },
         { "noiserect", kNoiseRect, "drums", {}, "THRESH", 0, 127 },
         { "disperser", kDisperser, "drums", { { "PINCH", 90 } }, "STAGES", 1, 96 },
         { "gater", kGate, "chords", { { "PATTERN", 3 } } },
         { "shifter", kShifter, "voice", { { "MIX", 64 } } },
         { "smear", kSmear, "chords", { { "DIFFUSE", 60 } }, "SMEAR", 0, 127 },
-        { "wavefilter", kWaveFilter, "drums", { { "RESO", 100 }, { "FREQ", 40 } }, "SCAN", 0, 127 },
         { "ringmod", kRingMod, "voice", {}, "FREQ", 30, 90 },
         { "asplode", kAsplode, "drums", {}, nullptr, 0, 0, 6.0f, 10.0f, &asp },
         { "asplode2", kAsplode2, "drums", {}, nullptr, 0, 0, 6.0f, 10.0f, &asp2 },
@@ -567,7 +564,14 @@ int main(int argc, char** argv)
         writeWav(dir + "/" + ex.file + ".wav", render(ex, src[ex.source]));
         std::printf("%s %s\n", ex.file, ex.source);
     }
-    writeWav(dir + "/speekpoly.wav", renderSpeekPoly(src["voice"]));
+    writeWav(dir + "/speekpoly.wav",
+             renderChords(src["voice"], kSpeechChip,
+                          { { "EXCITE", 3 }, { "CH", 1 }, { "POLY", 4 }, { "GLIDE", 40 }, { "RATE", 90 }, { "ORDER", 14 }, { "SR", 2 } }));
+    writeWav(dir + "/combpoly.wav",
+             renderChords(src["drums"], kComb, { { "CH", 1 }, { "POLY", 4 }, { "FEEDBK", 118 }, { "DAMP", 50 }, { "MIX", 110 } }));
+    std::printf("combpoly drums\n");
+    writeWav(dir + "/wilterpoly.wav",
+             renderChords(src["drums"], kWaveFilter, { { "CH", 1 }, { "POLY", 4 }, { "RESO", 110 }, { "HARMS", 32 } }));
     std::printf("speekpoly voice\n");
     writeWav(dir + "/scsend.wav", renderSidechain(src["drums"], src["chords"]));
     std::printf("scsend drums+chords\n");

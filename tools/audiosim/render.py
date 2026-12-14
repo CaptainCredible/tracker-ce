@@ -7,6 +7,8 @@ docs/audio/ (the manual's effect reference plays them).
 
     python3 tools/audiosim/render.py            # build, render, convert
     python3 tools/audiosim/render.py --wav DIR  # keep the WAVs in DIR too
+    python3 tools/audiosim/render.py --only a,b # convert only these (AAC isn't byte-identical
+                                                # from run to run: leave the others alone)
 """
 import glob, os, re, shutil, subprocess, sys, tempfile
 
@@ -55,6 +57,7 @@ def build(tmp):
 
 def main():
     keep = sys.argv[sys.argv.index('--wav') + 1] if '--wav' in sys.argv else None
+    only = set(sys.argv[sys.argv.index('--only') + 1].split(',')) if '--only' in sys.argv else None
     with tempfile.TemporaryDirectory() as tmp:
         exe = build(tmp)
         wav = keep or os.path.join(tmp, 'wav')
@@ -62,6 +65,8 @@ def main():
         subprocess.run([exe, wav], check=True)
         os.makedirs(OUT, exist_ok=True)
         for f in sorted(glob.glob(os.path.join(wav, '*.wav'))):
+            if only is not None and os.path.basename(f)[:-4] not in only:
+                continue
             dst = os.path.join(OUT, os.path.basename(f)[:-4] + '.m4a')
             subprocess.run(['afconvert', '-f', 'm4af', '-d', 'aac', '-b', '128000', f, dst], check=True)
         print('wrote', len(glob.glob(os.path.join(OUT, '*.m4a'))), 'files to', os.path.relpath(OUT, ROOT))

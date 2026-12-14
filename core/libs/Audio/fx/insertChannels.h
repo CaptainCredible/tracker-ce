@@ -70,6 +70,7 @@ void initChannels();
 Channel& channel(ChannelId id);
 
 constexpr int kReverbPool = 4; // reverbs that can run at once (64 KB each)
+constexpr int kCombPolyPool = 4; // CE-CC 1.1.76: Combs that can play polyphonic at once (others mono)
 constexpr int kSmearMax = 4;    // CE-CC: Smears at once (each an FFT every 128 samples)
 
 enum SetSlotResult : uint8_t

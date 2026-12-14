@@ -134,8 +134,9 @@ const Desc kDescs[kTypeCount] = {
       { pct("DRIVE", 50), pct("TONE", 80), num("LEVEL", -12, 12, 0, "dB"), pct("MIX", 127) } },
     { "Digiclip", "DIG", kFamilyDrive, 4,
       { pct("DRIVE", 50), pct("FOLD", 0), num("LEVEL", -12, 12, 0, "dB"), pct("MIX", 127) } },
-    { "Bit Crush", "CRSH", kFamilyDrive, 3,
-      { num("BITS", 1, 16, 8), num("RATE", 1, 64, 4), pct("MIX", 127) } },
+    { "Bit Crush", "CRSH", kFamilyDrive, kCrushParamCount,
+      { num("BITS", 1, 16, 8), num("RATE", 1, 64, 4), pct("MIX", 127), list("CH", 16, 0, kNoteChannels),
+        pct("GLIDE", 0) } },
     { "Tape", "TAPE", kFamilyColour, 3,
       { pct("AMOUNT", 50), pct("TONE", 80), num("LEVEL", -12, 12, 0, "dB") } },
     { "Tube", "TUBE", kFamilyColour, 3,
@@ -182,7 +183,7 @@ const Desc kDescs[kTypeCount] = {
         pct("MIX", 127), list("CH", 16, 0, kNoteChannels), pct("GLIDE", 0) } },
     { "Comb", "COMB", kFamilyEq, kCombParamCount,
       { list("TYPE", 1, 0, kCombTypes), pct("FREQ", 64), pct("FEEDBK", 100), pct("DAMP", 30),
-        pct("MIX", 100), list("CH", 16, 0, kNoteChannels), pct("GLIDE", 0) } },
+        pct("MIX", 100), list("CH", 16, 0, kNoteChannels), pct("GLIDE", 0), num("POLY", 1, 8, 1) } },
     // Punch-in only, on trial. Asplode's defaults, with LENGTH for START (0: the shortest loop).
     { "Asplode2", "ASP2", kFamilyMotion, kAsplode2ParamCount,
       { pct("LEVEL", 127), pct("SPREAD", 23), pct("TIME", 51), pct("LENGTH", 0), pct("XFADE", 67),
@@ -208,7 +209,7 @@ const Desc kDescs[kTypeCount] = {
     { "Disperser", "DISP", kFamilyColour, kDisperserParamCount,
       { num("STAGES", 1, 96, 8), hz("FREQ", 72), pct("SPREAD", 0), pct("PINCH", 50),
         pct("MIX", 127) } },
-    { "Gater", "GATE", kFamilyDynamics, kGateParamCount,
+    { "Choppr", "CHOP", kFamilyDynamics, kGateParamCount,
       { list("PATTERN", 12, 3, kGatePatternNames), list("RATE", 3, 1, kGateRates),
         num("LENGTH", 1, 16, 16), pct("WIDTH", 96), pct("ATTACK", 10), pct("RELEASE", 20),
         pct("DEPTH", 127), pct("ACCENT", 127), pct("SWING", 0), num("R SHIFT", 0, 15, 0),
@@ -228,16 +229,16 @@ const Desc kDescs[kTypeCount] = {
       { pct("QUALITY", 80), pct("SMEAR", 40), pct("DIFFUSE", 0), hz("LOW", 0), hz("HIGH", 127), pct("MIX", 127),
         list("HOLD", 1, 0, kOffOn) } },
     // FREQ 31: about 110 Hz
-    { "WaveFilter", "WFLT", kFamilyEq, kWaveFilterParamCount,
+    { "Wilter", "WILT", kFamilyEq, kWaveFilterParamCount,
       { list("TABLE", 5, 0, kWaveTables), pct("SCAN", 0), hz("FREQ", 31), num("HARMS", 4, 32, 16),
         pct("RESO", 64), num("STRETCH", -50, 50, 0), num("LEVEL", -12, 12, 0, "dB"), pct("MIX", 127),
-        list("CH", 16, 0, kNoteChannels), pct("GLIDE", 0) } },
+        list("CH", 16, 0, kNoteChannels), pct("GLIDE", 0), num("POLY", 1, 8, 1) } },
     // FREQ 54: about 300 Hz
     { "Ring Mod", "RING", kFamilyDrive, kRingParamCount,
       { list("SOURCE", 5, 0, kRingSourceNames), hz("FREQ", 54), pct("SPREAD", 0), num("LEVEL", -12, 12, 0, "dB"),
         pct("MIX", 127), list("CH", 16, 0, kNoteChannels), pct("GLIDE", 0) } },
     // ATTACK 10: about 0.2 ms; HOLD 25: about 100 ms; RELEASE 60: about 80 ms
-    { "Noise Gate", "NGTE", kFamilyDynamics, kNoiseGateParamCount,
+    { "Gate", "GATE", kFamilyDynamics, kNoiseGateParamCount,
       { num("THRESH", -80, 0, -40, "dB"), num("RANGE", -80, 0, -80, "dB"), pct("ATTACK", 10), pct("HOLD", 25),
         pct("RELEASE", 60), list("SIDECHN", 3, 0, kScInputs) } },
 };
@@ -455,7 +456,7 @@ float glideTo(float hz, float target, float seconds, uint32_t n)
 
 // CE-CC 1.1.75: Filter's and Ring Mod's frequency with CH set: the held note's (sliding over GLIDE),
 // moved by the setting in semitones (64: on the note). 0 until the first note (the setting as Hz then).
-float noteRelativeHz(State& e, float channel, float glide, float setting, uint32_t n)
+float noteRelativeHz(State& e, float channel, float glide, float setting, uint32_t n, float zero = 64.0f)
 {
     if (channel < 0.5f)
         return 0.0f;
@@ -463,25 +464,24 @@ float noteRelativeHz(State& e, float channel, float glide, float setting, uint32
     if (e.noteHz <= 0.0f)
         return 0.0f;
     e.glideHz = glideTo(e.glideHz, e.noteHz, glideSeconds(glide), n);
-    return e.glideHz * std::exp2((setting - 64.0f) / 12.0f);
+    return e.glideHz * std::exp2((setting - zero) / 12.0f);
 }
 
 // The peaks: per harmonic { b0, a1, a2, level } at the start of the delay line (a band pass with 0 dB
 // at its centre: b1 = 0, b2 = -b0); e.gain the makeup, so noise comes out about as loud as it went in.
-void prepareWaveFilter(State& e)
+// The peaks for one note: harmonics 1..count of f0 at peaks first.. (those above harms or the top
+// silent), their levels from the table, the loudest at 1. Returns the makeup gain that brings noise
+// through them out about as loud as it went in.
+float wavePeaks(const float* p, float* c, int first, int count, float f0, int harms)
 {
-    const float* p = e.param;
     const int table = static_cast<int>(p[kWaveTable]);
     const float scan = p[kWaveScan] / 127.0f;
-    const float f0 = (p[kWaveChannel] > 0.5f && e.glideHz > 0.0f) ? e.glideHz : hzOf(p[kWaveFreq]);
-    const int harms = static_cast<int>(p[kWaveHarms]);
     const float q = lerpLog(2.0f, 80.0f, p[kWaveReso]);
     const float stretch = 1.0f + 0.3f * p[kWaveStretch] / 50.0f;
-    float* c = e.delay;
     float loudest = 0.0f;
-    for (int k = 1; k <= kWaveMaxHarms; k++)
+    for (int k = 1; k <= count; k++)
     {
-        float* h = c + 4 * (k - 1);
+        float* h = c + 4 * (first + k - 1);
         const float f = f0 * std::pow(static_cast<float>(k), stretch);
         if (k > harms || f > kFs * 0.45f)
         {
@@ -496,9 +496,9 @@ void prepareWaveFilter(State& e)
         loudest = std::fmax(loudest, h[3]);
     }
     float power = 0.0f; // of white noise through the peaks, as a share of what went in
-    for (int k = 1; k <= kWaveMaxHarms; k++)
+    for (int k = 1; k <= count; k++)
     {
-        float* h = c + 4 * (k - 1);
+        float* h = c + 4 * (first + k - 1);
         h[3] = loudest > 0.0f ? h[3] / loudest : 0.0f;
         const float f = f0 * std::pow(static_cast<float>(k), stretch);
         power += h[3] * h[3] * 3.1415927f * f / (q * kFs);
@@ -506,7 +506,14 @@ void prepareWaveFilter(State& e)
     // the peaks overlap at low Q and add up louder than their powers say: measured on noise
     const float overlap = std::fmin(1.75f, 0.48f * std::pow(q / 2.0f, 0.49f));
     const float makeup = power > 0.0f ? overlap / std::sqrt(power) : 1.0f;
-    e.gain = (makeup > 60.0f ? 60.0f : makeup) * dbToGain(p[kWaveLevel]);
+    return makeup > 60.0f ? 60.0f : makeup;
+}
+
+void prepareWaveFilter(State& e)
+{
+    const float* p = e.param;
+    const float f0 = (p[kWaveChannel] > 0.5f && e.glideHz > 0.0f) ? e.glideHz : hzOf(p[kWaveFreq]);
+    e.gain = wavePeaks(p, e.delay, 0, kWaveMaxHarms, f0, static_cast<int>(p[kWaveHarms])) * dbToGain(p[kWaveLevel]);
 }
 
 void prepare(State& e, const Slot& slot)
@@ -783,6 +790,10 @@ void runDynamics(State& e, Type type, float* l, float* r, uint32_t n)
 void runDrive(State& e, Type type, float* l, float* r, uint32_t n)
 {
     const float* p = e.param;
+    // CE-CC 1.1.78: Bit Crush following a note: its sample rate, RATE semitones above it (1: on it)
+    const float noteHz =
+      type == kCrush ? noteRelativeHz(e, p[kCrushChannel], p[kCrushGlide], p[kCrushRate], n, 1.0f) : 0.0f;
+    const float crushPhase = e.env; // both sides start the block at the same phase
     for (int c = 0; c < (r ? 2 : 1); c++)
     {
         float* x = c ? r : l;
@@ -814,8 +825,26 @@ void runDrive(State& e, Type type, float* l, float* r, uint32_t n)
             }
             case kCrush:
             {
-                const uint32_t hold = static_cast<uint32_t>(p[1]);
-                const float mix = p[2] / 127.0f, steps = std::pow(2.0f, p[0] - 1.0f);
+                const uint32_t hold = static_cast<uint32_t>(p[kCrushRate]);
+                const float mix = p[kCrushMix] / 127.0f, steps = std::pow(2.0f, p[kCrushBits] - 1.0f);
+                if (noteHz > 0.0f) // CE-CC 1.1.78: following a note: a new sample at its rate (e.env the phase)
+                {
+                    const float step = std::fmin(1.0f, noteHz / kFs);
+                    float phase = crushPhase;
+                    for (uint32_t i = 0; i < n; i++)
+                    {
+                        const float in = x[i];
+                        phase += step;
+                        if (phase >= 1.0f)
+                        {
+                            phase -= 1.0f;
+                            e.hold[c] = std::floor(clampf(in, -1.0f, 1.0f) * steps + 0.5f) / steps;
+                        }
+                        x[i] = mix * e.hold[c] + (1.0f - mix) * in;
+                    }
+                    e.env = phase;
+                    break;
+                }
                 for (uint32_t i = 0; i < n; i++)
                 {
                     const float in = x[i];
@@ -1147,6 +1176,140 @@ void runFilter(State& e, float* l, float* r, uint32_t n)
     }
 }
 
+// CE-CC 1.1.76: a polyphonic Comb (CH set, POLY above 1, a bank from the pool): a comb per voice,
+// voice 1 on the slot's delay line, the others in the bank. The held notes (the newest POLY) keep
+// their voices; a new note takes the free voice nearest to it and slides there over GLIDE. A let-go
+// voice stops taking the input and rings out; with no note held the last ones stay on.
+void runCombPoly(State& e, float* l, float* r, uint32_t n, int poly)
+{
+    const float* p = e.param;
+    CombBank& b = *e.comb;
+    if (!b.ready)
+    {
+        std::memset(&b, 0, sizeof(b));
+        b.ready = true;
+    }
+    float hz[kCombVoices];
+    const int count = notebus::heldNotes(static_cast<int>(p[kCombChannel]), hz, poly);
+    if (count > 0)
+    {
+        float want[kCombVoices];
+        bool placed[kCombVoices] = {};
+        for (int j = 0; j < count; j++)
+            want[j] = std::log2(clampf(hz[j], 45.0f, 5000.0f));
+        for (int v = 0; v < kCombVoices; v++)
+        {
+            if (!b.on[v])
+                continue;
+            b.on[v] = 0;
+            for (int j = 0; j < count && v < poly; j++)
+            {
+                if (!placed[j] && std::fabs(want[j] - b.target[v]) < 1e-4f)
+                {
+                    placed[j] = true;
+                    b.on[v] = 1;
+                    break;
+                }
+            }
+        }
+        for (int j = 0; j < count; j++)
+        {
+            if (placed[j])
+                continue;
+            int best = -1;
+            float bestDist = 1e9f;
+            for (int v = 0; v < poly; v++)
+            {
+                if (b.on[v])
+                    continue;
+                const float d = b.pitch[v] > 0.0f ? std::fabs(b.pitch[v] - want[j]) : 1e6f;
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    best = v;
+                }
+            }
+            if (best < 0)
+                break;
+            b.on[best] = 1;
+            b.asleep[best] = 0;
+            b.target[best] = want[j];
+            if (p[kCombGlide] < 0.5f || b.pitch[best] <= 0.0f)
+                b.pitch[best] = want[j];
+        }
+    }
+    const float glide = glideSeconds(p[kCombGlide]);
+    const float k = glide > 0.0f ? 1.0f - std::exp(-3.0f * n / (glide * kFs)) : 1.0f;
+    const float feedStep = static_cast<float>(n) / (0.01f * kFs); // 10 ms in or out
+    int on = 0;
+    for (int v = 0; v < kCombVoices; v++)
+        on += b.on[v];
+    const float gainTo = 1.0f / std::sqrt(static_cast<float>(on > 0 ? on : 1));
+    const float gain0 = b.gain > 0.0f ? b.gain : gainTo;
+    b.gain = gain0 + (gainTo - gain0) * 0.3f;
+
+    const float sign = p[kCombType] > 0.5f ? -1.0f : 1.0f;
+    const float fb = 0.97f * p[kCombFeedback] / 127.0f;
+    const float damp = 1.0f - std::exp(-kTwoPi * lerpLog(20000.0f, 800.0f, p[kCombDamp]) / kFs);
+    const float level = std::sqrt(1.0f - fb);
+    const float mix = p[kCombMix] / 127.0f;
+    const uint32_t start = e.writeIdx;
+    float* x[2] = { l, r };
+    float wet[2][128];
+    const uint32_t m = n > 128 ? 128 : n;
+    for (int c = 0; c < 2; c++)
+        for (uint32_t i = 0; i < m; i++)
+            wet[c][i] = 0.0f;
+    for (int v = 0; v < kCombVoices; v++)
+    {
+        const float feedTo = b.on[v] ? 1.0f : 0.0f;
+        const float feed0 = b.feed[v];
+        b.feed[v] = feed0 < feedTo ? std::min(feedTo, feed0 + feedStep) : std::max(feedTo, feed0 - feedStep);
+        if (b.pitch[v] <= 0.0f || b.asleep[v])
+            continue; // never played, or rung out
+        float peak = 0.0f;
+        b.pitch[v] += (b.target[v] - b.pitch[v]) * k;
+        const float d = clampf(kFs / std::exp2(b.pitch[v]), 2.0f, static_cast<float>(kDelayLength) - 2.0f);
+        for (int c = 0; c < (r ? 2 : 1); c++)
+        {
+            float* line = v == 0 ? e.delay + c * kDelayLength : b.line[v - 1][c];
+            float& lp = b.lp[v][c];
+            uint32_t w = start;
+            for (uint32_t i = 0; i < m; i++, w++)
+            {
+                const uint32_t wi = w & (kDelayLength - 1);
+                float rp = static_cast<float>(wi) - d;
+                if (rp < 0.0f)
+                    rp += static_cast<float>(kDelayLength);
+                const uint32_t i0 = static_cast<uint32_t>(rp), i1 = (i0 + 1u) & (kDelayLength - 1);
+                const float fr = rp - static_cast<float>(i0);
+                const float feed = feed0 + (b.feed[v] - feed0) * (static_cast<float>(i) / m);
+                lp += damp * (line[i0] * (1.0f - fr) + line[i1] * fr - lp);
+                const float y = softTanh(feed * x[c][i] + sign * fb * lp);
+                line[wi] = y;
+                wet[c][i] += y;
+                peak = std::max(peak, std::fabs(y));
+            }
+        }
+        if (!b.on[v] && b.feed[v] <= 0.0f && peak < 1e-5f)
+        {
+            b.asleep[v] = 1;
+            float* lines[2] = { v == 0 ? e.delay : b.line[v - 1][0], v == 0 ? e.delay + kDelayLength : b.line[v - 1][1] };
+            for (float* ln : lines)
+                std::memset(ln, 0, kDelayLength * sizeof(float));
+        }
+    }
+    for (int c = 0; c < (r ? 2 : 1); c++)
+    {
+        for (uint32_t i = 0; i < m; i++)
+        {
+            const float g = (gain0 + (b.gain - gain0) * (static_cast<float>(i) / m)) * level;
+            x[c][i] += (wet[c][i] * g - x[c][i]) * mix;
+        }
+    }
+    e.writeIdx = start + m;
+}
+
 // Feedback comb on the slot's delay line: Comb+ peaks at the frequency and its harmonics, Comb-
 // (inverted feedback) at the odd ones, an octave lower and hollow. Damp darkens the repeats.
 void runComb(State& e, float* l, float* r, uint32_t n)
@@ -1154,6 +1317,12 @@ void runComb(State& e, float* l, float* r, uint32_t n)
     if (!e.delay)
         return;
     const float* p = e.param;
+    const int poly = static_cast<int>(p[kCombPoly]);
+    if (e.comb && p[kCombChannel] > 0.5f && poly > 1)
+    {
+        runCombPoly(e, l, r, n, poly);
+        return;
+    }
     const float sign = p[kCombType] > 0.5f ? -1.0f : 1.0f;
     followNote(e, p[kCombChannel]);
     if (e.noteHz > 0.0f)
@@ -1193,8 +1362,12 @@ void runComb(State& e, float* l, float* r, uint32_t n)
 
 } // namespace
 
-int noteRelativeParam(const Slot& slot)
+int noteRelativeParam(const Slot& slot, int* zero)
 {
+    if (zero)
+        *zero = slot.type == kCrush ? 1 : 64;
+    if (slot.type == kCrush && slot.params[kCrushChannel] > 0)
+        return kCrushRate;
     if (slot.type == kFilter && slot.params[kFilterChannel] > 0)
         return kFilterCutoff;
     if (slot.type == kRingMod && slot.params[kRingChannel] > 0 && slot.params[kRingSource] < 3)
@@ -1605,10 +1778,168 @@ inline float gateTarget(uint16_t mask, int step, int length, float frac, float w
     return idx % 4 == 0 ? 1.0f : accent;
 }
 
+// CE-CC 1.1.78: Wilter with CH and POLY above 1: the 32 peaks shared, each voice min(HARMS, 32 / POLY)
+// at peaks of its own, set again every block (the notes, GLIDE and the settings all move them). The
+// voices as Comb's: a held note keeps its voice, a new one takes the nearest free voice and slides
+// there; a let-go voice stops taking the input and rings out; with no note held the last ones stay.
+// Its state after the peaks' (the delay line: peaks, filter states, then this).
+struct WilterVoices
+{
+    float on[kWaveMaxVoices], target[kWaveMaxVoices], pitch[kWaveMaxVoices], feed[kWaveMaxVoices];
+    float makeup[kWaveMaxVoices], asleep[kWaveMaxVoices], gain;
+    float polyLast; // the last block ran polyphonic: the one-note peaks must be set again
+};
+constexpr int kWilterVoicesAt = 4 * kWaveMaxHarms + 2 * 2 * kWaveMaxHarms;
+static_assert((kWilterVoicesAt + sizeof(WilterVoices) / sizeof(float)) <= 2 * kDelayLength, "in the delay line");
+
+void runWilterPoly(State& e, float* l, float* r, uint32_t n, int poly)
+{
+    const float* p = e.param;
+    float* c = e.delay;
+    WilterVoices& w = *reinterpret_cast<WilterVoices*>(e.delay + kWilterVoicesAt);
+    w.polyLast = 1.0f;
+    const int per = std::min(static_cast<int>(p[kWaveHarms]), kWaveMaxHarms / poly);
+
+    float hz[kWaveMaxVoices];
+    const int count = notebus::heldNotes(static_cast<int>(p[kWaveChannel]), hz, poly);
+    if (count > 0)
+    {
+        float want[kWaveMaxVoices];
+        bool placed[kWaveMaxVoices] = {};
+        for (int j = 0; j < count; j++)
+            want[j] = std::log2(clampf(hz[j], 20.0f, 10000.0f));
+        for (int v = 0; v < kWaveMaxVoices; v++)
+        {
+            if (w.on[v] < 0.5f)
+                continue;
+            w.on[v] = 0.0f;
+            for (int j = 0; j < count && v < poly; j++)
+            {
+                if (!placed[j] && std::fabs(want[j] - w.target[v]) < 1e-4f)
+                {
+                    placed[j] = true;
+                    w.on[v] = 1.0f;
+                    break;
+                }
+            }
+        }
+        for (int j = 0; j < count; j++)
+        {
+            if (placed[j])
+                continue;
+            int best = -1;
+            float bestDist = 1e9f;
+            for (int v = 0; v < poly; v++)
+            {
+                if (w.on[v] > 0.5f)
+                    continue;
+                const float d = w.pitch[v] > 0.0f ? std::fabs(w.pitch[v] - want[j]) : 1e6f;
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    best = v;
+                }
+            }
+            if (best < 0)
+                break;
+            w.on[best] = 1.0f;
+            w.asleep[best] = 0.0f;
+            w.target[best] = want[j];
+            if (p[kWaveGlide] < 0.5f || w.pitch[best] <= 0.0f)
+                w.pitch[best] = want[j];
+        }
+    }
+    const float glide = glideSeconds(p[kWaveGlide]);
+    const float k = glide > 0.0f ? 1.0f - std::exp(-3.0f * n / (glide * kFs)) : 1.0f;
+    const float feedStep = static_cast<float>(n) / (0.01f * kFs);
+    int on = 0;
+    for (int v = 0; v < kWaveMaxVoices; v++)
+        on += w.on[v] > 0.5f;
+    const float gainTo = 1.0f / std::sqrt(static_cast<float>(on > 0 ? on : 1));
+    const float gain0 = w.gain > 0.0f ? w.gain : gainTo;
+    w.gain = gain0 + (gainTo - gain0) * 0.3f;
+    float feed0[kWaveMaxVoices];
+    bool run[kWaveMaxVoices];
+    for (int v = 0; v < kWaveMaxVoices; v++)
+    {
+        feed0[v] = w.feed[v];
+        const float to = w.on[v] > 0.5f ? 1.0f : 0.0f;
+        w.feed[v] = feed0[v] < to ? std::min(to, feed0[v] + feedStep) : std::max(to, feed0[v] - feedStep);
+        run[v] = v < poly && w.pitch[v] > 0.0f && w.asleep[v] < 0.5f;
+        if (!run[v])
+            continue;
+        w.pitch[v] += (w.target[v] - w.pitch[v]) * k;
+        w.makeup[v] = wavePeaks(p, c, v * per, per, std::exp2(w.pitch[v]), per);
+    }
+
+    const float mix = p[kWaveMix] / 127.0f, level = dbToGain(p[kWaveLevel]);
+    float* ch[2] = { l, r };
+    float peak[kWaveMaxVoices] = {};
+    for (int s = 0; s < 2; s++)
+    {
+        float* x = ch[s];
+        if (x == nullptr)
+            continue;
+        float* z = e.delay + 4 * kWaveMaxHarms + s * 2 * kWaveMaxHarms;
+        for (uint32_t i = 0; i < n; i++)
+        {
+            const float t = static_cast<float>(i) / n;
+            const float in = x[i];
+            float y = 0.0f;
+            for (int v = 0; v < poly; v++)
+            {
+                if (!run[v])
+                    continue;
+                const float vin = in * (feed0[v] + (w.feed[v] - feed0[v]) * t);
+                float yv = 0.0f;
+                for (int q = v * per; q < (v + 1) * per; q++)
+                {
+                    const float* h = c + 4 * q;
+                    if (h[3] <= 0.0f)
+                        continue;
+                    float* zk = z + 2 * q;
+                    const float bp = h[0] * vin + zk[0];
+                    zk[0] = -h[1] * bp + zk[1];
+                    zk[1] = -h[0] * vin - h[2] * bp;
+                    yv += h[3] * bp;
+                }
+                yv *= w.makeup[v];
+                peak[v] = std::max(peak[v], std::fabs(yv));
+                y += yv;
+            }
+            const float g = (gain0 + (w.gain - gain0) * t) * level * mix;
+            x[i] = g * y + (1.0f - mix) * in;
+        }
+    }
+    for (int v = 0; v < poly; v++) // let go and rung out: rest until a new note
+    {
+        if (run[v] && w.on[v] < 0.5f && w.feed[v] <= 0.0f && peak[v] < 1e-5f)
+        {
+            w.asleep[v] = 1.0f;
+            for (int s = 0; s < 2; s++)
+                std::memset(e.delay + 4 * kWaveMaxHarms + s * 2 * kWaveMaxHarms + 2 * v * per, 0,
+                            2 * per * sizeof(float));
+        }
+    }
+}
+
 void runWaveFilter(State& e, float* l, float* r, uint32_t n)
 {
     if (e.delay == nullptr)
         return;
+    const int poly = static_cast<int>(e.param[kWavePoly]);
+    if (e.param[kWaveChannel] > 0.5f && poly > 1)
+    {
+        runWilterPoly(e, l, r, n, poly);
+        return;
+    }
+    WilterVoices& w = *reinterpret_cast<WilterVoices*>(e.delay + kWilterVoicesAt);
+    if (w.polyLast > 0.5f)
+    {
+        w.polyLast = 0.0f;
+        std::memset(e.delay + 4 * kWaveMaxHarms, 0, 2 * 2 * kWaveMaxHarms * sizeof(float));
+        prepareWaveFilter(e);
+    }
     followNote(e, e.param[kWaveChannel]);
     if (e.param[kWaveChannel] > 0.5f && e.noteHz > 0.0f && e.glideHz != e.noteHz)
     {
@@ -1700,9 +2031,13 @@ void reset(State& e)
 {
     float* delay = e.delay;
     const uint8_t reverb = e.reverb;
+    CombBank* comb = e.comb; // the pool's: insertChannels takes it back
     std::memset(&e, 0, sizeof(e));
     e.delay = delay;
     e.reverb = reverb;
+    e.comb = comb;
+    if (comb)
+        comb->ready = false;
     e.gain = 1.0f;
     cassette::init(e.tape);
     if (delay)

@@ -123,12 +123,28 @@ struct Slot
 };
 
 // CE-CC 1.1.75: the setting that, with CH set, counts semitones from the followed note (64: on it):
-// Filter's CUTOFF, Ring Mod's FREQ. kParams for none.
-int noteRelativeParam(const Slot& slot);
+// Filter's CUTOFF, Ring Mod's FREQ; 1.1.78: Bit Crush's RATE (1: on it, up only). kParams for none.
+// zero: the setting's value that is on the note.
+int noteRelativeParam(const Slot& slot, int* zero = nullptr);
 
 struct Biquad
 {
     float b0, b1, b2, a1, a2;
+};
+
+// CE-CC 1.1.76: a polyphonic Comb's voices 2..kCombVoices (voice 1 is the slot's delay line) and every
+// voice's state. From a small pool (insertChannels), taken while a Comb with CH and POLY above 1 runs.
+constexpr int kCombVoices = 8;
+struct CombBank
+{
+    float line[kCombVoices - 1][2][kDelayLength];
+    float lp[kCombVoices][2];
+    float pitch[kCombVoices], target[kCombVoices]; // log2 Hz (pitch 0: never played)
+    float feed[kCombVoices];                       // the input into the voice: 1 while its note is on
+    uint8_t on[kCombVoices];                        // holds a note (still wanted)
+    uint8_t asleep[kCombVoices];                    // let go and rung out: not run until a new note
+    float gain;                                     // 1 / sqrt(voices on), smoothed
+    bool ready;
 };
 
 struct State
@@ -149,6 +165,7 @@ struct State
     uint32_t twinSeed[4];
     float noteHz; // kComb, kWaveFilter following a MIDI channel: the last note's pitch (0: none yet)
     float glideHz; // CE-CC 1.1.74: and the pitch they are at, sliding to noteHz over GLIDE (0: none yet)
+    CombBank* comb; // CE-CC 1.1.76: a polyphonic Comb's voices (insertChannels' pool), or null
 };
 static_assert(cassette::kTapeLength == kDelayLength, "the cassette's tape is the slot's delay line");
 
@@ -364,9 +381,11 @@ enum WaveFilterParam : uint8_t
     kWaveMix,
     kWaveChannel, // CE-CC 1.1.68: OFF, or the MIDI channel whose held note sets FREQ (fx/noteBus)
     kWaveGlide,   // CE-CC 1.1.74: with CH: a new note slides from the last, 0 (none) .. 2 s
+    kWavePoly,    // CE-CC 1.1.78: with CH: how many held notes at once, 1..8, sharing the 32 peaks
     kWaveFilterParamCount
 };
 constexpr int kWaveMaxHarms = 32;
+constexpr int kWaveMaxVoices = 8; // CE-CC 1.1.78: POLY
 enum RingModParam : uint8_t
 {
     kRingSource, // SINE, TRI, SQUARE, then SC1-SC3 (the bus's sound is the carrier)
@@ -397,6 +416,16 @@ uint16_t gatePresetMask(int pattern);
 // CE-CC: the parameters the Inserts page shows (and the LFOs and macros can move): the Gater keeps
 // its custom pattern in two more.
 inline int shownParams(Type type, int count) { return type == kGate ? kGateBitsLo : count; }
+// Bit Crush's parameters (CE-CC 1.1.78 named them, appending CH and GLIDE)
+enum CrushParam : uint8_t
+{
+    kCrushBits,
+    kCrushRate,    // hold each sample this many samples; with CH, semitones above the note (1: on it)
+    kCrushMix,
+    kCrushChannel, // CE-CC 1.1.78: OFF, or the MIDI channel whose held note sets the sample rate
+    kCrushGlide,   // CE-CC 1.1.78: with CH: a new note slides from the last, 0 (none) .. 2 s
+    kCrushParamCount
+};
 enum TapeStopParam : uint8_t
 {
     kTapeStopTime,
@@ -427,6 +456,7 @@ enum CombParam : uint8_t
     kCombMix,
     kCombChannel, // CE-CC 1.1.68: OFF, or the MIDI channel whose held note sets FREQ (fx/noteBus)
     kCombGlide,   // CE-CC 1.1.74: with CH: a new note slides from the last, 0 (none) .. 2 s
+    kCombPoly,    // CE-CC 1.1.76: with CH: how many held notes ring at once, 1..8 (0 in old files: 1)
     kCombParamCount
 };
 enum FadeToGreyParam : uint8_t
