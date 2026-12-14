@@ -122,6 +122,10 @@ struct Slot
     int16_t params[kParams];
 };
 
+// CE-CC 1.1.75: the setting that, with CH set, counts semitones from the followed note (64: on it):
+// Filter's CUTOFF, Ring Mod's FREQ. kParams for none.
+int noteRelativeParam(const Slot& slot);
+
 struct Biquad
 {
     float b0, b1, b2, a1, a2;
@@ -370,6 +374,9 @@ enum RingModParam : uint8_t
     kRingSpread, // the right side's carrier up to half an octave higher (internal carriers)
     kRingLevel,
     kRingMix,
+    kRingChannel, // CE-CC 1.1.75: OFF, or the MIDI channel whose held note the internal carrier plays
+                  // (FREQ then semitones from it: 64 on the note)
+    kRingGlide,   // CE-CC 1.1.75: with CH: a new note slides from the last, 0 (none) .. 2 s
     kRingParamCount
 };
 constexpr int kRingSources = 6;
@@ -406,6 +413,9 @@ enum FilterParam : uint8_t
     kFilterReso,
     kFilterDrive,
     kFilterMix,
+    kFilterChannel, // CE-CC 1.1.75: OFF, or the MIDI channel whose held note the cutoff follows (CUTOFF
+                    // then semitones from it: 64 on the note)
+    kFilterGlide,   // CE-CC 1.1.75: with CH: a new note slides from the last, 0 (none) .. 2 s
     kFilterParamCount
 };
 enum CombParam : uint8_t

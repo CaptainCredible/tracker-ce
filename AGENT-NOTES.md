@@ -695,3 +695,12 @@ per 40 ms) all start on the full splash and the rainbow grows from zero as the b
   Voice state lives at the end of the chip's Memory (in the slot's delay line).
 - Comb and WaveFilter append GLIDE: `State::glideHz` slides to `noteHz` (`glideTo`, per block).
   WaveFilter re-prepares its peaks only while sliding.
+
+## Filter and Ring Mod follow a MIDI note (1.1.75)
+
+- Filter and Ring Mod append CH (OFF / 1-16) and GLIDE. With CH set and a note held, `noteRelativeHz`
+  gives the note's pitch (sliding over GLIDE via `State::glideHz`) moved by CUTOFF / FREQ in semitones
+  (64: on the note); before the first note the setting is Hz as before. Ring Mod ignores CH with a
+  sidechain SOURCE.
+- `insertfx::noteRelativeParam(slot)` names the setting shown as semitones; masterInserts.cpp shows it
+  as NOTE / "+7 st" instead of formatValue's % or Hz.

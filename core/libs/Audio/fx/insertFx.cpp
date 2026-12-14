@@ -179,7 +179,7 @@ const Desc kDescs[kTypeCount] = {
     { "Filter", "FILT", kFamilyEq, kFilterParamCount,
       { list("MODE", 2, 0, kFilterModes), list("SLOPE", 2, 1, kFilterSlopes),
         list("FLAVOUR", 2, 0, kFilterFlavours), pct("CUTOFF", 100), pct("RESO", 25), pct("DRIVE", 0),
-        pct("MIX", 127) } },
+        pct("MIX", 127), list("CH", 16, 0, kNoteChannels), pct("GLIDE", 0) } },
     { "Comb", "COMB", kFamilyEq, kCombParamCount,
       { list("TYPE", 1, 0, kCombTypes), pct("FREQ", 64), pct("FEEDBK", 100), pct("DAMP", 30),
         pct("MIX", 100), list("CH", 16, 0, kNoteChannels), pct("GLIDE", 0) } },
@@ -235,7 +235,7 @@ const Desc kDescs[kTypeCount] = {
     // FREQ 54: about 300 Hz
     { "Ring Mod", "RING", kFamilyDrive, kRingParamCount,
       { list("SOURCE", 5, 0, kRingSourceNames), hz("FREQ", 54), pct("SPREAD", 0), num("LEVEL", -12, 12, 0, "dB"),
-        pct("MIX", 127) } },
+        pct("MIX", 127), list("CH", 16, 0, kNoteChannels), pct("GLIDE", 0) } },
     // ATTACK 10: about 0.2 ms; HOLD 25: about 100 ms; RELEASE 60: about 80 ms
     { "Noise Gate", "NGTE", kFamilyDynamics, kNoiseGateParamCount,
       { num("THRESH", -80, 0, -40, "dB"), num("RANGE", -80, 0, -80, "dB"), pct("ATTACK", 10), pct("HOLD", 25),
@@ -451,6 +451,19 @@ float glideTo(float hz, float target, float seconds, uint32_t n)
     if (std::fabs(octaves) < 1e-4f)
         return target;
     return hz * std::exp2(octaves * (1.0f - std::exp(-3.0f * n / (seconds * kFs))));
+}
+
+// CE-CC 1.1.75: Filter's and Ring Mod's frequency with CH set: the held note's (sliding over GLIDE),
+// moved by the setting in semitones (64: on the note). 0 until the first note (the setting as Hz then).
+float noteRelativeHz(State& e, float channel, float glide, float setting, uint32_t n)
+{
+    if (channel < 0.5f)
+        return 0.0f;
+    followNote(e, channel);
+    if (e.noteHz <= 0.0f)
+        return 0.0f;
+    e.glideHz = glideTo(e.glideHz, e.noteHz, glideSeconds(glide), n);
+    return e.glideHz * std::exp2((setting - 64.0f) / 12.0f);
 }
 
 // The peaks: per harmonic { b0, a1, a2, level } at the start of the delay line (a band pass with 0 dB
@@ -1030,7 +1043,9 @@ void runFilter(State& e, float* l, float* r, uint32_t n)
     const int mode = static_cast<int>(p[kFilterMode]);
     const int slope = static_cast<int>(p[kFilterSlope]);
     const int flavour = static_cast<int>(p[kFilterFlavour]);
-    const float hz = std::min(20.0f * std::pow(1000.0f, p[kFilterCutoff] / 127.0f), 0.45f * kFs);
+    const float noteHz = noteRelativeHz(e, p[kFilterChannel], p[kFilterGlide], p[kFilterCutoff], n);
+    const float hz = clampf(noteHz > 0.0f ? noteHz : 20.0f * std::pow(1000.0f, p[kFilterCutoff] / 127.0f), 20.0f,
+                            0.45f * kFs);
     const float res = p[kFilterReso] / 127.0f;
     const float drive = 1.0f + 7.0f * p[kFilterDrive] / 127.0f;
     const float mix = p[kFilterMix] / 127.0f;
@@ -1177,6 +1192,15 @@ void runComb(State& e, float* l, float* r, uint32_t n)
 }
 
 } // namespace
+
+int noteRelativeParam(const Slot& slot)
+{
+    if (slot.type == kFilter && slot.params[kFilterChannel] > 0)
+        return kFilterCutoff;
+    if (slot.type == kRingMod && slot.params[kRingChannel] > 0 && slot.params[kRingSource] < 3)
+        return kRingFreq;
+    return kParams;
+}
 
 const Desc& describe(Type type)
 {
@@ -1471,7 +1495,8 @@ void runRingMod(State& e, float* l, float* r, uint32_t n)
         }
         return;
     }
-    const float hz = hzOf(p[kRingFreq]);
+    const float noteHz = noteRelativeHz(e, p[kRingChannel], p[kRingGlide], p[kRingFreq], n);
+    const float hz = noteHz > 0.0f ? clampf(noteHz, 20.0f, 0.45f * kFs) : hzOf(p[kRingFreq]);
     const float inc[2] = { hz / kFs, hz * std::exp2(0.5f * p[kRingSpread] / 127.0f) / kFs };
     float phase[2] = { e.hold[0], e.hold[1] };
     for (int c = 0; c < 2; c++)

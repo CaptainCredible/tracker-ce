@@ -895,7 +895,21 @@ void cMasterParams::showInsertsValues()
             int16_t v = slot.params[param];
             if (slot.type == insertfx::kGate && param == insertfx::kGateStepOn) // the step's, in the pattern
                 v = gateStepOn(slot) ? 1 : 0;
-            formatValue(d.p[param], v, vt, sizeof(valueText[0]));
+            // CE-CC 1.1.75: following a MIDI channel, CUTOFF / FREQ is semitones from the note
+            insertfx::Slot fxSlot;
+            fxSlot.type = static_cast<insertfx::Type>(slot.type);
+            for (int k = 0; k < insertfx::kParams; k++)
+                fxSlot.params[k] = k < kInsertParams ? slot.params[k] : 0;
+            if (param == insertfx::noteRelativeParam(fxSlot))
+            {
+                const int st = v - 64;
+                if (st == 0)
+                    snprintf(vt, sizeof(valueText[0]), "NOTE");
+                else
+                    snprintf(vt, sizeof(valueText[0]), "%+d st", st);
+            }
+            else
+                formatValue(d.p[param], v, vt, sizeof(valueText[0]));
         }
         else
         {

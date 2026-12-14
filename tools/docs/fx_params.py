@@ -248,10 +248,12 @@ E = {
   'MODE': 'Low pass, high pass or band pass.',
   'SLOPE': '6, 12 or 24 dB per octave.',
   'FLAVOUR': 'CLEAN (a state variable filter), LADDER (fatter, the resonance thins the lows) or DIRTY (driven).',
-  'CUTOFF': 'Cutoff frequency, 20 Hz to about 20 kHz.',
+  'CUTOFF': 'Cutoff frequency, 20 Hz to about 20 kHz. With CH set: semitones from the note (the screen shows NOTE, +7 st, −12 st...), so the filter tracks the keys.',
   'RESO': 'Resonance at the cutoff.',
   'DRIVE': 'Gain into the filter: 1× to 8×.',
   'MIX': 'Blend of filtered and dry.',
+  'CH': 'OFF: CUTOFF is in Hz. 1–16: the cutoff follows the held note on that MIDI channel, CUTOFF setting the interval from it (until the first note, it is in Hz).',
+  'GLIDE': 'With CH: the cutoff slides to a new note over this time: 0% jumps, then 5 ms up to 2 s.',
  },
  'Comb': {
   'TYPE': 'COMB+ rings at all harmonics of FREQ. COMB− rings at odd harmonics only, an octave lower, more hollow.',
@@ -359,10 +361,12 @@ E = {
  },
  'Ring Mod': {
   'SOURCE': 'The carrier: a SINE, TRI or SQUARE at FREQ, or a sidechain bus SC1–SC3 (another channel as the carrier).',
-  'FREQ': 'Carrier frequency, for the internal carriers.',
+  'FREQ': 'Carrier frequency, for the internal carriers. With CH set: semitones from the note (NOTE, +7 st, +12 st...): exact ratios, 1:1 at NOTE, 2:1 at +12 st.',
   'SPREAD': 'Right carrier up to half an octave higher: stereo movement. Internal carriers only.',
   'LEVEL': 'Output level.',
   'MIX': 'Blend of ring mod and dry.',
+  'CH': 'OFF: FREQ is in Hz. 1–16: the internal carrier plays the held note on that MIDI channel, FREQ setting the interval from it, so the ring mod stays in tune. Not with a sidechain SOURCE.',
+  'GLIDE': 'With CH: the carrier slides to a new note over this time: 0% jumps, then 5 ms up to 2 s.',
  },
  'Asplode': {
   'LEVEL': 'Peak of the envelope: how far the loop opens up.',
