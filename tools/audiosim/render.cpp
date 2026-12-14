@@ -478,6 +478,45 @@ Stereo renderChords(const Stereo& in, Type type, const std::vector<Set>& set)
     return out;
 }
 
+// An effect following single notes on MIDI channel 1: notes[k] held from beat k * beatsPerNote (0: none).
+// play: a parameter set to 1 from beat playFrom (Loopr's PLAY), or nullptr.
+Stereo renderMelody(const Stereo& in, Type type, const std::vector<Set>& set, const std::vector<int>& notes,
+                    float beatsPerNote, const char* play = nullptr, float playFrom = 0.0f)
+{
+    clearAll();
+    setSlot(kTrack0, 0, type, set);
+    Stereo out = in;
+    int held = -1;
+    bool playing = false;
+    for (int b = 0; b * kBlock < kLen; b++)
+    {
+        const int start = b * kBlock, n = std::min(kBlock, kLen - start);
+        const float beats = start / (kBeat * kFs);
+        const int k = static_cast<int>(beats / beatsPerNote);
+        const int note = k < static_cast<int>(notes.size()) ? notes[k] : 0;
+        if (note != held)
+        {
+            if (held > 0)
+                notebus::noteOff(1, static_cast<uint8_t>(held));
+            if (note > 0)
+                notebus::noteOn(1, static_cast<uint8_t>(note));
+            held = note;
+        }
+        if (play && !playing && beats >= playFrom)
+        {
+            Slot slot = getSlot(kTrack0, 0);
+            slot.params[paramIndex(type, play)] = 1;
+            insertfx::setSlot(kTrack0, 0, slot);
+            playing = true;
+        }
+        sidechain::nextBlock();
+        advanceClock(b);
+        processChannel(channel(kTrack0), &out.l[start], &out.r[start], n);
+    }
+    notebus::releaseAll();
+    return out;
+}
+
 punch::Settings punchSettings(Type type)
 {
     return punch::defaultSettings(type);
@@ -551,7 +590,6 @@ int main(int argc, char** argv)
         { "noiserect", kNoiseRect, "drums", {}, "THRESH", 0, 127 },
         { "disperser", kDisperser, "drums", { { "PINCH", 90 } }, "STAGES", 1, 96 },
         { "gater", kGate, "chords", { { "PATTERN", 3 } } },
-        { "shifter", kShifter, "voice", { { "MIX", 64 } } },
         { "smear", kSmear, "chords", { { "DIFFUSE", 60 } }, "SMEAR", 0, 127 },
         { "ringmod", kRingMod, "voice", {}, "FREQ", 30, 90 },
         { "asplode", kAsplode, "drums", {}, nullptr, 0, 0, 6.0f, 10.0f, &asp },
@@ -573,6 +611,16 @@ int main(int argc, char** argv)
     writeWav(dir + "/wilterpoly.wav",
              renderChords(src["drums"], kWaveFilter, { { "CH", 1 }, { "POLY", 4 }, { "RESO", 110 }, { "HARMS", 32 } }));
     std::printf("speekpoly voice\n");
+    // CE-CC 1.1.79: the Shifter hard-tuned to a melody (a note each half bar); Loopr looping a beat of
+    // the drums from bar 2, beat 3, played by notes from bar 3 (60: as recorded)
+    writeWav(dir + "/shiftertune.wav",
+             renderMelody(src["voice"], kShifter, { { "CH", 1 }, { "TRACK", 1 }, { "PITCH", 0 } },
+                          { 57, 60, 64, 67, 62, 65, 69, 64 }, 2.0f));
+    std::printf("shiftertune voice\n");
+    writeWav(dir + "/loopr.wav",
+             renderMelody(src["drums"], kLoopr, { { "LENGTH", 7 }, { "CH", 1 }, { "RETRIG", 1 } },
+                          { 0, 0, 0, 0, 0, 0, 0, 0, 60, 60, 67, 72, 63, 63, 55, 48 }, 1.0f, "PLAY", 6.0f));
+    std::printf("loopr drums\n");
     writeWav(dir + "/scsend.wav", renderSidechain(src["drums"], src["chords"]));
     std::printf("scsend drums+chords\n");
     {

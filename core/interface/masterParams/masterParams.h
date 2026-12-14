@@ -93,6 +93,8 @@ class cMasterParams : public ModuleBase
     hControl insertsOverviewControl = -1;
     hControl insertsAnimControl = -1; // CE-CC: the selected effect's animation
     hControl insertsScopeControl = -1; // CE-CC: the LFO's scope, in LFO WAVE's place
+    hControl sourceIconsControl = -1;  // CE-CC: Global Mixer 3/3's Source: minijack / mic, the one in use boxed
+    uint32_t sourceIconColors[5];
     void insertsRefreshMeters(); // from update(): levels and gain reduction on the bars
     void hideInsertsControls();  // when leaving the page
 

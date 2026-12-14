@@ -56,6 +56,8 @@ def render(lib, idx, effect, big, scale):
         else:
             held, since, amount, macro = True, t, 1.0, -1.0
         level = 0.5 + 0.4 * math.sin(t * 12)
+        if effect['name'] == 'Loopr':  # records for 2 s, then PLAY
+            arr[0] = 1.0 if t >= 2.0 else 0.0
         lib.lib.anim_frame(idx, t, since, int(held), int(punch), amount, macro, level, arr, int(big),
                            effect['name'].encode(), out)
         img = Image.frombytes('RGB', (lib.w, lib.h), sim.rgb332_to_rgb(bytes(out)))

@@ -31,6 +31,10 @@ bool reverbInUse[kReverbPool];
 __NOINIT(EXTERNAL_RAM) CombBank combBanks[kCombPolyPool];
 bool combBankInUse[kCombPolyPool];
 static_assert(sizeof(combBanks) <= 232 * 1024, "the room mtStructs.h's SAMPLE_MEMORY_SIZE leaves for them");
+// CE-CC 1.1.79: Looprs' buffers, likewise
+__NOINIT(EXTERNAL_RAM) LoopBuffer loopBuffers[kLooprPool];
+bool loopBufferInUse[kLooprPool];
+static_assert(sizeof(loopBuffers) <= 1380 * 1024, "the room mtStructs.h's SAMPLE_MEMORY_SIZE leaves for them");
 uint32_t lfoSeed = 0x9e3779b9u;
 constexpr float kSampleRate = 44100.0f;
 
@@ -90,6 +94,28 @@ void releaseCombBank(State& st)
     st.comb = nullptr;
 }
 
+// Audio interrupt must be off. A Loopr's buffer (not cleared: the Loopr reads only what it recorded
+// itself), or null when none is free.
+LoopBuffer* acquireLoopBuffer()
+{
+    for (int i = 0; i < kLooprPool; i++)
+    {
+        if (!loopBufferInUse[i])
+        {
+            loopBufferInUse[i] = true;
+            return &loopBuffers[i];
+        }
+    }
+    return nullptr;
+}
+
+void releaseLoopBuffer(State& st)
+{
+    if (st.loop)
+        loopBufferInUse[st.loop - loopBuffers] = false;
+    st.loop = nullptr;
+}
+
 void runReverb(State& st, const Slot& slot, float* l, float* r, uint32_t n)
 {
     if (st.reverb == 0 || n > 128)
@@ -142,6 +168,8 @@ void initChannels()
         reverbInUse[i] = false;
     }
     for (bool& b : combBankInUse)
+        b = false;
+    for (bool& b : loopBufferInUse)
         b = false;
     for (int c = 0; c < kChannelCount; c++)
     {
@@ -229,13 +257,28 @@ bool setSlot(ChannelId id, int slotIdx, const Slot& slot, SetSlotResult* result)
         releaseReverb(st.reverb);
         st.reverb = 0;
     }
+    const bool wasLoopr = ch.slot[slotIdx].type == kLoopr, isLoopr = slot.type == kLoopr;
+    bool noLoopr = false;
+    if (ok && isLoopr && !wasLoopr)
+    {
+        st.loop = acquireLoopBuffer();
+        ok = st.loop != nullptr;
+        noLoopr = !ok;
+    }
+    else if (ok && !isLoopr && wasLoopr)
+    {
+        releaseLoopBuffer(st);
+    }
     if (ok && ch.slot[slotIdx].type == kComb && slot.type != kComb)
         releaseCombBank(st);
     if (ok)
+    {
         ch.slot[slotIdx] = slot;
+        ch.sleeping = false; // a Loopr set to PLAY plays with no input
+    }
     ENABLE_AUDIO_INTERRUPTS();
     if (!ok && result)
-        *result = kSetSlotNoReverb;
+        *result = noLoopr ? kSetSlotNoLoopr : kSetSlotNoReverb;
     return ok;
 }
 
@@ -310,6 +353,18 @@ bool hasActiveSlot(const Channel& ch)
     for (const Slot& s : ch.slot)
     {
         if (s.type != kOff && s.type < kTypeCount)
+            return true;
+    }
+    return false;
+}
+
+bool keepsAwake(const Channel& ch)
+{
+    if (!channelsReady)
+        return false;
+    for (const Slot& s : ch.slot)
+    {
+        if (s.type == kLoopr)
             return true;
     }
     return false;

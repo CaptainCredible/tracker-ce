@@ -46,12 +46,15 @@ def parse():
         if name in SKIP:
             continue
         params = []
-        for kind, args in re.findall(r'(pct|num|hz|list|lfoRate)\(([^()]*)\)', ps):
+        for kind, args in re.findall(r'(pctMax|pct|num|hz|list|lfoRate)\(([^()]*)\)', ps):
             a = [x.strip() for x in args.split(',')]
             label = a[0].strip('"')
             if kind == 'pct':
                 d = int(a[1])
                 rng, dflt = '0–100%', '%d%%' % ((d * 100 + 63) // 127)
+            elif kind == 'pctMax':
+                hi, d = int(a[1]), int(a[2])
+                rng, dflt = '0–%d%%' % ((hi * 100 + 63) // 127), '%d%%' % ((d * 100 + 63) // 127)
             elif kind == 'num':
                 lo, hi, d = int(a[1]), int(a[2]), int(a[3])
                 unit = (' ' + a[4].strip('"')) if len(a) > 4 else ''
@@ -308,7 +311,7 @@ E = {
   'PATTERN': '12 preset step patterns, or CUSTOM, your own.',
   'RATE': 'Length of a step: 1/32 to 1/4 note, following the tempo.',
   'LENGTH': 'Steps in the pattern, 1 to 16.',
-  'WIDTH': 'How much of each step is open.',
+  'WIDTH': 'How long each step stays open, as a share of its STEP LEN: up to 400%. Above 100% a step holds on into the next ones, tying them.',
   'ATTACK': 'Fade in of each opening: 0.1 to 30 ms.',
   'RELEASE': 'Fade out: 1 to 300 ms.',
   'DEPTH': 'How far it closes. 100% is silence.',
@@ -316,7 +319,8 @@ E = {
   'SWING': 'Delays every other step, up to 45%.',
   'R SHIFT': 'Offsets the right side by this many steps: a stereo pattern.',
   'STEP': 'Which step ON/OFF edits (CUSTOM).',
-  'ON/OFF': 'Turns the selected step on or off. Editing switches PATTERN to CUSTOM.',
+  'STEP LEN': 'The selected step: OFF, or how long it is open, 1/4, 1/2, 1 or 2 steps (2 ties it into the next). Editing switches PATTERN to CUSTOM.',
+  'CH': 'OFF, or a MIDI channel: it is open only while a note is held there, and each new note starts the pattern from step 1. With PATTERN ALL it is a plain gate played by the notes.',
   },
  'Shifter': {
   'PITCH': 'Shift in semitones.',
@@ -326,6 +330,20 @@ E = {
   'SLOPPY': 'Lets the tracking slip a little, for a looser, more human doubling.',
   'MIX': 'Blend of shifted and dry. Use 50% for a harmony.',
   'TRACK': 'Pitch tracking: FAST (less delay) or BETTER (fewer glitches).',
+  'CH': 'OFF, or a MIDI channel: hard-tune. The voice goes to the held note, whatever pitch it came in at, and PITCH counts semitones from the note (NOTE on it). It keeps the last note after it ends.',
+  'GLIDE': 'With CH: a new note slides from the last one, 5 ms to 2 s. 0% jumps: the robotic step.',
+  'POLY': 'With CH: how many held notes it sings at once, 1 to 3: hold a chord for harmonies, each a voice of its own.',
+ },
+ 'Loopr': {
+  'PLAY': 'ON starts a loop: it records from that moment until it has LENGTH and plays it from the start, over and over. OFF lets the sound through again. It is macro A, so a Macro 1 fx plays it from the pattern.',
+  'LENGTH': 'How much it loops, at the song\'s tempo: 1/32 to 2 bars, with triplets (1/24, 1/12, 1/6, 1/3) and dotted (3/16, 3/8, 3/4), 4 s at most. Change it while it plays: shorter repeats the start of the loop, longer records on until it has it.',
+  'PITCH': 'Plays the loop higher or lower, ±24 semitones.',
+  'FINE': 'Fine pitch in cents. An LFO here bends it smoothly.',
+  'GLIDE': 'Pitch changes slide over up to 2 s instead of jumping.',
+  'MODE': 'TAPE: faster and higher together, like a tape; played faster than it records, it rolls on what it has (half, a quarter... of LENGTH), in time, until the rest is in. SHIFT: the loop keeps its length and only the pitch moves (grains). Its first time round comes 40 ms late (the grains need a moment); from the second it is in step.',
+  'MIX': 'How much loop replaces the sound while it plays. At 100% only the loop is heard.',
+  'CH': 'OFF, or a MIDI channel: a note held there plays the loop, as PLAY does, and sets its pitch, with PITCH on top: MIDI note 60 (C) plays it as recorded, 72 an octave up. Letting go stops it.',
+  'RETRIG': 'With CH: ON starts the loop from the top at each new note.',
  },
  'Speek': {
   'EXCITE': 'What drives the voice: TRACK (the channel itself), BUZZ (a buzz at TUNE), NOISE (a whisper) or NOTE (a buzz at the MIDI note on CH).',
@@ -437,7 +455,8 @@ AUDIO = {
  'NoiseRect': ('noiserect', 'drums', 'Drums, THRESH swept from 0 to 100%.'),
  'Disperser': ('disperser', 'drums', 'Drums, PINCH 71%, STAGES swept from 1 to 96.'),
  'Choppr': ('gater', 'chords', 'Chords, the TRANCE1 pattern at 120 BPM.'),
- 'Shifter': ('shifter', 'voice', 'A voice, +5 semitones, MIX 50%: a harmony.'),
+ 'Shifter': ('shiftertune', 'voice', 'A voice, CH 1, TRACK BETTER: hard-tuned to a melody on MIDI channel 1, a note each half bar.'),
+ 'Loopr': ('loopr', 'drums', 'Drums, LENGTH 1/4: PLAY on at bar 2, beat 3 records the next beat and loops it; from bar 3, notes on MIDI channel 1 (CH 1, RETRIG ON) play it at C, C, G, C up, E♭, E♭, G down and C down, a beat each.'),
  'Speek': ('speekpoly', 'voice', 'A voice through the chip, EXCITE NOTE, POLY 4: chords held on MIDI channel 1 (Am, F, C, G), GLIDE 31%.'),
  'Smear': ('smear', 'chords', 'Chords, DIFFUSE 47%, SMEAR swept from 0 to 100%.'),
  'Wilter': ('wilterpoly', 'drums', 'Drums, CH 1, POLY 4, RESO 87%: chords held on MIDI channel 1 (Am, F, C, G).'),
@@ -449,6 +468,7 @@ AUDIO = {
 }
 
 NOTES = {
+ 'Loopr': 'Two in the project at once.',
  'Asplode': 'Loops the tail of what it heard before the press. One in the project.',
  'Asplode2': 'Records from the press. Shares Asplode\'s one place.',
  'Grey': 'One in the project.',

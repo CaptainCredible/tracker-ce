@@ -721,3 +721,63 @@ per 40 ms) all start on the full splash and the rainbow grows from zero as the b
   min(HARMS, 32/POLY), set again each block by `wavePeaks` (the old prepare, split out). Voice state
   (`WilterVoices`) after the peaks' filter states in the delay line; `polyLast` makes the one-note path
   set its peaks again after polyphonic playing.
+
+## Choppr CH, Shifter hard-tune, Loopr (1.1.79)
+
+- `notebus::newestPress(ch)`: the press count of the newest held note (0: none); a change is a new note.
+- Choppr appends CH after its hidden BITS pair. `shownParams` is now count - 2 for it, and
+  `shownParam(type, i)` / `shownIndex(type, param)` map the Inserts page's places to parameters
+  (masterInserts: punchTargets, paramAt, the macro target stepping). With CH, `runGate` counts its own
+  rows from the last press (`State::hold[0]`, `State::count` the press) so pattern jumps don't move it;
+  closed while nothing is held.
+- Shifter appends CH and GLIDE. `shifter::Params::targetHz` (the glided note, `noteRelativeHz` with
+  setting 0, zero 0): while voiced the ratio is 2^(PITCH/12) * target * period / fs, clamped to 1/4..4,
+  kept in `Memory::tuned` through unvoiced stretches. `noteRelativeParam` shows PITCH as NOTE/+N st.
+- Loopr (kLoopr, appended to Type): buffers from insertChannels' pool (`kLooprPool` 2, `loopBuffers`
+  4 s stereo int16 each in EXTERNAL_RAM; SAMPLE_MEMORY_SIZE gives up 1380 KB). Taken in setSlot with the
+  audio off (refused past two: `kSetSlotNoLoopr`, popup "No more Looprs"), released when the slot stops
+  being a Loopr; `reset()` keeps `State::loop`. Not cleared: `LooprRun::filled` makes anything it
+  didn't record itself read as silence. Run state (`LooprRun`) on the slot's delay line. PLAY captures
+  the last LENGTH rows (`songclock::rowsPerSample`); recording pauses while the loop sounds (and its
+  5 ms fade out). Seam: the last 5 ms crossfade into the frames before the start. TAPE: one head at the
+  speed; KEEP: two 40 ms grain heads half a grain apart (smoothstep windows sum to 1) around the loop's
+  own clock. RETRIG ducks 2 ms around the jump. Default macro: PLAY.
+- `insertfx::keepsAwake(ch)`: a channel with a Loopr never sleeps (effect_insert, synth_PolySynth), so
+  it records silence and plays with no input. setSlot also wakes the channel.
+- Manual: new audio `shiftertune` (replaces `shifter`) and `loopr` (`renderMelody` in render.cpp),
+  `docs/img/anim/loopr.gif` (docs_gifs.py flips PLAY at 2 s for it).
+
+## Choppr step lengths, Shifter POLY, Loopr notes and lengths (1.1.80)
+
+- Choppr: each step has a length code (0 one step, 1 a quarter, 2 a half, 3 two), 2 bits a step:
+  steps 1-8 in the new hidden `kGateLens`, 9-12 and 13-16 in the top bytes of `kGateBitsLo` / `Hi`
+  (their ranges now the whole int16; `gateMask` still reads the low bytes, old files have 0 on top).
+  `gateStepLength` / `setGateStepLength`. ON/OFF became STEP LEN (OFF, 1/4, 1/2, 1, 2; masterInserts
+  `gateStepValue` / `setGateStep`, which keeps the top bytes). WIDTH goes to 508 (400%, `pctMax`):
+  `gateTarget` looks back over the steps a gate can reach, so a long one ties into the next ones until a
+  later on step takes over. shownParams is count - 3 (BITS LEN hidden too). The animation decodes the
+  bits from the normalised value (x 65535 - 32768).
+- Shifter POLY (1..3): `shifter::Memory` has a `Voice` each (grains, countdown, markBack, tuned, hz,
+  target, gain, on) sharing the ring and tracker; `allocate` as Speek/Comb (a held note keeps its
+  voice; none held: the last stay; no note yet: voice 0 plain). Glide is in the shifter now
+  (`Params::glide`, `notesHz`, `noteCount`, `follow`); level 1/sqrt(voices), 10 ms ramps.
+- Loopr: with CH a held note plays it (as PLAY) and letting go stops it; RETRIG on a new note over a
+  held one. LENGTH has 14 values (triplets, dotted; `kLooprRows` in rows, fractions allowed) and is
+  followed while playing: shorter keeps the start, longer than the recording before `LooprRun::end`
+  moves the start back.
+- 1.1.81: Loopr records from the press. PLAY (or a note with CH) sets `start` to the write position and
+  records on (`taken`) until it has `length`, playing from the start meanwhile; when off it records into
+  the ring as before (the frames before a start are the seam's). TAPE keeps `ideal`, where the whole loop
+  would be (the sum of the speed, mod length); ahead of the recording it plays `ideal mod chunk`, the
+  longest halving of length that is recorded, with 2 ms fades at the chunk's ends (`rolling`, then
+  `ramp` back in): rolls in time, in step once the recording catches up (+12: halfway). KEEP's clock runs
+  with the recording; while recording, a head faster than 1x starts back by G x (speed - 1) and reads
+  nothing past the newest frame. A longer LENGTH while playing records on from where it stopped.
+- 1.1.82: Global Mixer 3/3's Source column draws `cSourceIcons` (libs/NewDisplay/sourceIcons.cpp,
+  `controlIdSourceIcons`): a minijack over a microphone in FT812 shapes, the one in use boxed (value:
+  `mtConfig.common.lineInSource`). Created last in cMasterParams' controls; shown and its value set in
+  `resizeBarControl(mixerDelayReverb)`, hidden for the other modes. controlsCount 80 -> 84.
+- 1.1.82: Loopr's KEEP is shown as SHIFT. While it records, its grains start `shiftLatency` (a grain x
+  max(1, speed)) behind the loop's clock, reading before the start at first (`loopFrame` on the raw
+  ring position), so the trigger has no gap; once the loop is whole each new grain anchors at the
+  clock, so the second pass is in sync (the windows crossfade the late grains out).

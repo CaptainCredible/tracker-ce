@@ -82,7 +82,7 @@ AUDIO_CORE_RAM void PolySynth::update(void)
 #ifdef AUDIO_NULL_IS_SILENCE
         // A part with inserts keeps rendering, so their tails (reverb, delay) ring out; CE-CC: until
         // the part is idle and the tails have died out (inserts.sleeping, set below).
-        if (!AudioStream::renderMode && (!hasInserts || inserts.sleeping) &&
+        if (!AudioStream::renderMode && (!hasInserts || (inserts.sleeping && !insertfx::keepsAwake(inserts))) &&
             trackerSynth->synth != nullptr &&
             trackerSynth->synth->prepareSilentInstrument(partIdx))
         {
@@ -167,7 +167,8 @@ AUDIO_CORE_RAM void PolySynth::update(void)
                 if (isStereo)
                     tail = std::max(tail, std::fabs(tempBufSendsCommonRight[i]));
             }
-            inserts.sleeping = tail < 1.0e-5f && trackerSynth->synth->isInstrumentIdle(partIdx);
+            inserts.sleeping = tail < 1.0e-5f && trackerSynth->synth->isInstrumentIdle(partIdx) &&
+                               !insertfx::keepsAwake(inserts); // CE-CC 1.1.79: a Loopr
         }
         else
         {

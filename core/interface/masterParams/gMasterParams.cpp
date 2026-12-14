@@ -9,6 +9,7 @@
 #include <masterParams/masterParams.h>
 #include "eqCurveControl.h"
 #include "insertsOverviewControl.h"
+#include "sourceIconsControl.h"
 
 strEqCurve* insertsEqCurveData();
 strInsertsOverview* insertsOverviewData();
@@ -292,6 +293,25 @@ void cMasterParams::initDisplayControls()
     scopeProperties.data = animPlayer::scopeData();
     insertsScopeControl = display.createControl<cAnimView>(&scopeProperties);
     display.setControlHide(insertsScopeControl);
+
+    // CE-CC: the mixer's Source column, made last (if the display's control table were ever full, it
+    // is the one left out: the column still shows the source as text)
+    const Theme& theme = display.getTheme();
+    sourceIconColors[0] = theme.activeBarColors[4];     // the column's background
+    sourceIconColors[1] = theme.activeBarColors[3];     // the panel
+    sourceIconColors[2] = theme.inactiveLabelsColors[0]; // the one not in use
+    sourceIconColors[3] = theme.activeLabelsColors[0];   // the one in use
+    sourceIconColors[4] = theme.activeBarColors[0];      // its cursor
+    strControlProperties sourceProperties;
+    sourceProperties.x = (800 / 8) * lineInSourceScreenPosition + 2;
+    sourceProperties.y = 64;
+    sourceProperties.w = 800 / 8 - 3;
+    sourceProperties.h = 359;
+    sourceProperties.style = 0;
+    sourceProperties.value = 0;
+    sourceProperties.colors = sourceIconColors;
+    sourceIconsControl = display.createControl<cSourceIcons>(&sourceProperties);
+    display.setControlHide(sourceIconsControl);
 }
 
 void cMasterParams::setFramePlaces(uint8_t count, uint8_t start)
@@ -1119,6 +1139,20 @@ void cMasterParams::resizeToDefaultConfig()
 
 void cMasterParams::resizeBarControl(displayMode val)
 {
+    if (sourceIconsControl >= 0) // CE-CC: only on Global Mixer 3/3
+    {
+        if (val == displayMode::mixerDelayReverb)
+        {
+            display.setControlValue(sourceIconsControl, mtConfig.common.lineInSource ? 1 : 0);
+            display.setControlShow(sourceIconsControl);
+        }
+        else
+        {
+            display.setControlHide(sourceIconsControl);
+        }
+        display.refreshControl(sourceIconsControl);
+    }
+
     uint32_t shadow = (display.getTheme().bottomScreenShadow > 0 ? controlStyleBottomShadow : 0);
     uint32_t gradient = (display.getTheme().barShadow > 0 ? controlStyleGradient : 0);
 

@@ -14,6 +14,7 @@ namespace shifter
 {
 
 constexpr int kMemoryBytes = 8192; // insertfx: 2 x kDelayLength floats
+constexpr int kMaxVoices = 3;      // CE-CC 1.1.80: POLY
 
 struct Params
 {
@@ -23,6 +24,15 @@ struct Params
     float sloppy;  // 0..1
     float mix;     // 0..1
     bool better;   // TRACK: BETTER: a longer, low-passed look, held through short gaps, spikes ignored
+    // CE-CC 1.1.79: hard-tune: following a MIDI channel, each voice goes to a held note's pitch (times
+    // pitch's semitones) from the one tracked, whatever it sang; unpitched, its last shift holds.
+    // 1.1.80: up to poly notes at once, a voice each (a held note keeps its voice, a new one takes the
+    // nearest free), sliding over glide seconds; with none held the last ones stay.
+    bool follow;               // CH set
+    float notesHz[kMaxVoices]; // the newest held notes, oldest first
+    int noteCount;
+    int poly;    // 1..kMaxVoices
+    float glide; // seconds, 0: none
 };
 
 // One block, in place; r may be null (mono). memory: kMemoryBytes, zeroed for a fresh start.

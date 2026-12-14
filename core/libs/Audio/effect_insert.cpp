@@ -84,7 +84,7 @@ void AudioEffectInsert::update(void)
     }
     const bool silentInput = !inL && !inR;
 
-    if (silentInput && ch.sleeping)
+    if (silentInput && ch.sleeping && !insertfx::keepsAwake(ch))
     {
         return;
     }
@@ -124,7 +124,7 @@ void AudioEffectInsert::update(void)
     if (silentInput && !soundL && !soundR)
     {
         // The tails are done: stay quiet until the input has sound again.
-        ch.sleeping = true;
+        ch.sleeping = !insertfx::keepsAwake(ch); // CE-CC 1.1.79: a Loopr records the silence
     }
     else
     {

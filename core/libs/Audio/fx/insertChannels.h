@@ -72,6 +72,7 @@ Channel& channel(ChannelId id);
 constexpr int kReverbPool = 4; // reverbs that can run at once (64 KB each)
 constexpr int kCombPolyPool = 4; // CE-CC 1.1.76: Combs that can play polyphonic at once (others mono)
 constexpr int kSmearMax = 4;    // CE-CC: Smears at once (each an FFT every 128 samples)
+constexpr int kLooprPool = 2;   // CE-CC 1.1.79: Looprs at once (a kLoopSeconds stereo buffer each)
 
 enum SetSlotResult : uint8_t
 {
@@ -80,6 +81,7 @@ enum SetSlotResult : uint8_t
     kSetSlotPunchOnly,  // Tape stop only goes in the punch-in slots
     kSetSlotPunchTaken, // Asplode, Asplode2, Tape stop and Grey: once anywhere (inserts and punch-in)
     kSetSlotTooMany,    // CE-CC: kSmearMax Smears are in already
+    kSetSlotNoLoopr,    // CE-CC 1.1.79: kLooprPool Looprs are in already
 };
 
 // UI side: replaces one slot (atomic with respect to the audio interrupt).
@@ -102,6 +104,8 @@ void setBypass(ChannelId id, int slotIdx, bool bypass);
 bool modActive(const Channel& ch, int slotIdx);
 
 bool hasActiveSlot(const Channel& ch);
+// CE-CC 1.1.79: the channel must run even with no input (a Loopr records the silence and plays its loop).
+bool keepsAwake(const Channel& ch);
 
 // UI side: the channel's input and output peaks since the last call (then cleared), and a dynamics
 // slot's gain reduction in dB (0 for other types).

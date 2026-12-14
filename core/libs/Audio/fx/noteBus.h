@@ -27,6 +27,10 @@ float heldHz(int channel);
 // how many.
 int heldNotes(int channel, float* hz, int max);
 
+// CE-CC 1.1.79: when the newest held note on channel 1..16 was pressed (a count that grows with each
+// press anywhere), 0 when none is held: a change is a new note.
+uint32_t newestPress(int channel);
+
 } // namespace notebus
 
 #endif // LIBS_AUDIO_FX_NOTEBUS_H_

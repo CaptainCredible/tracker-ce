@@ -57,10 +57,20 @@ constexpr uint16_t gatePattern(const char* steps)
 const char* const kGatePatternNames[] = { "ALL",    "8THS",   "OFFBEAT", "TRANCE1", "TRANCE2", "GALLOP", "3-3-2",
                                           "STUTTER", "SPARSE", "BROKEN",  "SYNCO",   "ROLL",    "CUSTOM" };
 const char* const kOffOn[] = { "OFF", "ON" };
+const char* const kGateStepLens[] = { "OFF", "1/4", "1/2", "1", "2" }; // CE-CC 1.1.80: STEP LEN, in steps
+constexpr float kGateLenSteps[] = { 1.0f, 0.25f, 0.5f, 2.0f };        // [length code]
 // CE-CC 1.1.68: Comb's and WaveFilter's CH: OFF (FREQ) or the MIDI channel whose notes they follow
 const char* const kNoteChannels[] = { "OFF", "1", "2",  "3",  "4",  "5",  "6",  "7",  "8",
                                       "9",   "10", "11", "12", "13", "14", "15", "16" };
 const char* const kShifterTracks[] = { "FAST", "BETTER" };
+// CE-CC 1.1.80: straight, triplet and dotted lengths, in rows (a row is a 1/16)
+const char* const kLooprLengths[] = { "1/32", "1/24", "1/16", "1/12", "1/8", "1/6",   "3/16",
+                                      "1/4",  "1/3",  "3/8",  "1/2",  "3/4", "1 BAR", "2 BARS" };
+constexpr float kLooprRows[] = { 0.5f, 2.0f / 3.0f, 1.0f, 4.0f / 3.0f, 2.0f, 8.0f / 3.0f, 3.0f,
+                                 4.0f, 16.0f / 3.0f, 6.0f, 8.0f, 12.0f, 16.0f, 32.0f };
+static_assert(sizeof(kLooprLengths) / sizeof(kLooprLengths[0]) == sizeof(kLooprRows) / sizeof(kLooprRows[0]),
+              "a length each");
+const char* const kLooprModes[] = { "TAPE", "SHIFT" }; // CE-CC 1.1.82: KEEP renamed SHIFT
 const char* const kSpeechExcites[] = { "TRACK", "BUZZ", "NOISE", "NOTE" };
 const char* const kSpeechRates[] = { "7k", "11k", "22k" };
 const char* const kRingSourceNames[] = { "SINE", "TRI", "SQUARE", "SC1", "SC2", "SC3" };
@@ -82,6 +92,11 @@ static_assert(6 * kDisperserMaxStages <= 2 * kDelayLength, "the Disperser's coef
 constexpr ParamDesc pct(const char* l, int16_t d)
 {
     return { l, kFormatPercent, 0, 127, d, nullptr, nullptr };
+}
+// CE-CC 1.1.80: a percentage that goes past 100% (127 is 100%)
+constexpr ParamDesc pctMax(const char* l, int16_t hi, int16_t d)
+{
+    return { l, kFormatPercent, 0, hi, d, nullptr, nullptr };
 }
 constexpr ParamDesc num(const char* l, int16_t lo, int16_t hi, int16_t d, const char* unit = nullptr)
 {
@@ -211,14 +226,16 @@ const Desc kDescs[kTypeCount] = {
         pct("MIX", 127) } },
     { "Choppr", "CHOP", kFamilyDynamics, kGateParamCount,
       { list("PATTERN", 12, 3, kGatePatternNames), list("RATE", 3, 1, kGateRates),
-        num("LENGTH", 1, 16, 16), pct("WIDTH", 96), pct("ATTACK", 10), pct("RELEASE", 20),
-        pct("DEPTH", 127), pct("ACCENT", 127), pct("SWING", 0), num("R SHIFT", 0, 15, 0),
-        num("STEP", 1, 16, 1), list("ON/OFF", 1, 1, kOffOn), num("BITS 1-8", 0, 255, 0),
-        num("BITS 9-16", 0, 255, 0) } },
+        num("LENGTH", 1, 16, 16), pctMax("WIDTH", 508, 96), pct("ATTACK", 10),
+        pct("RELEASE", 20), pct("DEPTH", 127), pct("ACCENT", 127), pct("SWING", 0), num("R SHIFT", 0, 15, 0),
+        num("STEP", 1, 16, 1), list("STEP LEN", 4, 3, kGateStepLens), num("BITS 1-8", -32768, 32767, 0),
+        num("BITS 9-16", -32768, 32767, 0), list("CH", 16, 0, kNoteChannels),
+        num("BITS LEN", -32768, 32767, 0) } },
     { "Shifter", "SHFT", kFamilyMotion, kShifterParamCount,
       { num("PITCH", -12, 12, 5, "st"), num("FINE", -50, 50, 0, "ct"), num("FORMANT", -12, 12, 0, "st"),
         list("LOCK", 1, 0, kOffOn), pct("SLOPPY", 0), pct("MIX", 127),
-        list("TRACK", 1, 0, kShifterTracks) } },
+        list("TRACK", 1, 0, kShifterTracks), list("CH", 16, 0, kNoteChannels), pct("GLIDE", 0),
+        num("POLY", 1, 3, 1) } },
     // RATE 68: about 50 frames a second, as LPC-10's 44
     { "Speek", "SPEK", kFamilyColour, kSpeechParamCount,
       { list("EXCITE", 3, 0, kSpeechExcites), num("TUNE", -24, 24, 0, "st"), pct("RATE", 68),
@@ -241,6 +258,10 @@ const Desc kDescs[kTypeCount] = {
     { "Gate", "GATE", kFamilyDynamics, kNoiseGateParamCount,
       { num("THRESH", -80, 0, -40, "dB"), num("RANGE", -80, 0, -80, "dB"), pct("ATTACK", 10), pct("HOLD", 25),
         pct("RELEASE", 60), list("SIDECHN", 3, 0, kScInputs) } },
+    { "Loopr", "LOOP", kFamilyMotion, kLooprParamCount,
+      { list("PLAY", 1, 0, kOffOn), list("LENGTH", 13, 12, kLooprLengths), num("PITCH", -24, 24, 0, "st"),
+        num("FINE", -50, 50, 0, "ct"), pct("GLIDE", 0), list("MODE", 1, 0, kLooprModes), pct("MIX", 127),
+        list("CH", 16, 0, kNoteChannels), list("RETRIG", 1, 0, kOffOn) } },
 };
 
 using polysynth::sdk::fastPow2;
@@ -1372,6 +1393,12 @@ int noteRelativeParam(const Slot& slot, int* zero)
         return kFilterCutoff;
     if (slot.type == kRingMod && slot.params[kRingChannel] > 0 && slot.params[kRingSource] < 3)
         return kRingFreq;
+    if (slot.type == kShifter && slot.params[kShifterChannel] > 0)
+    {
+        if (zero)
+            *zero = 0;
+        return kShifterPitch;
+    }
     return kParams;
 }
 
@@ -1770,12 +1797,23 @@ void runDisperser(State& e, float* l, float* r, uint32_t n)
 
 // The Trance Gate: the step under the song's position (songClock), its level from the pattern, eased
 // in and out by ATTACK and RELEASE.
-inline float gateTarget(uint16_t mask, int step, int length, float frac, float width, float accent)
+// CE-CC 1.1.80: open[] each step's open length in steps (0: off), its LEN times WIDTH: longer than a
+// step it holds on into the next (a tie), until a later step takes over. reach: the longest, rounded up.
+inline float gateTarget(const float* open, int reach, int step, int length, float frac, float accent)
 {
-    const int idx = ((step % length) + length) % length;
-    if ((mask & (1u << idx)) == 0 || frac >= width)
-        return 0.0f;
-    return idx % 4 == 0 ? 1.0f : accent;
+    for (int back = 0; back <= reach; back++)
+    {
+        const int s = step - back;
+        if (s < 0)
+            break;
+        const int idx = s % length;
+        if (open[idx] <= 0.0f)
+            continue;
+        if (frac + back >= open[idx])
+            return 0.0f; // the latest on step has closed
+        return idx % 4 == 0 ? 1.0f : accent;
+    }
+    return 0.0f;
 }
 
 // CE-CC 1.1.78: Wilter with CH and POLY above 1: the 32 peaks shared, each voice min(HARMS, 32 / POLY)
@@ -1983,13 +2021,38 @@ void runGate(State& e, float* l, float* r, uint32_t n)
     const uint16_t mask = gateMask(e.p);
     const float rowsPerStep = kGateRowsPerStep[static_cast<int>(p[kGateRate])];
     const int length = static_cast<int>(p[kGateLength]);
-    const float width = std::max(0.05f, p[kGateWidth] / 127.0f);
+    const float width = std::max(0.05f, p[kGateWidth] / 127.0f); // CE-CC 1.1.80: up to 4 steps
+    float open[16];
+    float longest = 0.0f;
+    for (int k = 0; k < 16; k++)
+    {
+        open[k] = (mask >> k & 1u) ? kGateLenSteps[gateStepLength(e.p, k)] * width : 0.0f;
+        longest = std::max(longest, open[k]);
+    }
+    const int reach = static_cast<int>(std::ceil(longest));
     const float atk = p[kGateAttack] / 127.0f, rel = p[kGateRelease] / 127.0f;
     const float attack = coefFromMs(0.1f + 30.0f * atk * atk), release = coefFromMs(1.0f + 300.0f * rel * rel);
     const float depth = p[kGateDepth] / 127.0f, accent = p[kGateAccent] / 127.0f;
     const float swing = 0.45f * p[kGateSwing] / 127.0f;
     const int shift = static_cast<int>(p[kGateShift]);
-    const float start = songclock::row() / rowsPerStep, perSample = songclock::rowsPerSample() / rowsPerStep;
+    float start = songclock::row() / rowsPerStep;
+    const float perSample = songclock::rowsPerSample() / rowsPerStep;
+    // CE-CC 1.1.79: with CH, open only while a note is held there, the pattern from step 1 at each new
+    // note (its own count of rows, so the song's jumps and loops don't move it)
+    bool on = true;
+    const int channel = static_cast<int>(p[kGateChannel]);
+    if (channel > 0)
+    {
+        const uint32_t press = notebus::newestPress(channel);
+        if (press != 0 && press != e.count)
+        {
+            e.count = press;
+            e.hold[0] = 0.0f;
+        }
+        on = press != 0;
+        start = e.hold[0] / rowsPerStep;
+        e.hold[0] = std::fmod(e.hold[0] + songclock::rowsPerSample() * n, 16384.0f);
+    }
 
     float envL = e.env, envR = e.env2;
     for (uint32_t i = 0; i < n; i++)
@@ -2000,12 +2063,12 @@ void runGate(State& e, float* l, float* r, uint32_t n)
         const float frac = second ? (inPair - 1.0f - swing) / (1.0f - swing) : inPair / (1.0f + swing);
         const int step = 2 * static_cast<int>(pair) + (second ? 1 : 0);
 
-        const float tl = gateTarget(mask, step, length, frac, width, accent);
+        const float tl = on ? gateTarget(open, reach, step, length, frac, accent) : 0.0f;
         envL = tl + (tl > envL ? attack : release) * (envL - tl);
         l[i] *= 1.0f - depth + depth * envL;
         if (r != nullptr)
         {
-            const float tr = shift == 0 ? tl : gateTarget(mask, step - shift, length, frac, width, accent);
+            const float tr = shift == 0 || !on ? tl : gateTarget(open, reach, step - shift, length, frac, accent);
             envR = tr + (tr > envR ? attack : release) * (envR - tr);
             r[i] *= 1.0f - depth + depth * envR;
         }
@@ -2013,11 +2076,313 @@ void runGate(State& e, float* l, float* r, uint32_t n)
     e.env = envL;
     e.env2 = envR;
 }
+
+// CE-CC 1.1.79: Loopr. The input goes into the buffer (a ring) all the time it doesn't play, so the
+// frames before a loop's start are there for its seam. 1.1.81: PLAY starts a new loop at that moment:
+// it records on from there until it has LENGTH, and plays from the start meanwhile (at 1x that is the
+// input itself, then it repeats). Its run state is on the slot's delay line.
+struct LooprRun
+{
+    uint32_t write;   // the frame the input goes to next
+    uint32_t filled;  // frames recorded (up to kLoopFrames): the rest of the buffer is silence
+    uint32_t start;   // the loop's first frame: where PLAY came on
+    uint32_t taken;   // frames recorded since (up to length: then it stops recording)
+    uint32_t length;  // LENGTH in frames
+    uint32_t press;   // the newest note's press (CH)
+    float ideal;      // TAPE: where it would play had the whole loop been there from the start
+    float pos;        // TAPE: where it plays; SHIFT: the loop's own clock
+    float phase[2], anchor[2]; // SHIFT: the two read heads
+    float rate;       // log2 of the speed, sliding to PITCH's
+    float wet;        // the loop's share (PLAY's 5 ms ramp)
+    float duck;       // RETRIG: the loop dips for 2 ms around the jump
+    float ramp;       // TAPE: back in time after a roll: faded in
+    uint8_t playing, jump, rolling;
+};
+static_assert(sizeof(LooprRun) <= 2 * kDelayLength * sizeof(float), "on the delay line");
+constexpr int kLoopFade = 220;          // 5 ms: the seam's crossfade
+constexpr float kLoopEdge = 88.0f;      // 2 ms: a roll's fade at either end
+constexpr float kLoopGrain = 1764.0f;   // SHIFT's grains: 40 ms
+constexpr float kMidiC4Hz = 261.6256f;  // MIDI note 60 plays the loop as recorded
+
+// frame i, or silence where nothing has been recorded (a buffer fresh from the pool holds another's)
+inline int16_t recorded(const LoopBuffer& b, const LooprRun& s, int i, int c)
+{
+    const uint32_t behind = (s.write + kLoopFrames - static_cast<uint32_t>(i) - 1) % kLoopFrames; // 0: the newest
+    return behind < s.filled ? b.frame[i][c] : 0;
+}
+
+inline void loopFrame(const LoopBuffer& b, const LooprRun& s, float at, float& l, float& r)
+{
+    while (at < 0.0f)
+        at += kLoopFrames;
+    int i = static_cast<int>(at);
+    const float f = at - static_cast<float>(i);
+    i %= kLoopFrames;
+    const int j = i + 1 >= kLoopFrames ? 0 : i + 1;
+    const float li = recorded(b, s, i, 0), lj = recorded(b, s, j, 0);
+    const float ri = recorded(b, s, i, 1), rj = recorded(b, s, j, 1);
+    l = (li + f * (lj - li)) * (1.0f / 32768.0f);
+    r = (ri + f * (rj - ri)) * (1.0f / 32768.0f);
+}
+
+// The loop at x (0 .. length): its last kLoopFade frames fade into those before its start.
+inline void loopAt(const LoopBuffer& b, const LooprRun& s, float x, float& l, float& r)
+{
+    const float len = static_cast<float>(s.length);
+    while (x >= len)
+        x -= len;
+    while (x < 0.0f)
+        x += len;
+    loopFrame(b, s, static_cast<float>(s.start) + x, l, r);
+    const float into = x - (len - kLoopFade);
+    if (into > 0.0f)
+    {
+        float l2, r2;
+        loopFrame(b, s, static_cast<float>(s.start) + x - len, l2, r2);
+        const float w = into * (1.0f / kLoopFade);
+        l += w * (l2 - l);
+        r += w * (r2 - r);
+    }
+}
+
+// a head's window: rises over its first half, falls over its second; two half a grain apart add to 1
+inline float grainWindow(float phase)
+{
+    const float u = phase < 0.5f ? 2.0f * phase : 2.0f - 2.0f * phase;
+    return u * u * (3.0f - 2.0f * u);
+}
+
+// SHIFT's latency while it records: a head reads a grain behind the newest frame (into the frames
+// before the start at first), so there is always something to play; once the loop is whole they read
+// at its own time again
+inline float shiftLatency(float speed)
+{
+    return kLoopGrain * std::max(1.0f, speed);
+}
+
+// latency: SHIFT's heads start that far back (0 on a whole loop: RETRIG)
+inline void loopFromTop(LooprRun& s, float speed, float latency)
+{
+    s.ideal = 0.0f;
+    s.pos = 0.0f;
+    s.phase[0] = 0.0f;
+    s.phase[1] = 0.5f;
+    s.anchor[0] = -latency;
+    s.anchor[1] = -0.5f * kLoopGrain * speed - latency;
+    s.rolling = 0;
+    s.ramp = 1.0f;
+}
+
+void runLoopr(State& e, float* l, float* r, uint32_t n)
+{
+    if (e.loop == nullptr || e.delay == nullptr)
+        return;
+    LoopBuffer& b = *e.loop;
+    LooprRun& s = *reinterpret_cast<LooprRun*>(e.delay);
+    const float* p = e.param;
+
+    // CE-CC 1.1.80: with CH a held note plays it too (and RETRIG restarts it at each new one)
+    const float channel = p[kLooprChannel];
+    const uint32_t press = channel > 0.5f ? notebus::newestPress(static_cast<int>(channel)) : 0;
+    const bool newNote = press != 0 && press != s.press;
+    if (press != 0)
+        s.press = press;
+    const bool want = p[kLooprPlay] > 0.5f || press != 0;
+
+    const float perRow = songclock::rowsPerSample() > 0.0f ? 1.0f / songclock::rowsPerSample() : kFs / 8.0f;
+    const uint32_t wanted = static_cast<uint32_t>(clampf(kLooprRows[static_cast<int>(p[kLooprLength])] * perRow,
+                                                         256.0f, static_cast<float>(kLoopFrames - kLoopFade - 2)));
+    if (want && !s.playing)
+    {
+        // a new loop from now on (the frames before it stay for the seam)
+        s.start = s.write;
+        s.taken = 0;
+        s.length = wanted;
+        loopFromTop(s, std::exp2(s.rate), shiftLatency(std::exp2(s.rate)));
+        s.duck = 1.0f;
+        s.jump = 0;
+        s.playing = 1;
+    }
+    else if (!want)
+    {
+        s.playing = 0;
+    }
+    else
+    {
+        if (newNote && p[kLooprRetrig] > 0.5f)
+            s.jump = 1;
+        if (wanted != s.length)
+        {
+            // CE-CC 1.1.80: LENGTH moved while it plays: shorter keeps the start (a roll on its first
+            // part); longer records on (from where it stopped) until it has it
+            s.length = wanted;
+            if (s.taken > wanted)
+                s.taken = wanted;
+            const float len = static_cast<float>(wanted);
+            s.ideal = std::fmod(s.ideal, len);
+            s.pos = std::fmod(s.pos, len);
+            s.anchor[0] = std::fmod(s.anchor[0], len);
+            s.anchor[1] = std::fmod(s.anchor[1], len);
+        }
+    }
+
+    // the speed: PITCH and FINE, and with CH the held note's distance from MIDI note 60
+    float semis = p[kLooprPitch] + p[kLooprFine] / 100.0f;
+    if (channel > 0.5f)
+    {
+        followNote(e, channel);
+        if (e.noteHz > 0.0f)
+            semis += 12.0f * std::log2(e.noteHz / kMidiC4Hz);
+    }
+    const float target = clampf(semis / 12.0f, -2.0f, 2.0f);
+    const float glide = glideSeconds(p[kLooprGlide]);
+    const float from = s.rate;
+    s.rate = glide <= 0.0f ? target : target + (s.rate - target) * std::exp(-3.0f * n / (glide * kFs));
+    const float speed0 = std::exp2(from), speed1 = std::exp2(s.rate);
+    const float dSpeed = (speed1 - speed0) / n;
+    const bool keep = p[kLooprMode] > 0.5f;
+    const float mix = p[kLooprMix] / 127.0f;
+    const float len = static_cast<float>(s.length);
+    const float fadeStep = 1.0f / kLoopFade, duckStep = 1.0f / 88.0f;
+
+    for (uint32_t i = 0; i < n; i++)
+    {
+        const float dryL = l[i], dryR = r != nullptr ? r[i] : dryL;
+        const float wetTarget = s.playing ? 1.0f : 0.0f;
+        s.wet = s.wet < wetTarget ? std::min(wetTarget, s.wet + fadeStep) : std::max(wetTarget, s.wet - fadeStep);
+        // record: all the time it is off (stopped for the fade out, so the loop isn't written over while
+        // it still sounds), and from PLAY until it has LENGTH
+        const bool recording = s.playing ? s.taken < s.length : s.wet <= 0.0f;
+        if (recording)
+        {
+            const float vl = clampf(dryL, -1.0f, 1.0f) * 32767.0f, vr = clampf(dryR, -1.0f, 1.0f) * 32767.0f;
+            b.frame[s.write][0] = static_cast<int16_t>(vl);
+            b.frame[s.write][1] = static_cast<int16_t>(vr);
+            s.write = s.write + 1 >= static_cast<uint32_t>(kLoopFrames) ? 0 : s.write + 1;
+            if (s.filled < static_cast<uint32_t>(kLoopFrames))
+                s.filled++;
+            if (s.playing)
+                s.taken++;
+        }
+        if (s.wet <= 0.0f)
+            continue;
+        const float speed = speed0 + dSpeed * i;
+        if (s.jump)
+        {
+            s.duck -= duckStep;
+            if (s.duck <= 0.0f)
+            {
+                s.duck = 0.0f;
+                s.jump = 0;
+                loopFromTop(s, speed, s.taken >= s.length ? 0.0f : shiftLatency(speed));
+            }
+        }
+        else if (s.duck < 1.0f)
+        {
+            s.duck = std::min(1.0f, s.duck + duckStep);
+        }
+        // what of the loop is there to play: all of it once recorded, else up to the newest frame
+        const bool whole = s.taken >= s.length;
+        const float avail = whole ? len : static_cast<float>(s.taken) - 1.0f;
+        float yl = 0.0f, yr = 0.0f;
+        if (!keep)
+        {
+            // TAPE: where the whole loop would be; ahead of the recording (played faster than it comes
+            // in), the longest halving of LENGTH that is there loops, a roll in time with the whole, so
+            // it is in step once the recording catches up
+            float x = s.ideal, w = 1.0f;
+            s.ideal += speed;
+            if (s.ideal >= len)
+                s.ideal -= len;
+            if (x <= avail)
+            {
+                if (s.rolling)
+                {
+                    s.rolling = 0;
+                    s.ramp = 0.0f;
+                }
+                s.ramp = std::min(1.0f, s.ramp + speed / kLoopEdge);
+                w = s.ramp;
+            }
+            else
+            {
+                float chunk = len;
+                while (chunk > avail && chunk > 64.0f)
+                    chunk *= 0.5f;
+                x = std::fmod(x, chunk);
+                const float edge = kLoopEdge * speed;
+                w = chunk > avail ? 0.0f : std::min(1.0f, x / edge) * std::min(1.0f, (chunk - x) / edge);
+                s.rolling = 1;
+            }
+            s.pos = x;
+            if (w > 0.0f)
+            {
+                loopAt(b, s, x, yl, yr);
+                yl *= w;
+                yr *= w;
+            }
+        }
+        else
+        {
+            // SHIFT (was KEEP): the loop's clock runs with the recording. While it records, each grain
+            // starts shiftLatency behind it (reading the frames before the start at first, so there is
+            // no gap as it comes in); once the loop is whole each new grain starts at the loop's own
+            // time, so the second time round is in step, the windows crossfading from the late ones.
+            const float latency = shiftLatency(speed);
+            for (int h = 0; h < 2; h++)
+            {
+                const float x = s.anchor[h] + s.phase[h] * kLoopGrain * speed;
+                const float w = grainWindow(s.phase[h]);
+                float hl = 0.0f, hr = 0.0f;
+                if (s.anchor[h] >= 0.0f && (whole || x <= avail))
+                    loopAt(b, s, x, hl, hr); // within the loop
+                else if (x <= avail)
+                    loopFrame(b, s, static_cast<float>(s.start) + x, hl, hr); // a late grain, maybe before the start
+                yl += w * hl;
+                yr += w * hr;
+                s.phase[h] += 1.0f / kLoopGrain;
+                if (s.phase[h] >= 1.0f)
+                {
+                    s.phase[h] -= 1.0f;
+                    s.anchor[h] = whole ? s.pos : s.pos - latency;
+                }
+            }
+            s.pos += 1.0f;
+            if (s.pos >= len)
+                s.pos -= len;
+        }
+        const float g = mix * s.wet;
+        l[i] = dryL * (1.0f - g) + yl * g * s.duck;
+        if (r != nullptr)
+            r[i] = dryR * (1.0f - g) + yr * g * s.duck;
+    }
+}
 } // namespace
 
 uint16_t gatePresetMask(int pattern)
 {
     return pattern >= 0 && pattern < kGatePatternCount ? kGatePatterns[pattern] : 0;
+}
+
+int gateStepLength(const int16_t* params, int step)
+{
+    if (step < 0 || step >= 16)
+        return 0;
+    if (step < 8)
+        return static_cast<uint16_t>(params[kGateLens]) >> (2 * step) & 3u;
+    const uint16_t bits = static_cast<uint16_t>(params[step < 12 ? kGateBitsLo : kGateBitsHi]);
+    return bits >> (8 + 2 * (step % 4)) & 3u;
+}
+
+void setGateStepLength(int16_t* params, int step, int code)
+{
+    if (step < 0 || step >= 16)
+        return;
+    const int at = step < 8 ? kGateLens : step < 12 ? kGateBitsLo : kGateBitsHi;
+    const int shift = step < 8 ? 2 * step : 8 + 2 * (step % 4);
+    uint16_t bits = static_cast<uint16_t>(params[at]);
+    bits = static_cast<uint16_t>((bits & ~(3u << shift)) | (static_cast<unsigned>(code) & 3u) << shift);
+    params[at] = static_cast<int16_t>(bits);
 }
 
 uint16_t gateMask(const int16_t* params)
@@ -2032,10 +2397,12 @@ void reset(State& e)
     float* delay = e.delay;
     const uint8_t reverb = e.reverb;
     CombBank* comb = e.comb; // the pool's: insertChannels takes it back
+    LoopBuffer* loop = e.loop; // likewise
     std::memset(&e, 0, sizeof(e));
     e.delay = delay;
     e.reverb = reverb;
     e.comb = comb;
+    e.loop = loop;
     if (comb)
         comb->ready = false;
     e.gain = 1.0f;
@@ -2124,13 +2491,23 @@ void run(State& e, const Slot& slot, float* l, float* r, uint32_t n)
         case kNoiseGate: runNoiseGate(e, l, r, n); break;
         case kDisperser: runDisperser(e, l, r, n); break;
         case kGate: runGate(e, l, r, n); break;
+        case kLoopr: runLoopr(e, l, r, n); break;
         case kShifter:
             if (e.delay)
             {
                 const float* p = e.param;
-                const shifter::Params sp{ p[kShifterPitch] + p[kShifterFine] / 100.0f, p[kShifterFormant],
-                                          p[kShifterLock] > 0.5f, p[kShifterSloppy] / 127.0f,
-                                          p[kShifterMix] / 127.0f, p[kShifterTrack] > 0.5f };
+                shifter::Params sp{};
+                sp.pitch = p[kShifterPitch] + p[kShifterFine] / 100.0f;
+                sp.formant = p[kShifterFormant];
+                sp.lock = p[kShifterLock] > 0.5f;
+                sp.sloppy = p[kShifterSloppy] / 127.0f;
+                sp.mix = p[kShifterMix] / 127.0f;
+                sp.better = p[kShifterTrack] > 0.5f;
+                // CE-CC 1.1.79: hard-tune to the held notes (PITCH then from them); 1.1.80: POLY of them
+                sp.follow = p[kShifterChannel] > 0.5f;
+                sp.poly = static_cast<int>(p[kShifterPoly]);
+                sp.glide = glideSeconds(p[kShifterGlide]);
+                sp.noteCount = sp.follow ? notebus::heldNotes(static_cast<int>(p[kShifterChannel]), sp.notesHz, sp.poly) : 0;
                 shifter::process(e.delay, sp, l, r, n);
             }
             break;
@@ -2219,6 +2596,7 @@ constexpr uint8_t kDefaultMacro[] = {
     1,       // WaveFilter: SCAN
     1,       // Ring Mod: FREQ
     0,       // Noise Gate: THRESH
+    0,       // Loopr: PLAY
 };
 static_assert(sizeof(kDefaultMacro) == kTypeCount, "a default macro for every type");
 

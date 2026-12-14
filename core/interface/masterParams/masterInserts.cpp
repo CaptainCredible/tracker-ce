@@ -183,7 +183,7 @@ int punchTargets(uint8_t type, bool withEnvelope, bool withWet, uint8_t* out, bo
     const insertfx::Desc& d = insertfx::describe(static_cast<insertfx::Type>(type));
     const int shown = insertfx::shownParams(static_cast<insertfx::Type>(type), d.count);
     for (int p = 0; p < shown; p++)
-        out[n++] = static_cast<uint8_t>(p);
+        out[n++] = static_cast<uint8_t>(insertfx::shownParam(static_cast<insertfx::Type>(type), p));
     if (withWet)
         out[n++] = punch::kTargetWet;
     if (withEnvelope)
@@ -420,7 +420,7 @@ int paramAt(uint8_t ch, uint8_t type, int page, int i)
     if (page < effectPages)
     {
         const int param = page * kParamsPerPage + i;
-        return param < shownCount(type) ? param : kNoParam;
+        return param < shownCount(type) ? insertfx::shownParam(static_cast<insertfx::Type>(type), param) : kNoParam;
     }
     if (type == insertfx::kOff)
         return kNoParam;
@@ -664,6 +664,11 @@ void showRefusal(uint8_t why)
     {
         mtPopups.show(0, "Punch-in only", "Use row PFX1 or PFX2");
     }
+    else if (why == insertfx::kSetSlotNoLoopr)
+    {
+        snprintf(text, sizeof(text), "%d Looprs at most", insertfx::kLooprPool);
+        mtPopups.show(0, "No more Looprs", text);
+    }
     else if (why == insertfx::kSetSlotTooMany)
     {
         snprintf(text, sizeof(text), "%d Smears at most", insertfx::kSmearMax);
@@ -678,25 +683,35 @@ void showRefusal(uint8_t why)
 
 int previewSlot = -1; // the punch-in slot the centre button holds
 
-// The Gater's ON/OFF: the selected STEP of the pattern playing. Setting it on a preset copies the
-// preset into the CUSTOM pattern first and switches to that.
-bool gateStepOn(const strInsertSlot& slot)
+// The Gater's STEP LEN (was ON/OFF): the selected STEP of the pattern playing, OFF or its length
+// (CE-CC 1.1.80: 1/4, 1/2, 1, 2 steps). Setting it on a preset copies the preset into the CUSTOM
+// pattern first and switches to that.
+int gateStepValue(const strInsertSlot& slot)
 {
     const int step = slot.params[insertfx::kGateStep] - 1;
-    return step >= 0 && step < 16 && (insertfx::gateMask(slot.params) >> step & 1u) != 0;
+    if (step < 0 || step >= 16 || (insertfx::gateMask(slot.params) >> step & 1u) == 0)
+        return 0;
+    return insertfx::kGateLenValue[insertfx::gateStepLength(slot.params, step)];
 }
 
-void setGateStep(strInsertSlot& slot, bool on)
+void setGateStep(strInsertSlot& slot, int value)
 {
     const int step = slot.params[insertfx::kGateStep] - 1;
     if (step < 0 || step >= 16)
         return;
+    value = value < 0 ? 0 : value > 4 ? 4 : value;
     uint16_t mask = insertfx::gateMask(slot.params);
-    mask = on ? static_cast<uint16_t>(mask | 1u << step) : static_cast<uint16_t>(mask & ~(1u << step));
+    mask = value > 0 ? static_cast<uint16_t>(mask | 1u << step) : static_cast<uint16_t>(mask & ~(1u << step));
     slot.params[insertfx::kGatePattern] = insertfx::kGateCustom;
-    slot.params[insertfx::kGateBitsLo] = static_cast<int16_t>(mask & 0xFF);
-    slot.params[insertfx::kGateBitsHi] = static_cast<int16_t>(mask >> 8);
-    slot.params[insertfx::kGateStepOn] = on ? 1 : 0;
+    // the low bytes: the pattern; the high bytes: steps 9-16's lengths (kept)
+    const auto withLow = [](int16_t v, unsigned low) {
+        return static_cast<int16_t>((static_cast<uint16_t>(v) & 0xFF00u) | (low & 0xFFu));
+    };
+    slot.params[insertfx::kGateBitsLo] = withLow(slot.params[insertfx::kGateBitsLo], mask);
+    slot.params[insertfx::kGateBitsHi] = withLow(slot.params[insertfx::kGateBitsHi], mask >> 8);
+    if (value > 0)
+        insertfx::setGateStepLength(slot.params, step, insertfx::kGateLenCode[value]);
+    slot.params[insertfx::kGateStepOn] = static_cast<int16_t>(value);
 }
 
 void formatValue(const insertfx::ParamDesc& p, int16_t v, char* buf, size_t size)
@@ -894,7 +909,7 @@ void cMasterParams::showInsertsValues()
             snprintf(lt, sizeof(labelText[0]), "%s", d.p[param].label);
             int16_t v = slot.params[param];
             if (slot.type == insertfx::kGate && param == insertfx::kGateStepOn) // the step's, in the pattern
-                v = gateStepOn(slot) ? 1 : 0;
+                v = static_cast<int16_t>(gateStepValue(slot));
             // CE-CC 1.1.75: following a MIDI channel, CUTOFF / FREQ is semitones from the note
             insertfx::Slot fxSlot;
             fxSlot.type = static_cast<insertfx::Type>(slot.type);
@@ -1319,10 +1334,12 @@ void cMasterParams::insertsChange(int16_t value)
                 {
                     const int shown = insertfx::shownParams(static_cast<insertfx::Type>(ins.type),
                                                             insertfx::describe(static_cast<insertfx::Type>(ins.type)).count);
+                    const auto type = static_cast<insertfx::Type>(ins.type);
                     int at = macroParamOf(ins, m, dd);
+                    at = at < 0 ? shown : insertfx::shownIndex(type, at);
                     at = at < 0 ? shown : at;
                     at = at + dir < 0 ? 0 : at + dir > shown ? shown : at + dir;
-                    setMacroParam(ins, m, dd, at >= shown ? -1 : at);
+                    setMacroParam(ins, m, dd, at >= shown ? -1 : insertfx::shownParam(type, at));
                 }
                 else if (macroParamOf(ins, m, dd) >= 0)
                 {
@@ -1390,7 +1407,7 @@ void cMasterParams::insertsChange(int16_t value)
             }
             if (slot.type == insertfx::kGate && param == insertfx::kGateStepOn)
             {
-                setGateStep(slot, dir > 0);
+                setGateStep(slot, gateStepValue(slot) + dir);
                 storeSlot(insertsChannel, insertsSlot, slot, false);
                 newFileManager.setProjectStructChanged();
                 break;

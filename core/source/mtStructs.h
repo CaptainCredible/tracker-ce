@@ -72,8 +72,10 @@ const uint32_t PSYN_RAM_POOL_SIZE = (6 * 1024 * 1024);      // 6 MB for .psyn pl
 // 768 KB for the insert effects (delay lines, reverb pool and state, CE-CC fork), and the pool above
 // and 384 KB for Asplode's 2 s stereo recording (CE-CC fork)
 // CE-CC: - 768 - 384 for the inserts and Asplode, - 256 for punch-in PFX2 and Fade to Grey (1.1.25),
-// - 232 for polyphonic Combs' voices (1.1.76, insertfx::combBanks)
-const uint32_t SAMPLE_MEMORY_SIZE = ((60 * 1024 - 64 - 96 - 32 - 768 - 384 - 256 - 232) * 1024) - PSYN_RAM_POOL_SIZE;
+// - 232 for polyphonic Combs' voices (1.1.76, insertfx::combBanks), - 1380 for two Looprs' 4 s stereo
+// buffers (1.1.79, insertfx::loopBuffers)
+const uint32_t SAMPLE_MEMORY_SIZE =
+  ((60 * 1024 - 64 - 96 - 32 - 768 - 384 - 256 - 232 - 1380) * 1024) - PSYN_RAM_POOL_SIZE;
 #endif
 
 const uint32_t DELAY_MEMORY_SIZE = (3 * 512 * 1024);               // 1,5 MB

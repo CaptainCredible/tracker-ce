@@ -56,6 +56,7 @@ enum Effect
     kWaveFilter,
     kRingMod,
     kNoiseGate,
+    kLoopr,
 };
 
 constexpr float kTwoPi = 6.2831853f;
@@ -743,13 +744,24 @@ void drawGate(Canvas& c, State& s, const Input& in, float dt)
     const float rowsPerStep = kRowsPerStep[static_cast<int>(in.p[1] * 3.0f + 0.5f)];
     const int length = 1 + static_cast<int>(in.p[2] * 15.0f + 0.5f);
     const int shift = static_cast<int>(in.p[9] * 15.0f + 0.5f);
-    const float depth = in.p[6], accent = in.p[7], width = in.p[3];
+    const float depth = in.p[6], accent = in.p[7], width = in.p[3] * 4.0f; // CE-CC 1.1.80: WIDTH up to 4 steps
     const int step = static_cast<int>(in.t * 8.0f / rowsPerStep); // 120 BPM: 8 rows a second
     char custom[17];
     const char* steps = custom;
+    // CE-CC 1.1.80: the BITS parameters span the whole int16 (their top bytes and BITS LEN hold the
+    // steps' lengths: 2 bits each, 0 one step, 1 a quarter, 2 a half, 3 two)
+    const auto raw = [&in](int k) { return static_cast<uint16_t>(static_cast<int>(in.p[k] * 65535.0f + 0.5f) - 32768); };
+    const uint16_t lo = raw(12), hi = raw(13), lens = raw(15);
+    static const float kLenSteps[] = { 1.0f, 0.25f, 0.5f, 2.0f };
+    float stepLen[16];
+    for (int i = 0; i < 16; i++)
+    {
+        const unsigned code = i < 8 ? lens >> (2 * i) & 3u : (i < 12 ? lo : hi) >> (8 + 2 * (i % 4)) & 3u;
+        stepLen[i] = kLenSteps[code] * width;
+    }
     if (pattern >= 12)
     {
-        const int mask = static_cast<int>(in.p[12] * 255.0f + 0.5f) | static_cast<int>(in.p[13] * 255.0f + 0.5f) << 8;
+        const int mask = (lo & 0xFF) | (hi & 0xFF) << 8;
         for (int i = 0; i < 16; i++)
             custom[i] = (mask >> i & 1) ? 'x' : '.';
         custom[16] = 0;
@@ -770,7 +782,7 @@ void drawGate(Canvas& c, State& s, const Input& in, float dt)
             const bool on = steps[i] == 'x' && i < length;
             const int h = on ? (i % 4 == 0 ? 18 : 6 + static_cast<int>(12.0f * accent)) : 2;
             const int y = y0 + 18 - h;
-            const int w = on ? 1 + static_cast<int>(4.0f * width) : 5;
+            const int w = !on ? 5 : stepLen[i] >= 1.0f ? 6 : 1 + static_cast<int>(4.0f * stepLen[i]); // 6: tied on
             if (i >= length)
                 c.fill(x, y0 + 16, 5, 2, pal(kNavy));
             else if (i == now && on)
@@ -1370,6 +1382,40 @@ void drawNoiseGate(Canvas& c, State& s, const Input& in, float dt)
     c.fill(2, floorY - static_cast<int>(thresh * meterH), 7, 1, pal(kYellow));
 }
 
+// CE-CC 1.1.79: Loopr: a loop of tape, red while it records, a head going round it while it plays
+// (faster with PITCH)
+void drawLoopr(Canvas& c, State& s, const Input& in, float dt)
+{
+    c.clear(pal(kBlack));
+    const bool playing = in.p[0] > 0.5f;
+    const float speed = std::exp2((in.p[2] - 0.5f) * 4.0f); // PITCH: -24..24 st
+    if (playing)
+        s.f[kMisc] += dt * 0.5f * speed;
+    s.f[kMisc] -= std::floor(s.f[kMisc]);
+    const int cx = kW / 2, cy = kH / 2, rad = kH / 2 - 6;
+    // the tape: its wobble the input's level while it records, frozen while it plays
+    const int steps = 48;
+    for (int k = 0; k < steps; k++)
+    {
+        const float a0 = static_cast<float>(k) / steps, a1 = static_cast<float>(k + 1) / steps;
+        if (!playing)
+            s.f[kMisc + 1 + k] = in.level * sn(a0 * 7.0f + in.t * 3.0f);
+        const float w0 = 4.0f * s.f[kMisc + 1 + k], w1 = 4.0f * s.f[kMisc + 1 + (k + 1) % steps];
+        c.line(cx + static_cast<int>((rad + w0) * sn(a0 + 0.25f)), cy + static_cast<int>((rad + w0) * sn(a0)),
+               cx + static_cast<int>((rad + w1) * sn(a1 + 0.25f)), cy + static_cast<int>((rad + w1) * sn(a1)),
+               pal(playing ? kLightGrey : kRed));
+    }
+    if (playing)
+    {
+        const float a = s.f[kMisc];
+        c.disc(cx + static_cast<int>(rad * sn(a + 0.25f)), cy + static_cast<int>(rad * sn(a)), 3, pal(kGreen));
+    }
+    else
+    {
+        c.disc(cx, cy, 3 + static_cast<int>(2.0f * in.level), pal(kRed));
+    }
+}
+
 void drawRingMod(Canvas& c, State& s, const Input& in, float dt)
 {
     (void)dt;
@@ -1466,6 +1512,7 @@ void render(Canvas& c, State& s, const Input& in)
         case kChorus: drawChorus(c, s, in, dt); break;
         case kRingMod: drawRingMod(c, s, in, dt); break;
         case kNoiseGate: drawNoiseGate(c, s, in, dt); break;
+        case kLoopr: drawLoopr(c, s, in, dt); break;
         case kReverb: drawReverb(c, s, in, dt); break;
         case kCassette: drawCassette(c, s, in, dt); break;
         case kAsplode: drawAsplode(c, s, in, dt); break;

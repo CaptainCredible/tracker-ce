@@ -20,6 +20,9 @@ constexpr int kRefineWindow = 384;
 constexpr int kBetterWindow = 192;
 constexpr int kBetterRefineWindow = 768;
 constexpr int kBetterHold = 3;
+constexpr float kFs = 44117.64706f;
+// hard-tune: the shift at most two octaves either way
+constexpr float kMinRatio = 0.25f, kMaxRatio = 4.0f;
 
 struct Grain
 {
@@ -29,12 +32,22 @@ struct Grain
     float rate;  // input samples read a sample: the formant shift
 };
 
-struct Memory
+// CE-CC 1.1.80: a voice: its own grains at its own shift, from the one input and pitch tracker
+struct Voice
 {
     Grain grain[kGrains];
-    float period;    // samples (smoothed); 0 before the first block
     float countdown; // samples to the next grain
     float markBack;  // the last grain's centre in the input, samples behind the write position
+    float tuned;     // hard-tune: the last shift (0: none yet)
+    float hz, target; // following notes: the pitch it is at, sliding to target (0: no note yet)
+    float gain;      // its level now (ramped)
+    float on;        // 1: it plays (has a note, or the plain shift)
+};
+
+struct Memory
+{
+    Voice voice[kMaxVoices];
+    float period;    // samples (smoothed); 0 before the first block
     float voiced;    // 1 while the detector finds a pitch
     int32_t write;
     uint32_t seed;
@@ -181,11 +194,11 @@ float detect(Memory& m, bool sloppy, bool better)
     return period < kMinPeriod ? kMinPeriod : period > kMaxPeriod ? kMaxPeriod : period;
 }
 
-void spawn(Memory& m, float ratio, float formant, float sloppy)
+void spawn(Memory& mem, Voice& m, float ratio, float formant, float sloppy)
 {
-    const bool voiced = m.voiced > 0.5f;
-    const float period = voiced ? m.period : kUnvoicedPeriod;
-    m.countdown += period / ratio * (1.0f + 0.3f * sloppy * random(m.seed));
+    const bool voiced = mem.voiced > 0.5f;
+    const float period = voiced ? mem.period : kUnvoicedPeriod;
+    m.countdown += period / ratio * (1.0f + 0.3f * sloppy * random(mem.seed));
     if (m.countdown < 1.0f)
         m.countdown = 1.0f;
 
@@ -222,19 +235,141 @@ void spawn(Memory& m, float ratio, float formant, float sloppy)
     g->step = formant / (2.0f * period);
     g->rate = formant;
 }
+
+// One block's slide from hz toward target (as insertfx's GLIDE: three time constants over seconds)
+float glideTo(float hz, float target, float seconds, uint32_t n)
+{
+    if (hz <= 0.0f || seconds <= 0.0f)
+        return target;
+    const float octaves = std::log2(target / hz);
+    if (std::fabs(octaves) < 1e-4f)
+        return target;
+    return hz * std::exp2(octaves * (1.0f - std::exp(-3.0f * n / (seconds * kFs))));
+}
+
+// CE-CC 1.1.80: the held notes onto the voices (as Speek's and Comb's)
+void allocate(Memory& m, const Params& p, int poly, uint32_t n)
+{
+    const int count = p.noteCount < poly ? p.noteCount : poly;
+    if (count > 0)
+    {
+        bool used[kMaxVoices] = {}, taken[kMaxVoices] = {};
+        for (int v = 0; v < poly; v++) // a note still held keeps its voice
+        {
+            const Voice& vc = m.voice[v];
+            if (vc.on < 0.5f || vc.target <= 0.0f)
+                continue;
+            for (int k = 0; k < count; k++)
+            {
+                if (!taken[k] && std::fabs(p.notesHz[k] / vc.target - 1.0f) < 1e-3f)
+                {
+                    taken[k] = used[v] = true;
+                    break;
+                }
+            }
+        }
+        for (int k = 0; k < count; k++) // a new one: the nearest free voice, a silent one first
+        {
+            if (taken[k])
+                continue;
+            int best = -1;
+            float bestScore = 1e9f;
+            for (int v = 0; v < poly; v++)
+            {
+                if (used[v])
+                    continue;
+                const Voice& vc = m.voice[v];
+                const float from = vc.hz > 0.0f ? vc.hz : p.notesHz[k];
+                const float score = (vc.on > 0.5f ? 100.0f : 0.0f) + std::fabs(std::log2(p.notesHz[k] / from));
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = v;
+                }
+            }
+            if (best < 0)
+                continue;
+            Voice& vc = m.voice[best];
+            vc.target = p.notesHz[k];
+            if (vc.hz <= 0.0f)
+                vc.hz = vc.target;
+            vc.on = 1.0f;
+            used[best] = true;
+        }
+        for (int v = 0; v < kMaxVoices; v++)
+        {
+            if (!used[v])
+                m.voice[v].on = 0.0f;
+        }
+    }
+    else
+    {
+        for (int v = poly; v < kMaxVoices; v++) // none held: the last ones stay
+            m.voice[v].on = 0.0f;
+        if (m.voice[0].hz <= 0.0f)
+            m.voice[0].on = 1.0f; // no note yet: the plain shift
+    }
+    for (Voice& vc : m.voice)
+    {
+        if (vc.target > 0.0f)
+            vc.hz = glideTo(vc.hz, vc.target, p.glide, n);
+    }
+}
 } // namespace
 
 void process(void* memory, const Params& p, float* l, float* r, uint32_t n)
 {
     Memory& m = *static_cast<Memory*>(memory);
-    const float ratio = std::exp2(p.pitch / 12.0f);
-    float formant = std::exp2(p.formant / 12.0f) * (p.lock ? ratio : 1.0f);
-    formant = formant < 0.5f ? 0.5f : formant > 2.0f ? 2.0f : formant;
-    // The grains' windows add up to ratio / formant: a smooth sound wants that divided out, a voice's
-    // pulses (each in one grain) want it left; the root is between, within 1.5 dB of both an octave up.
-    const float norm = std::sqrt(formant / ratio);
+    const float base = std::exp2(p.pitch / 12.0f);
     if (m.period <= 0.0f)
         m.period = kUnvoicedPeriod;
+    const int poly = p.follow ? (p.poly < 1 ? 1 : p.poly > kMaxVoices ? kMaxVoices : p.poly) : 1;
+    if (p.follow)
+    {
+        allocate(m, p, poly, n);
+    }
+    else
+    {
+        m.voice[0].on = 1.0f;
+        for (int v = 1; v < kMaxVoices; v++)
+            m.voice[v].on = 0.0f;
+    }
+
+    int active = 0;
+    for (const Voice& vc : m.voice)
+        active += vc.on > 0.5f ? 1 : 0;
+    const float level = 1.0f / std::sqrt(static_cast<float>(active > 0 ? active : 1));
+    float ratio[kMaxVoices], formant[kMaxVoices], norm[kMaxVoices], gainFrom[kMaxVoices], gainStep[kMaxVoices];
+    bool runs[kMaxVoices];
+    for (int v = 0; v < kMaxVoices; v++)
+    {
+        Voice& vc = m.voice[v];
+        float rt = base;
+        if (p.follow && vc.hz > 0.0f)
+        {
+            // the tracked pitch is kFs / period: the shift that takes it to the note
+            if (m.voiced > 0.5f)
+            {
+                const float t = base * vc.hz * m.period / kFs;
+                vc.tuned = t < kMinRatio ? kMinRatio : t > kMaxRatio ? kMaxRatio : t;
+            }
+            rt = vc.tuned > 0.0f ? vc.tuned : base;
+        }
+        float f = std::exp2(p.formant / 12.0f) * (p.lock ? rt : 1.0f);
+        f = f < 0.5f ? 0.5f : f > 2.0f ? 2.0f : f;
+        ratio[v] = rt;
+        formant[v] = f;
+        // The grains' windows add up to ratio / formant: a smooth sound wants that divided out, a voice's
+        // pulses (each in one grain) want it left; the root is between, within 1.5 dB of both an octave up.
+        norm[v] = std::sqrt(f / rt);
+        // the level: 1 / sqrt(voices playing), each voice in and out over 10 ms
+        const float want = vc.on > 0.5f ? level : 0.0f, most = n / 441.0f;
+        const float to = vc.gain + (want - vc.gain < -most ? -most : want - vc.gain > most ? most : want - vc.gain);
+        gainFrom[v] = vc.gain;
+        gainStep[v] = (to - vc.gain) / n;
+        runs[v] = vc.gain > 0.0f || to > 0.0f;
+        vc.gain = to;
+    }
 
     for (uint32_t i = 0; i < n; i++)
     {
@@ -243,24 +378,30 @@ void process(void* memory, const Params& p, float* l, float* r, uint32_t n)
         x = x > 1.0f ? 1.0f : x < -1.0f ? -1.0f : x;
         m.ring[m.write] = static_cast<int16_t>(x * 32767.0f);
         m.write = m.write + 1 >= kRing ? 0 : m.write + 1;
-        m.markBack += 1.0f;
-
-        m.countdown -= 1.0f;
-        if (m.countdown <= 0.0f)
-            spawn(m, ratio, formant, p.sloppy);
 
         float y = 0.0f;
-        for (Grain& g : m.grain)
+        for (int v = 0; v < kMaxVoices; v++)
         {
-            if (g.step <= 0.0f)
+            if (!runs[v])
                 continue;
-            y += hann(g.phase) * sample(m, g.back);
-            g.phase += g.step;
-            g.back += 1.0f - g.rate;
-            if (g.phase >= 1.0f)
-                g.step = 0.0f;
+            Voice& vc = m.voice[v];
+            vc.markBack += 1.0f;
+            vc.countdown -= 1.0f;
+            if (vc.countdown <= 0.0f)
+                spawn(m, vc, ratio[v], formant[v], p.sloppy);
+            float yv = 0.0f;
+            for (Grain& g : vc.grain)
+            {
+                if (g.step <= 0.0f)
+                    continue;
+                yv += hann(g.phase) * sample(m, g.back);
+                g.phase += g.step;
+                g.back += 1.0f - g.rate;
+                if (g.phase >= 1.0f)
+                    g.step = 0.0f;
+            }
+            y += yv * norm[v] * (gainFrom[v] + gainStep[v] * i);
         }
-        y *= norm;
         l[i] = p.mix * y + (1.0f - p.mix) * dryL;
         if (r != nullptr)
             r[i] = p.mix * y + (1.0f - p.mix) * dryR;

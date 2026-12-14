@@ -60,6 +60,7 @@ enum Type : uint8_t
     kWaveFilter, // a bank of resonant peaks at a note's harmonics, shaped by a scanned wavetable
     kRingMod,    // CE-CC 1.1.59: the sound times a carrier: a sine, triangle or square, or a sidechain bus
     kNoiseGate,  // CE-CC 1.1.69: closes below THRESH (or a sidechain bus's level), down to RANGE
+    kLoopr,      // CE-CC 1.1.79: loops the last LENGTH that came in, at a pitch (a buffer from insertChannels' pool)
     kTypeCount
 };
 
@@ -166,6 +167,7 @@ struct State
     float noteHz; // kComb, kWaveFilter following a MIDI channel: the last note's pitch (0: none yet)
     float glideHz; // CE-CC 1.1.74: and the pitch they are at, sliding to noteHz over GLIDE (0: none yet)
     CombBank* comb; // CE-CC 1.1.76: a polyphonic Comb's voices (insertChannels' pool), or null
+    struct LoopBuffer* loop; // CE-CC 1.1.79: a Loopr's buffer (insertChannels' pool, taken in setSlot), or null
 };
 static_assert(cassette::kTapeLength == kDelayLength, "the cassette's tape is the slot's delay line");
 
@@ -316,7 +318,7 @@ enum GateParam : uint8_t
     kGatePattern, // one of the preset patterns (insertFx.cpp kGatePatterns)
     kGateRate,    // a step: 1/32, 1/16 (a row), 1/8, 1/4
     kGateLength,  // the steps the pattern loops over
-    kGateWidth,   // how much of an on step is open
+    kGateWidth,   // how much of an on step is open (CE-CC 1.1.80: up to 4 steps, tying them)
     kGateAttack,
     kGateRelease,
     kGateDepth,   // how far a closed step goes down
@@ -324,9 +326,14 @@ enum GateParam : uint8_t
     kGateSwing,   // every second step late
     kGateShift,   // the right side's pattern this many steps on (stereo)
     kGateStep,    // the CUSTOM pattern's step ON/OFF shows and sets (1..16)
-    kGateStepOn,  // that step: OFF, ON (shown from the pattern; setting it makes the pattern CUSTOM)
-    kGateBitsLo,  // the CUSTOM pattern, steps 1-8 (a bit each), not shown on the page
-    kGateBitsHi,  // steps 9-16
+    kGateStepOn,  // that step: OFF, ON (shown from the pattern; setting it makes the pattern CUSTOM);
+                  // CE-CC 1.1.80: OFF, 1/4, 1/2, 1, 2: its length in steps (STEP LEN)
+    kGateBitsLo,  // the CUSTOM pattern, steps 1-8 (a bit each), not shown on the page; CE-CC 1.1.80:
+                  // its top byte steps 9-12's lengths (gateStepLength)
+    kGateBitsHi,  // steps 9-16; its top byte steps 13-16's lengths
+    kGateChannel, // CE-CC 1.1.79: OFF, or the MIDI channel whose held notes open it (the pattern from
+                  // step 1 at each new note); shown after ON/OFF
+    kGateLens,    // CE-CC 1.1.80: steps 1-8's lengths, 2 bits each (gateStepLength), not shown
     kGateParamCount
 };
 constexpr int kGateCustom = 12; // PATTERN's last entry
@@ -339,6 +346,10 @@ enum ShifterParam : uint8_t
     kShifterSloppy,  // the tracking slips: octave jumps, uneven grains
     kShifterMix,
     kShifterTrack,   // FAST, BETTER (steadier on mixes and basses, a little more CPU)
+    kShifterChannel, // CE-CC 1.1.79: OFF, or the MIDI channel whose held note the voice is tuned to
+                     // (hard-tune; PITCH then semitones from it: 0 on the note)
+    kShifterGlide,   // CE-CC 1.1.79: with CH: a new note slides from the last, 0 (none) .. 2 s
+    kShifterPoly,    // CE-CC 1.1.80: with CH: how many held notes, 1..3, each a voice of its own
     kShifterParamCount
 };
 enum SpeechChipParam : uint8_t
@@ -413,9 +424,25 @@ enum NoiseGateParam : uint8_t
 uint16_t gateMask(const int16_t* params);
 uint16_t gatePresetMask(int pattern);
 
+// CE-CC 1.1.80: step 0..15's length code: 0 one step (as in older files), 1 a quarter, 2 a half, 3 two.
+int gateStepLength(const int16_t* params, int step);
+void setGateStepLength(int16_t* params, int step, int code);
+// STEP LEN's value (OFF, 1/4, 1/2, 1, 2) for a length code, and back
+constexpr int kGateLenValue[] = { 3, 1, 2, 4 };
+constexpr int kGateLenCode[] = { 0, 1, 2, 0, 3 }; // [value]: OFF's unused
+
 // CE-CC: the parameters the Inserts page shows (and the LFOs and macros can move): the Gater keeps
-// its custom pattern in two more.
-inline int shownParams(Type type, int count) { return type == kGate ? kGateBitsLo : count; }
+// its custom pattern and lengths in three it doesn't show (1.1.79: CH, after the first two, is shown
+// after ON/OFF).
+inline int shownParams(Type type, int count) { return type == kGate ? count - 3 : count; }
+// The shown parameter at place i (0 .. shownParams - 1), and a parameter's place (-1: not shown).
+inline int shownParam(Type type, int i) { return type == kGate && i >= kGateBitsLo ? i + 2 : i; }
+inline int shownIndex(Type type, int param)
+{
+    if (type != kGate || param < kGateBitsLo)
+        return param;
+    return param == kGateChannel ? param - 2 : -1;
+}
 // Bit Crush's parameters (CE-CC 1.1.78 named them, appending CH and GLIDE)
 enum CrushParam : uint8_t
 {
@@ -459,6 +486,30 @@ enum CombParam : uint8_t
     kCombPoly,    // CE-CC 1.1.76: with CH: how many held notes ring at once, 1..8 (0 in old files: 1)
     kCombParamCount
 };
+// CE-CC 1.1.79: Loopr. PLAY ON loops the last LENGTH that came in while it was off (at the song's
+// tempo); PITCH and FINE (and with CH the held note, 60 as recorded) play it higher or lower, sliding
+// over GLIDE. TAPE: faster and higher together; SHIFT (1.1.82, was KEEP): the loop keeps its length (grains).
+// 1.1.80: with CH a held note plays it too; LENGTH can change while it plays.
+enum LooprParam : uint8_t
+{
+    kLooprPlay,   // OFF, ON
+    kLooprLength, // 1/32 .. 2 bars, triplets and dotted between (insertFx.cpp kLooprRows)
+    kLooprPitch,  // semitones
+    kLooprFine,   // cents
+    kLooprGlide,  // pitch changes slide, 0 (none) .. 2 s
+    kLooprMode,   // TAPE, SHIFT
+    kLooprMix,
+    kLooprChannel, // OFF, or the MIDI channel whose held note sets the pitch (MIDI note 60: as recorded)
+    kLooprRetrig,  // OFF, ON: with CH, each new note plays the loop from its start
+    kLooprParamCount
+};
+constexpr int kLoopSeconds = 4;
+constexpr int kLoopFrames = kLoopSeconds * 44118; // per buffer, stereo int16
+struct LoopBuffer
+{
+    int16_t frame[kLoopFrames][2];
+};
+
 enum FadeToGreyParam : uint8_t
 {
     kFadeToGreyAmount,

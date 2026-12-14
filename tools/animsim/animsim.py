@@ -52,7 +52,7 @@ def read_effects():
     for m in re.finditer(r'\{\s*"([^"]+)",\s*"([^"]+)",\s*(kFamily\w+),\s*\w+,\s*\{(.*?)\}\s*\}', block, re.S):
         name, abbr, family, body = m.groups()
         params = []
-        for pm in re.finditer(r'\b(pct|num|list|hz|lfoRate)\(([^)]*)\)', body):
+        for pm in re.finditer(r'\b(pctMax|pct|num|list|hz|lfoRate)\(([^)]*)\)', body):
             kind, args = pm.groups()
             a = [x.strip() for x in args.split(',')]
             label = a[0].strip('"')
@@ -60,6 +60,8 @@ def read_effects():
                 lo, hi, d = 0, 127, int(a[1])
             elif kind == 'num':
                 lo, hi, d = int(a[1]), int(a[2]), int(a[3])
+            elif kind == 'pctMax':  # a percentage past 100%: 0..hi
+                lo, hi, d = 0, int(a[1]), int(a[2])
             else:
                 lo, hi, d = 0, int(a[1]), int(a[2])
             params.append({'label': label, 'kind': kind, 'lo': lo, 'hi': hi, 'default': d})

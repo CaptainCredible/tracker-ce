@@ -108,4 +108,17 @@ int heldNotes(int channel, float* hz, int max)
     return count - first;
 }
 
+uint32_t newestPress(int channel)
+{
+    if (channel < 1 || channel > kChannels)
+        return 0;
+    uint32_t newest = 0;
+    for (const Held& h : held[channel - 1])
+    {
+        if (h.note != 0 && h.order > newest)
+            newest = h.order;
+    }
+    return newest;
+}
+
 } // namespace notebus
