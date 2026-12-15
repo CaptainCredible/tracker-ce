@@ -12,6 +12,7 @@
 #include "fileManager.h"
 #include "mtConfig.h"
 #include "mtSliceManager.h"
+#include "sliceShape.h"
 #include "VoiceStreamManager.h"
 #include <cmath>
 
@@ -993,7 +994,7 @@ static void functButton3(uint8_t state)
             {
                 if (state == buttonPress && SP->selectedPlace == 3)
                 {
-                    SP->modSlicePlayThru(SP->editorInstrument->slicePlayThru ? -1 : 1);
+                    SP->modSlicePlayThru(0); // a press steps on, round to the start
                 }
                 SP->selectedPlace = 3;
                 SP->activateLabelsBorder();
@@ -1089,6 +1090,15 @@ static void functButton4(uint8_t state)
     {
         if (SP->sliceScreenMode2)
         {
+            if (state == buttonPress || state == UINT8_MAX)
+            {
+                if (state == buttonPress && SP->selectedPlace == 4)
+                {
+                    SP->modSliceFade(0); // a press steps on, round to the start
+                }
+                SP->selectedPlace = 4;
+                SP->activateLabelsBorder();
+            }
             return;
         }
 
@@ -1297,7 +1307,7 @@ static void functEncoder(int16_t value)
             {
                 if (SP->slice2ndScreenActive())
                 {
-                    SP->modSlicePlayThru(value);
+                    SP->modSlicePlayThru(value > 0 ? 1 : -1);
                     return;
                 }
                 if (SP->editorInstrument->playMode != playModeGranular)
@@ -1308,6 +1318,11 @@ static void functEncoder(int16_t value)
             }
             case 4:
             {
+                if (SP->slice2ndScreenActive())
+                {
+                    SP->modSliceFade(value > 0 ? 1 : -1);
+                    return;
+                }
                 if ((SP->editorInstrument->playMode == playModeSlice) ||
                     (SP->editorInstrument->playMode == playModeBeatSlice))
                 {
@@ -1401,7 +1416,7 @@ static void functLeft()
             {
                 if (SP->sliceScreenMode2)
                 {
-                    SP->selectedPlace = 2;
+                    SP->selectedPlace = 3;
                 }
                 else
                 {
@@ -1442,7 +1457,7 @@ static void functLeft()
             {
                 if (SP->sliceScreenMode2)
                 {
-                    SP->selectedPlace = 3;
+                    SP->selectedPlace = 4;
                 }
                 else
                 {
@@ -1542,7 +1557,7 @@ static void functRight()
             if ((SP->editorInstrument->playMode == playModeSlice) ||
                 (SP->editorInstrument->playMode == playModeBeatSlice))
             {
-                SP->selectedPlace = 6;
+                SP->selectedPlace = SP->sliceScreenMode2 ? 4 : 6;
             }
             else if (SP->editorInstrument->playMode == playModeGranular)
             {
@@ -1667,6 +1682,10 @@ static void functUp()
                     {
                         changeZoom(1);
                     }
+                    else
+                    {
+                        SP->modSliceFade(1);
+                    }
                 }
                 else if (SP->editorInstrument->playMode == playModeGranular)
                 {
@@ -1770,6 +1789,10 @@ static void functDown()
                     if (!SP->slice2ndScreenActive())
                     {
                         changeZoom(-1);
+                    }
+                    else
+                    {
+                        SP->modSliceFade(-1);
                     }
                 }
                 else if (SP->editorInstrument->playMode == playModeGranular)
@@ -2671,18 +2694,36 @@ void cSamplePlayback::modEqualSliceNumber(int16_t val)
     saveConfig();
 }
 
+// CE-CC: Play Thru and the fit to the grid as one list, the slice "End" (sliceShape.h).
+// val steps it, 0 steps on and goes round to the start.
 void cSamplePlayback::modSlicePlayThru(int16_t val)
 {
-    if (val > 0)
-    {
-        editorInstrument->slicePlayThru = 1;
-    }
-    else if (val < 0)
-    {
-        editorInstrument->slicePlayThru = 0;
-    }
+    int end = sliceshape::endOf(editorInstrument->slicePlayThru, editorInstrument->sliceFit);
+    if (val == 0)
+        end = (end + 1) % sliceshape::kEnds;
+    else
+        end = std::min<int>(sliceshape::kEnds - 1, std::max(0, end + val));
+
+    editorInstrument->slicePlayThru = (end == 1) ? 1 : 0;
+    editorInstrument->sliceFit = (end >= 2) ? end - 1 : 0;
 
     showSlicesPlayThruValue();
+
+    newFileManager.setInstrumentStructChanged(mtProject.values.lastUsedInstrument);
+}
+
+// CE-CC: the slice fade in/out preset, as modSlicePlayThru
+void cSamplePlayback::modSliceFade(int16_t val)
+{
+    int fade = editorInstrument->sliceFade;
+    if (val == 0)
+        fade = (fade + 1) % sliceshape::kFades;
+    else
+        fade = std::min<int>(sliceshape::kFades - 1, std::max(0, fade + val));
+
+    editorInstrument->sliceFade = fade;
+
+    showSlicesFadeValue();
 
     newFileManager.setInstrumentStructChanged(mtProject.values.lastUsedInstrument);
 }
@@ -2697,7 +2738,12 @@ void cSamplePlayback::setDefault(uint8_t pos)
         }
         else if (SP->selectedPlace == 3)
         {
-            modSlicePlayThru(-1);
+            editorInstrument->sliceFit = 0;
+            modSlicePlayThru(-sliceshape::kEnds);
+        }
+        else if (SP->selectedPlace == 4)
+        {
+            modSliceFade(-sliceshape::kFades);
         }
         return;
     }

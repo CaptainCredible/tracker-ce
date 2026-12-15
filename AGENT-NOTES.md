@@ -781,3 +781,54 @@ per 40 ms) all start on the full splash and the rainbow grows from zero as the b
   max(1, speed)) behind the loop's clock, reading before the start at first (`loopFrame` on the raw
   ring position), so the trigger has no gap; once the loop is whole each new grain anchors at the
   clock, so the second pass is in sync (the windows crossfade the late grains out).
+
+## Slice fades, crossfade and fit; BPM Repitch and Stretch (1.1.83)
+
+- Storage: `strInstrument::slicePlayThru` is now a bitfield byte: bit 0 Play Thru (as saved before),
+  `sliceFade` (3 bits) and `sliceFit` (3 bits); the other bits were always 0 in old files, and the
+  struct is still 372 bytes. Values and names in libs/Audio/sliceShape.h. The Sample Playback slice
+  page 2 shows them as **End** (place 3: Cut, Play Thru, P-fit 16th..4th, Rev 16th..4th, one list over
+  Play Thru and the fit, `sliceshape::endOf`) and **Fade** (place 4).
+- Audio (play_memory_slice.cpp): `setupSliceShape` at the end of playSlice/playBeatSlice;
+  `updateSlice`/`updateBeatSlice` go through `updateSliceShaped`, which gains the block after the read:
+  fade in from the start, fade out over the output samples left (end point at the played pitch, or
+  the fit's `total`). Fit pitch scales `pitchControl` around `updateSingleShot` (a glide's steps stay
+  unscaled). Fit loop reads with its own `SliceRead` (Q16, ping-pong) when not streamed; a streamed
+  sample stops at `total`. The grid is `songclock::rowsPerSample()` at the start.
+- Crossfade: `envelopeNoteOn`/`envelopeNoteOnForPrev` call `crossfadeSlice` when `sliceCrossfades`
+  (slice mode, fade on, playing, not streamed): the old read goes to one of 2 `sliceTail`s at the
+  envelope's level x the fade gain, falling to 0 over the fade out; the new note starts at once (no
+  forced release). `mixSliceTails` is called before each transmit in envelopeUpdate (and in the idle
+  path while a tail runs). Tails are dropped while the instrument is blocked (loading).
+- Sample editor: `mtEffectBpm` (effector/mtEffectBpm.cpp), two entries before Modular
+  (`editorEffectBpmRepitch`, `editorEffectBpmStretch`, kBuiltInEffectsCount 17 -> 19). In BPM 0 =
+  `guessBpm` (power-of-two bars in 4/4 into 85-170), Out BPM 0 = the project tempo. Repitch is linear
+  interpolation; Stretch is the Timestretch SOLA with a 1/16 at the in tempo as granule. The effector
+  files are CRLF.
+
+## Freeze Inst / Freeze Track (1.1.84)
+
+- On the Render Selection naming screen: buttons 2/3 = Freeze Inst / Freeze Track, then 2/3 = One Shot / Beat
+  Slice, 5 = Back (`showFreezeChoice`, `startFreeze`, `endFreezeRender`, `finishFreeze` in fPatternEdit.cpp).
+- The render is the ordinary selection render (`exportPatternSelection`), but `exporter.setFreezeTracks(mask)`
+  makes `handleStem(stem_master)` replace each master block with the sum of the selected tracks' export queues
+  (`mixFreezeTracks`; tapped at the voice's panning amp, so post insert, post instrument volume/pan). The mask
+  is cleared in `callBackExternalSettings`.
+- `freezeRenderFaderBypass` (mtAudioEngine) makes `modVolume` leave out the track fader and dry mix during the
+  render, since the frozen note plays through them again.
+- Freeze Inst bypasses the selected tracks' active insert slots in `insertfx` only (not in `mtInsertSlots`) for
+  the render; `endFreezeRender` restores them from `mtInsertSlots` (also on error). Freeze Track bypasses the
+  first track's slots for good via `engine.setInsertSlot` (setProjectStructChanged).
+- Load goes through the existing Render & Load path (`isLoadAfterSave`); `update()` catches
+  `fmImportSamplesEnd` with `freezeMode` set and calls `finishFreeze` instead of switching to Sample Load.
+- `finishFreeze`: storePatternUndoRevision, volume 63 with headroom on (undoes the second halving) else 50,
+  sends copied only when all the selection's sounds agree (sample instruments' reverbSend/delaySend, synth
+  parts' mtProject.values.synthPart[p].reverbSend/delaySend, both 0-100), else none + popup (freezeSendsLost), Beat Slice slices at rows with a note on any selected track
+  (`slices[i] = row * MAX_16BIT / rows`), clears all selected steps, writes note 60 (one shot) or
+  FIRST_BEAT_SLICE_NOTE + i on the first track.
+- Synths don't play in the track's AudioVoice but in SynthVoice parts: the freeze mask is uint16, bits 0-7 the
+  track voices, 8-10 (`kFreezeSynthBit`) the synth parts (stem_synth_1..3) of synth notes in the selection;
+  Freeze Inst also bypasses those parts' inserts (insertfx kSynth0+i) for the render. (1.1.84 captured only
+  the track voices, so synth-only freezes were silent.)
+- Projects were already self-contained (instruments/*.pti carry the audio, streamed ones too), so no
+  "collect and save" was needed.

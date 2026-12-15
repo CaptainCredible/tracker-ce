@@ -1,6 +1,7 @@
 #include "core/interfacePopups.h"
 #include "fileManager.h"
 #include "mtAudioEngine.h"
+#include "sliceShape.h"
 #include "samplePlayback.h"
 
 static const uint16_t framesPlaces[7][4] = {
@@ -214,8 +215,8 @@ void cSamplePlayback::showDefaultScreen()
                 display.setControlText(label[0], "Slice");
                 display.setControlText(label[1], "Slice");
                 display.setControlText(label[2], "No of Slices");
-                display.setControlText(label[3], "Play Thru");
-                display.setControlText(label[4], "");
+                display.setControlText(label[3], "End");
+                display.setControlText(label[4], "Fade");
                 display.setControlText(label[5], "More");
 
                 display.setControlText2(label[0], "Auto");
@@ -230,8 +231,9 @@ void cSamplePlayback::showDefaultScreen()
 
                 showSlicesEqualNumberValue();
                 showSlicesPlayThruValue();
+                showSlicesFadeValue();
 
-                if (selectedPlace != 2 && selectedPlace != 3)
+                if (selectedPlace != 2 && selectedPlace != 3 && selectedPlace != 4)
                 {
                     selectedPlace = 2;
                 }
@@ -717,9 +719,18 @@ void cSamplePlayback::showSlicesEqualNumberValue()
 
 void cSamplePlayback::showSlicesPlayThruValue()
 {
-    display.setControlText2(label[3], editorInstrument->slicePlayThru ? "On" : "Off");
+    display.setControlText2(
+      label[3],
+      sliceshape::kEndNames[sliceshape::endOf(editorInstrument->slicePlayThru, editorInstrument->sliceFit)]);
     display.setControlShow(label[3]);
     display.refreshControl(label[3]);
+}
+
+void cSamplePlayback::showSlicesFadeValue()
+{
+    display.setControlText2(label[4], sliceshape::kFadeNames[editorInstrument->sliceFade]);
+    display.setControlShow(label[4]);
+    display.refreshControl(label[4]);
 }
 
 //==============================================================================================================

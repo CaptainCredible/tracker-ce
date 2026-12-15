@@ -464,6 +464,49 @@ class AudioPlayMemory : public AudioStream
         bool isPrev;
     } stackedPlay;
 
+    // CE-CC slice shaping (slice and beat slice modes, play_memory_slice.cpp): the fades, the fit to
+    // the grid, and the tails a new slice crossfades with
+  public:
+    struct SliceRead // a read of one slice's sample memory, position in 1/65536 frames
+    {
+        const int16_t* in;
+        int32_t frames; // readable: [0, frames)
+        int64_t pos;
+        int8_t dir;
+        bool bounce; // ping-pong at the ends, else it stops there
+    };
+
+  private:
+    struct SliceShape
+    {
+        bool on;
+        bool loop;        // fit by ping-pong: read holds the playhead
+        uint16_t fadeIn;  // output samples, 0 = none
+        uint16_t fadeOut; // output samples, 0 = none
+        uint32_t age;     // output samples since the start
+        uint32_t total;   // output samples the slice lasts, 0 = to its end
+        float pitchMul;   // fit by pitch, on top of the note
+        float lastGain;   // the fade gain at the end of the last block
+        SliceRead read;
+    } sliceShape = {};
+    static constexpr int kSliceTails = 2;
+    struct SliceTail
+    {
+        bool on;
+        SliceRead read;
+        int32_t step; // 1/65536 frames per output sample
+        int32_t gain; // 0x40000000 = unity, falls by dec each sample
+        int32_t dec;
+        uint32_t left; // output samples
+    } sliceTail[kSliceTails] = {};
+
+    void setupSliceShape(uint8_t instrIdx);
+    bool sliceCrossfades(uint8_t instrIdx) const;
+    void startSliceTail(uint8_t instrIdx);
+    void crossfadeSlice(uint8_t instrIdx, int8_t note, bool isPrev);
+    audio_block_t* updateSliceShaped();
+    void mixSliceTails(audio_block_t* block);
+
     uint8_t tuneForceFlag;
     uint8_t pointsForceFlag;
     uint8_t glideForceFlag;

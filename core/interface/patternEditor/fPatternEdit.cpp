@@ -11,6 +11,8 @@
 #include "mtPadBoard.h"
 #include "mtPadsBacklight.h"
 #include "mtSequencer.h"
+#include "VoiceStreamManager.h"
+#include "fx/insertChannels.h"
 
 #include "core/interfaceDefs.h"
 #include "core/interfaceMenuPopup.h"
@@ -41,6 +43,8 @@ static void functUndo(uint8_t state);
 static void functRedo(uint8_t state);
 
 static void functExportSelection();
+static void functFreezeInst();
+static void functFreezeTrack();
 static void functInvert();
 static void functDuplicatePattern();
 static void functExpandPattern();
@@ -201,6 +205,20 @@ void cPatternEditor::update()
 
         interfaceGlobals.refreshFileExplorer = true;
     }
+    else if (managerStatus == fmImportSamplesEnd && freezeMode)
+    {
+        newFileManager.clearStatus();
+        interfaceGlobals.refreshFileExplorer = true;
+        freezeSendsLost = false;
+        finishFreeze(static_cast<uint8_t>(firstFreeInstrumentSlotFound));
+        freezeMode = 0;
+        ip->unblockAllInputs();
+        start(0);
+        if (freezeSendsLost)
+        {
+            mtPopups.show(2, "The frozen sounds had different sends:", "reverb and delay sends not kept.");
+        }
+    }
     else if (managerStatus == fmImportSamplesEnd)
     {
         ip->unblockAllInputs();
@@ -222,6 +240,8 @@ void cPatternEditor::update()
     }
     else if (managerStatus >= fmError) // a tu wszelakie errory
     {
+        endFreezeRender();
+        freezeMode = 0;
         ip->unblockAllInputs();
         newFileManager.clearStatus();
         start(0);
@@ -1226,6 +1246,8 @@ void cPatternEditor::setKeyboardExportFunctions()
 
     ip->setButtonObj(interfaceButton0, buttonPress, functEnterKeyExport);
     ip->setButtonObj(interfaceButton1, buttonPress, functAutoNameKeyboard);
+    ip->setButtonObj(interfaceButton2, buttonPress, functFreezeInst);
+    ip->setButtonObj(interfaceButton3, buttonPress, functFreezeTrack);
     ip->setButtonObj(interfaceButton5, buttonPress, functCancelKeyboard);
     ip->setButtonObj(interfaceButton6, buttonPress, functConfirmExportLoad);
     ip->setButtonObj(interfaceButton7, buttonPress, functConfirmExport);
@@ -2136,7 +2158,7 @@ void cPatternEditor::setProjectSaveFlags()
     newFileManager.setProjectStructChanged();
 }
 
-void cPatternEditor::startExportSelection()
+bool cPatternEditor::startExportSelection()
 {
     if (PTE->saveClockConfig == 255)
     {
@@ -2151,11 +2173,15 @@ void cPatternEditor::startExportSelection()
         // PE->ip->setButtonObj(interfaceButton7, buttonPress, functExportCancel);
         // PE->ip->blockAllInputsExcept(interfaceButton7);
         PTE->ip->blockAllInputs();
+        return true;
     }
+    return false;
 }
 
 void cPatternEditor::endExportSelection()
 {
+    endFreezeRender();
+
     if (saveClockConfig > 0 && saveClockConfig < 3)
     {
         mtConfig.midi.clkIn = saveClockConfig;
@@ -2203,6 +2229,7 @@ void cPatternEditor::endExportSelection()
     }
 
     // if not import or error just end here
+    freezeMode = 0;
     ip->unblockAllInputs();
     start(0);
 }
@@ -3964,6 +3991,329 @@ void cPatternEditor::exportSelection()
     PTE->keyboardManager.activateKeyboard(PROJECT_NAME_SIZE - 1);
     PTE->showKeyboardExport();
     PTE->setKeyboardExportFunctions();
+}
+
+// ##############################################################################################
+// ###############################   CE-CC Freeze Inst / Track  #################################
+// ##############################################################################################
+
+static void functFreezeInst()
+{
+    PTE->showFreezeChoice(false);
+}
+
+static void functFreezeTrack()
+{
+    PTE->showFreezeChoice(true);
+}
+
+static void functFreezeOneShot()
+{
+    PTE->startFreeze(false);
+}
+
+static void functFreezeBeatSlice()
+{
+    PTE->startFreeze(true);
+}
+
+static void functFreezeBack()
+{
+    PTE->showKeyboardExport();
+    PTE->setKeyboardExportFunctions();
+}
+
+void cPatternEditor::showFreezeChoice(bool withInserts)
+{
+    freezeWithInserts = withInserts;
+    showFreezeChoiceLabels(withInserts);
+
+    ip->clearAllButtons();
+    ip->setButtonObj(interfaceButton2, buttonPress, functFreezeOneShot);
+    ip->setButtonObj(interfaceButton3, buttonPress, functFreezeBeatSlice);
+    ip->setButtonObj(interfaceButton5, buttonPress, functFreezeBack);
+}
+
+void cPatternEditor::startFreeze(bool beatSlice)
+{
+    if (sequencer.isSubPatternEditing())
+    {
+        mtPopups.show(2, "Freeze works in patterns only");
+        return;
+    }
+
+    sendSelection();
+    const Sequencer::strSelection& sel = sequencer.selection;
+    const uint8_t t0 = std::min(sel.firstTrack, sel.lastTrack);
+    const uint8_t t1 = std::max(sel.firstTrack, sel.lastTrack);
+    if (t1 >= kSampleTracks)
+    {
+        mtPopups.show(2, "Freeze works on sample tracks only");
+        return;
+    }
+
+    firstFreeInstrumentSlotFound = -1;
+    for (uint8_t i = 0; i < kSampleInstrumentsCount; i++)
+    {
+        if (!mtProject.instrument[i].isActive)
+        {
+            firstFreeInstrumentSlotFound = i;
+            break;
+        }
+    }
+    if (firstFreeInstrumentSlotFound < 0)
+    {
+        showFullInstrumentInBank();
+        return;
+    }
+
+    // a free file name in Export/<project>/Selection
+    FileSystem* fileSystem = TrackerImpl::getInstance()->getPlatform()->getFileSystem();
+    char path[PATCH_SIZE];
+    snprintf(path, sizeof(path), "Export/%s/Selection", newFileManager.getCurrentProjectName());
+    if (!fileSystem->exists(path))
+    {
+        fileSystem->mkdir(0, path);
+    }
+    char name[40];
+    snprintf(name, sizeof(name), "%s", keyboardManager.getName());
+    if (name[0] == 0)
+    {
+        snprintf(name, sizeof(name), "Freeze");
+    }
+    snprintf(path, sizeof(path), "Export/%s/Selection/%s.wav", newFileManager.getCurrentProjectName(), name);
+    if (fileSystem->exists(path))
+    {
+        char base[28];
+        snprintf(base, sizeof(base), "%s", name);
+        for (uint16_t cnt = 1; cnt < 10000; cnt++)
+        {
+            snprintf(name, sizeof(name), "%s_%04d", base, cnt);
+            snprintf(path, sizeof(path), "Export/%s/Selection/%s.wav", newFileManager.getCurrentProjectName(), name);
+            if (!fileSystem->exists(path))
+                break;
+        }
+    }
+    keyboardManager.fillName(name);
+
+    freezeMode = freezeWithInserts ? 2 : 1;
+    freezeBeatSlice = beatSlice;
+    freezeFirstStep = std::min(sel.firstStep, sel.lastStep);
+    freezeLastStep = std::max(sel.firstStep, sel.lastStep);
+    freezeFirstTrack = t0;
+    freezeLastTrack = t1;
+
+    // the sources: the tracks' own voices, and the synth parts their notes play (a synth sounds
+    // in its part, not in the track's voice)
+    uint16_t mask = 0;
+    Sequencer::strPattern* patt = sequencer.getPatternToUI();
+    for (uint8_t t = t0; t <= t1; t++)
+    {
+        mask |= 1u << t;
+        for (uint8_t s = freezeFirstStep; s <= freezeLastStep; s++)
+        {
+            const auto& step = patt->track[t].step[s];
+            if (step.note >= 0 && step.instrument >= SYNTH_INSTRUMENTS_START_IDX &&
+                step.instrument < SYNTH_INSTRUMENTS_START_IDX + kSynthParts)
+            {
+                mask |= 1u << (mtAudioExport::kFreezeSynthBit + step.instrument - SYNTH_INSTRUMENTS_START_IDX);
+            }
+        }
+    }
+    // Freeze Inst: every source's inserts skipped for the render
+    for (uint8_t src = 0; src < kFreezeBypassChannels; src++)
+    {
+        freezeTempBypass[src] = 0;
+        if (freezeWithInserts || !(mask & (1u << src)))
+            continue;
+        const uint8_t ch = src < kSampleTracks ? insertfx::kTrack0 + src
+                                               : insertfx::kSynth0 + src - mtAudioExport::kFreezeSynthBit;
+        for (int s = 0; s < kInsertSlots; s++)
+        {
+            if (mtInsertSlots[ch][s].type != insertfx::kOff && !mtInsertSlots[ch][s].bypass)
+            {
+                insertfx::setBypass(static_cast<insertfx::ChannelId>(ch), s, true);
+                freezeTempBypass[src] |= 1u << s;
+            }
+        }
+    }
+    freezeRenderFaderBypass = true;
+    exporter.setFreezeTracks(mask);
+    isLoadAfterSave = true;
+
+    if (!startExportSelection())
+    {
+        isLoadAfterSave = false;
+        endFreezeRender();
+        freezeMode = 0;
+        mtPopups.show(2, "Freeze could not start");
+        functFreezeBack();
+    }
+}
+
+// The render is over (or failed): the inserts skipped for it are heard again, the faders count.
+void cPatternEditor::endFreezeRender()
+{
+    for (uint8_t src = 0; src < kFreezeBypassChannels; src++)
+    {
+        const uint8_t ch = src < kSampleTracks ? insertfx::kTrack0 + src
+                                               : insertfx::kSynth0 + src - mtAudioExport::kFreezeSynthBit;
+        for (int s = 0; s < kInsertSlots; s++)
+        {
+            if (freezeTempBypass[src] & (1u << s))
+            {
+                insertfx::setBypass(static_cast<insertfx::ChannelId>(ch), s, mtInsertSlots[ch][s].bypass != 0);
+            }
+        }
+        freezeTempBypass[src] = 0;
+    }
+    freezeRenderFaderBypass = false;
+    exporter.setFreezeTracks(0);
+}
+
+// The frozen sample is in its slot: set it up and put it on the first track in place of the notes.
+void cPatternEditor::finishFreeze(uint8_t slot)
+{
+    if (slot >= kSampleInstrumentsCount || !mtProject.instrument[slot].isActive)
+        return;
+
+    newFileManager.storePatternUndoRevision();
+
+    Sequencer::strPattern* patt = sequencer.getPatternToUI();
+    strInstrument& ins = mtProject.instrument[slot];
+    const uint8_t first = freezeFirstStep;
+    const uint8_t last = freezeLastStep;
+    const uint32_t rows = last - first + 1;
+
+    // Beat Slice: a slice at each row that had a note on any of the tracks (the first row always)
+    uint8_t sliceRow[MAX_SLICE_NUMBER];
+    uint8_t slices = 0;
+    if (freezeBeatSlice)
+    {
+        for (uint8_t s = first; s <= last && slices < MAX_SLICE_NUMBER; s++)
+        {
+            bool hit = (s == first);
+            for (uint8_t t = freezeFirstTrack; t <= freezeLastTrack && !hit; t++)
+            {
+                hit = patt->track[t].step[s].note >= 0;
+            }
+            if (hit)
+            {
+                sliceRow[slices++] = s - first;
+            }
+        }
+    }
+
+    // the render already went through the headroom's halving once: double it back
+    ins.volume = mtProject.values.isHeadroomEnabled ? 63 : 50;
+
+    // The sends belong to the instrument (a synth's to its part). When every sound in the
+    // selection has the same reverb and delay sends, the new instrument gets them; when they
+    // differ it gets none, and that is said.
+    int reverb = -1, delay = -1;
+    for (uint8_t s = first; s <= last; s++)
+    {
+        for (uint8_t t = freezeFirstTrack; t <= freezeLastTrack; t++)
+        {
+            const auto& step = patt->track[t].step[s];
+            if (step.note < 0)
+                continue;
+            int r = -1, d = -1;
+            if (step.instrument < kSampleInstrumentsCount && step.instrument != slot)
+            {
+                r = mtProject.instrument[step.instrument].reverbSend;
+                d = mtProject.instrument[step.instrument].delaySend;
+            }
+            else if (step.instrument >= SYNTH_INSTRUMENTS_START_IDX &&
+                     step.instrument < SYNTH_INSTRUMENTS_START_IDX + kSynthParts)
+            {
+                const auto& part = mtProject.values.synthPart[step.instrument - SYNTH_INSTRUMENTS_START_IDX];
+                r = static_cast<int>(part.reverbSend + 0.5f);
+                d = static_cast<int>(part.delaySend + 0.5f);
+            }
+            if (r < 0)
+                continue;
+            if (reverb < 0)
+            {
+                reverb = r;
+                delay = d;
+            }
+            else if (reverb != r || delay != d)
+            {
+                freezeSendsLost = true;
+            }
+        }
+    }
+    if (reverb >= 0 && !freezeSendsLost)
+    {
+        ins.reverbSend = static_cast<uint8_t>(std::clamp(reverb, 0, 100));
+        ins.delaySend = static_cast<uint8_t>(std::clamp(delay, 0, 100));
+    }
+    else
+    {
+        ins.reverbSend = 0;
+        ins.delaySend = 0;
+    }
+    if (slices > 0)
+    {
+        ins.playMode = playModeBeatSlice;
+        ins.sliceNumber = slices;
+        ins.selectedSlice = 0;
+        for (uint8_t i = 0; i < slices; i++)
+        {
+            ins.slices[i] = static_cast<uint16_t>((uint32_t)sliceRow[i] * MAX_16BIT / rows);
+        }
+        if (mtProject.sampleMemory[slot].isStreamed)
+        {
+            voiceStreamManager.refreshInstrumentSliceCache(slot);
+        }
+    }
+
+    for (uint8_t t = freezeFirstTrack; t <= freezeLastTrack; t++)
+    {
+        for (uint8_t s = first; s <= last; s++)
+        {
+            sequencer.clearStep(&patt->track[t].step[s]);
+        }
+    }
+    auto& track = patt->track[freezeFirstTrack];
+    if (slices > 0)
+    {
+        for (uint8_t i = 0; i < slices; i++)
+        {
+            track.step[first + sliceRow[i]].note = FIRST_BEAT_SLICE_NOTE + i;
+            track.step[first + sliceRow[i]].instrument = slot;
+        }
+    }
+    else
+    {
+        track.step[first].note = 60;
+        track.step[first].instrument = slot;
+    }
+
+    // Freeze Track: the sample has the track's inserts in it, so they are bypassed (kept)
+    if (freezeMode == 2)
+    {
+        bool changed = false;
+        for (int s = 0; s < kInsertSlots; s++)
+        {
+            strInsertSlot ins2 = mtInsertSlots[freezeFirstTrack][s];
+            if (ins2.type != insertfx::kOff && !ins2.bypass)
+            {
+                ins2.bypass = 1;
+                engine.setInsertSlot(freezeFirstTrack, s, ins2);
+                changed = true;
+            }
+        }
+        if (changed)
+        {
+            newFileManager.setProjectStructChanged();
+        }
+    }
+
+    mtProject.values.lastUsedInstrument = slot;
+    newFileManager.setInstrumentStructChanged(slot);
+    newFileManager.setActualPatternStructChanged();
 }
 
 // Auto name klawiatury exportu

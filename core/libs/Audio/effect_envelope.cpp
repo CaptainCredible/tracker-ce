@@ -268,6 +268,14 @@ AUDIO_CORE_FLASH void AudioPlayMemory::envelopeNoteOn(uint8_t instr_idx, int8_t 
     envelope.wtPhase = 0;
     envelope.wtReleaseStartPhase = 0;
 
+    // CE-CC: a slice with fades crossfades with the one sounding (each channel keeps its own tail)
+    if (sliceCrossfades(instr_idx))
+    {
+        crossfadeSlice(instr_idx, note, false);
+        AudioInterrupts();
+        return;
+    }
+
     if (samplePointsSource != nullptr)
     {
         if (samplePointsSource->stackedPlay.enable)
@@ -324,6 +332,14 @@ AUDIO_CORE_FLASH void AudioPlayMemory::envelopeNoteOnForPrev(uint8_t instr_idx, 
     envelope.pressedFlag = 1;
     envelope.wtPhase = 0;
     envelope.wtReleaseStartPhase = 0;
+
+    // CE-CC: a slice with fades crossfades with the one sounding (each channel keeps its own tail)
+    if (sliceCrossfades(instr_idx))
+    {
+        crossfadeSlice(instr_idx, note, true);
+        AudioInterrupts();
+        return;
+    }
 
     if (samplePointsSource != nullptr)
     {
@@ -487,6 +503,20 @@ AUDIO_CORE_RAM void AudioPlayMemory::envelopeUpdate(audio_block_t* block)
 
     if (envelope.state == envelopePhaseIdle)
     {
+        // CE-CC: a slice tail still fading out after the new slice has ended
+        if (sliceTail[0].on || sliceTail[1].on)
+        {
+            if (!block)
+                block = allocate();
+            if (block)
+            {
+                memset(block->data, 0, AUDIO_BLOCK_SAMPLES * 2);
+                mixSliceTails(block);
+                transmit(block);
+                AudioStream::release(block);
+            }
+            return;
+        }
 #ifdef AUDIO_NULL_IS_SILENCE
         // an idle voice transmits nothing: downstream DSP, mixers and export taps treat missing blocks as silence
         if (block)
@@ -552,6 +582,7 @@ AUDIO_CORE_RAM void AudioPlayMemory::envelopeUpdate(audio_block_t* block)
                                                       envelope.state == envelopePhaseSustain && envelope.loopFlag &&
                                                         envelope.pressedFlag))
     {
+        mixSliceTails(block);
         transmit(block);
         AudioStream::release(block);
         return;
@@ -861,6 +892,7 @@ AUDIO_CORE_RAM void AudioPlayMemory::envelopeUpdate(audio_block_t* block)
             //			debugLog.addValue(envelope.state);
         }
     }
+    mixSliceTails(block);
     transmit(block);
     AudioStream::release(block);
 }

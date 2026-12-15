@@ -54,6 +54,14 @@ class mtAudioExport
     void setPreview(uint8_t songPos, uint8_t seconds);
     bool isPreview() const { return selectedMode == exportPreview; }
 
+    // CE-CC Freeze: the next selection render records these sources, summed, in place of the master
+    // (no sends, groups or master effects): bits 0-7 the sample tracks' voices, 8-10 the synth parts
+    // (a synth plays in its part, not in the track's voice), each as it leaves its inserts and pan.
+    // Cleared when the render ends. 0: an ordinary render.
+    static constexpr uint8_t kFreezeSynthBit = 8;
+    void setFreezeTracks(uint16_t mask) { freezeTracks = mask; }
+    uint16_t getFreezeTracks() const { return freezeTracks; }
+
     enum enStem
     {
         stem_tracks_start,
@@ -80,8 +88,21 @@ class mtAudioExport
         stem_totalCount,
     };
 
+    static constexpr uint8_t kFreezeSources = kFreezeSynthBit + kSynthParts;
+    static enStem freezeStem(uint8_t source)
+    {
+#ifdef FEATURE_SYNTH
+        if (source >= kFreezeSynthBit)
+            return (enStem)((int)stem_synth_1 + source - kFreezeSynthBit);
+#endif
+        return (enStem)((int)stem_tracks_start + source);
+    }
+
   private:
     FileSystem* fileSystem = nullptr;
+
+    uint16_t freezeTracks = 0;
+    void mixFreezeTracks(int16_t* block); // the frozen sources' block over the master's
 
     elapsedMillis totalExportTimer = 0;
 

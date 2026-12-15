@@ -110,11 +110,13 @@ AUDIO_CORE_FLASH void AudioPlayMemory::playBeatSlice(uint8_t instrIdx, int8_t no
         }
     }
 
+    setupSliceShape(instrIdx);
+
     playing = 1;
     AudioInterrupts();
 }
 
 AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateBeatSlice()
 {
-    return updateSingleShot();
+    return updateSliceShaped();
 }

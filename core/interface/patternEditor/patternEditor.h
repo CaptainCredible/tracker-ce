@@ -165,8 +165,24 @@ class cPatternEditor : public ModuleBase
     void playheadRecMode();
     void playheadNormalMode();
 
-    void startExportSelection();
+    bool startExportSelection();
     void endExportSelection();
+
+    // CE-CC Freeze: the selection's sample tracks rendered (Inst: their inserts skipped; Track: with
+    // them, and the first track's inserts bypassed after), loaded into the first free instrument as
+    // a one-shot or beat-sliced sample, and the selection's notes replaced by it on the first track.
+    void showFreezeChoice(bool withInserts);
+    void showFreezeChoiceLabels(bool withInserts);
+    void startFreeze(bool beatSlice);
+    void endFreezeRender();
+    void finishFreeze(uint8_t slot);
+    uint8_t freezeMode = 0; // 0 none, 1 Freeze Inst, 2 Freeze Track
+    bool freezeWithInserts = false;
+    bool freezeBeatSlice = false;
+    bool freezeSendsLost = false; // the frozen sounds had different sends: the new one has none
+    uint8_t freezeFirstStep = 0, freezeLastStep = 0, freezeFirstTrack = 0, freezeLastTrack = 0;
+    static constexpr uint8_t kFreezeBypassChannels = kSampleTracks + kSynthParts; // tracks, synth parts
+    uint8_t freezeTempBypass[kFreezeBypassChannels] = {}; // slots bypassed just for the render (bits)
 
     void showKeyboardExport();
     void showKeyboardNameEdit(const char* title, bool autoNameEnabled);

@@ -133,7 +133,12 @@ AUDIO_CORE_FLASH bool AudioPlayMemory::isZeroInPointZone(uint16_t position,
 AUDIO_CORE_RAM void AudioPlayMemory::update(void)
 {
     if (isBlockedInstrument[currentInstrIdx])
+    {
+        // CE-CC: the sample memory is changing under the slice tails
+        for (int i = 0; i < kSliceTails; i++)
+            sliceTail[i].on = false;
         return;
+    }
 
     if (envelope.state == envelopePhaseIdle && !stackedPlay.enable)
     {

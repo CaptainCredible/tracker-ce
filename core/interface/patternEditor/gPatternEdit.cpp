@@ -1345,6 +1345,10 @@ void cPatternEditor::showKeyboardExport()
 
     display.setControlText(label[0], "Enter");
     display.setControlText(label[1], "Auto Name");
+    display.setControlText(label[2], "Freeze");
+    display.setControlText2(label[2], "Inst");
+    display.setControlText(label[3], "Freeze");
+    display.setControlText2(label[3], "Track");
     display.setControlText(label[5], "Cancel");
     display.setControlText(label[6], "Render");
     display.setControlText2(label[6], "& Load");
@@ -1355,6 +1359,8 @@ void cPatternEditor::showKeyboardExport()
     display.setControlStyle2(label[7],
                              controlStyleCenterX | controlStyleCenterY | controlStyleFont3);
 
+    display.setControlValue(label[2], 1);
+    display.setControlValue(label[3], 1);
     display.setControlValue(label[6], 1);
     display.setControlValue(label[7], 1);
 
@@ -1472,6 +1478,29 @@ void cPatternEditor::showFullMemoryInBank()
     mtPopups.show(2, "There is not enough memory", "in sample bank."); // todo: podzielic
 }
 // komunikat ze nie ma wolnych instrumentow dla rendera
+// CE-CC Freeze: how the frozen sample comes back
+void cPatternEditor::showFreezeChoiceLabels(bool withInserts)
+{
+    titleBar->setTitle(withInserts ? "Freeze Track" : "Freeze Inst");
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        display.setControlText(label[i], "");
+        display.setControlText2(label[i], "");
+        display.setControlValue(label[i], 0);
+    }
+    display.setControlText(label[2], "One Shot");
+    display.setControlText(label[3], "Beat");
+    display.setControlText2(label[3], "Slice");
+    display.setControlText(label[5], "Back");
+    display.setControlValue(label[2], 1);
+    display.setControlValue(label[3], 1);
+    for (uint8_t i = 0; i < 8; i++)
+    {
+        display.refreshControl(label[i]);
+    }
+    display.synchronizeRefresh();
+}
+
 void cPatternEditor::showFullInstrumentInBank()
 {
     mtPopups.show(2, "There are not enough instruments"); // todo: podzielic

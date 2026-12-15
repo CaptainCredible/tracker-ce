@@ -776,7 +776,11 @@ struct strInstrument
     int16_t panning; // = 50;
 
     uint8_t delaySend;
-    uint8_t slicePlayThru; // 0 = stop at next slice (default), 1 = play through to sample end
+    // One byte, saved as it was: bit 0 is the old Play Thru flag, the other bits were always 0.
+    uint8_t slicePlayThru : 1; // 0 = stop at next slice (default), 1 = play through to sample end
+    uint8_t sliceFade : 3;     // CE-CC: slice fade in/out preset, 0 = off (kSliceFades in play_memory.h)
+    uint8_t sliceFit : 3;      // CE-CC: 0 off, 1-3 pitch to fill 1/16 1/8 1/4, 4-6 ping-pong loop to fill them
+    uint8_t sliceSpare : 1;
 
     uint16_t slices[MAX_SLICE_NUMBER];
     uint8_t sliceNumber;
@@ -886,6 +890,9 @@ const strInstrument defaultInstrumentParams = {
     .panning = 50,
     .delaySend = 0,
     .slicePlayThru = 0,
+    .sliceFade = 0,
+    .sliceFit = 0,
+    .sliceSpare = 0,
     .slices = {},
     .sliceNumber = 0,
     .selectedSlice = 0,

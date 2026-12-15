@@ -151,10 +151,10 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     <div>
       <h1>Tracker CE-CC for the Tracker Mini</h1>
       <p class="lede">Captain Credible's edition of Polyend's Tracker Community Edition. It adds sub-patterns, triplet grids, insert effects with LFOs and macros on every channel, the line in and two group buses, sidechain buses, punch-in effects you play live or from the pattern, animated effect screens, a smarter song page and direct MIDI control of the synths, and keeps your projects openable on stock CE.</p>
-      <a class="dl" href="downloads/TrackerMini_CE-CC_1.1.82b.zip" download>Download 1.1.82b <small>firmware + System folder, .zip</small></a>
+      <a class="dl" href="downloads/TrackerMini_CE-CC_1.1.88b.zip" download>Download 1.1.88b <small>firmware + System folder, .zip</small></a>
     </div>
     <div class="facts">
-      <div class="fact"><b>1.1.82b</b><span>firmware version</span></div>
+      <div class="fact"><b>1.1.88b</b><span>firmware version</span></div>
       <div class="fact"><b>Mini only</b><span>built for the Tracker Mini</span></div>
       <div class="fact"><b>CE compatible</b><span>projects open on stock CE</span></div>
     </div>
@@ -177,21 +177,23 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     <li><a href="#song"><b>A smarter song page:</b></a> colour-fingerprinted blocks, lengths, safe copy and paste.</li>
     <li><a href="#song"><b>Song previews</b></a> in the file browser.</li>
     <li><kbd>Shift</kbd> + <b>centre</b> in the pattern editor jumps from a note to its instrument, and from a Q FX to its <a href="#subpatterns">sub-pattern</a>.</li>
+    <li><a href="#slices"><b>Slice fades and crossfades</b></a>, slices fitted to the tempo, and <b>BPM Repitch</b> and <b>BPM Stretch</b> in the sample editor.</li>
+    <li><a href="#freeze"><b>Freeze Inst and Freeze Track</b></a>: a selection rendered into a new instrument, as one shot or beat slices, in place of its notes.</li>
     <li><a href="#midi"><b>Direct MIDI control</b></a> of the three synths on channels 10–12.</li>
     <li><a href="#install"><b>Projects stay compatible</b></a> with stock CE.</li>
   </ul>
 </div></section>
 
 <nav class="nav" aria-label="Sections"><div class="scroll">
-  <a href="#install">Install</a><a href="#subpatterns">Sub-patterns</a><a href="#triplets">Triplet grid</a><a href="#inserts">Insert effects</a><a href="#lfo">LFO</a><a href="#macros">Macros</a><a href="#groups">Groups</a><a href="#sidechain">Sidechain</a><a href="#punch">Punch-in effects</a><a href="#animations">Animations</a><a href="#linein">Line in</a><a href="#song">Song page</a><a href="#midi">Synth MIDI</a><a href="#fixes">Fixes</a><a href="#base">Tracker CE features</a><a href="#credits">Credits</a>
+  <a href="#install">Install</a><a href="#subpatterns">Sub-patterns</a><a href="#triplets">Triplet grid</a><a href="#inserts">Insert effects</a><a href="#lfo">LFO</a><a href="#macros">Macros</a><a href="#groups">Groups</a><a href="#sidechain">Sidechain</a><a href="#punch">Punch-in effects</a><a href="#animations">Animations</a><a href="#linein">Line in</a><a href="#song">Song page</a><a href="#slices">Slices and tempo</a><a href="#freeze">Freeze</a><a href="#midi">Synth MIDI</a><a href="#fixes">Fixes</a><a href="#base">Tracker CE features</a><a href="#credits">Credits</a>
 </div></nav>
 
 <section id="install" class="band"><div class="wrap cols">
   <div>
     <h2>Install and compatibility</h2>
     <ol class="steps">
-      <li><a href="downloads/TrackerMini_CE-CC_1.1.82b.zip" download>Download the zip</a> and unzip it. It holds a <code>Firmware</code> and a <code>System</code> folder.</li>
-      <li>Copy <code>TrackerMini_CE-CC_1.1.82b.ptf</code> to the <code>/Firmware/</code> folder of the Mini's SD card. Keep only one <code>.ptf</code> file there.</li>
+      <li><a href="downloads/TrackerMini_CE-CC_1.1.88b.zip" download>Download the zip</a> and unzip it. It holds a <code>Firmware</code> and a <code>System</code> folder.</li>
+      <li>Copy <code>TrackerMini_CE-CC_1.1.88b.ptf</code> to the <code>/Firmware/</code> folder of the Mini's SD card. Keep only one <code>.ptf</code> file there.</li>
       <li>Copy what is inside the zip's <code>System</code> folder into <code>/System/</code> on the card, replacing files with the same names. Don't replace the whole folder: your own snapshots and files there would go. It holds the synth engines, effects and the help text for the new FX.</li>
       <li>Update the firmware the usual way for Tracker firmware. If a build ever fails to boot, the Tracker's recovery mode can flash a stable <code>.ptf</code> from the card.</li>
     </ol>
@@ -560,6 +562,64 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   </div>
 </div></section>
 
+<section id="slices" class="band"><div class="wrap">
+  <h2>Slices and tempo</h2>
+  <div class="cols">
+    <div>
+      <h3 style="margin-top:0">Fade</h3>
+      <p>On a Slice or Beat Slice instrument, press <b>More</b> on the Sample Playback page. <b>Fade</b> sets a fade in and a fade out for every slice, so slices start and end without clicks and you don't need the volume envelope for that.</p>
+      <ul class="plain">
+        <li>The fade out looks ahead: it starts so the slice is silent just as it reaches its end, at whatever pitch it plays.</li>
+        <li>The fade in is always the sharper one: <b>0.5/5ms</b>, <b>1/10ms</b>, <b>2/20ms</b>, <b>3/40ms</b>, <b>5/60ms</b>, <b>10/100ms</b> and <b>20/200ms</b> (in/out).</li>
+        <li>A slice that starts while another one still sounds on the track crossfades with it. The new slice comes in over its fade in, and the old one goes on under it, fading out over the fade out.</li>
+      </ul>
+      <p>With <b>Fade</b> off, slices behave as they always have. A slice from a sample too big for memory (one that streams from the card) gets the fades but cuts the old slice instead of crossfading.</p>
+    </div>
+    <div>
+      <h3 style="margin-top:0">End: fit slices to the tempo</h3>
+      <p><b>End</b>, next to Fade, replaces Play Thru. <b>Cut</b> stops at the next slice and <b>Play Thru</b> plays on to the end of the sample, as before. The other six fit each slice to the grid at the current tempo, as if its slice points had been moved to the nearest 1/16, 1/8 or 1/4 note:</p>
+      <ul class="plain">
+        <li><b>P-fit 16th</b>, <b>P-fit 8th</b>, <b>P-fit 4th</b> (pitch fit): the slice plays faster or slower, so it lasts exactly the nearest whole number of 16ths, 8ths or quarters (at least one) and reaches the next slice on the beat. Its pitch moves with it, at most two octaves either way.</li>
+        <li><b>Rev 16th</b>, <b>Rev 8th</b>, <b>Rev 4th</b> (reverse loop): the slice keeps its pitch; if it reaches its end before that length is filled, it plays backwards from the end, then forwards again from the start (a ping-pong loop), until the length is filled, then fades out. A slice longer than the length is cut there with a fade.</li>
+      </ul>
+      <p>The tempo is read when the slice starts. The note you play still changes the pitch on top.</p>
+      <h3>BPM Repitch and BPM Stretch</h3>
+      <p>Two effects in the sample editor take the selection from one tempo to another. Set <b>In BPM</b> to the tempo the sample was played at and <b>Out BPM</b> to the one you want. When you open the editor, In BPM is a guess from the sample's length (a whole number of bars in 4/4 between 85 and 170 BPM), and Out BPM is the project's tempo.</p>
+      <ul class="plain">
+        <li><b>BPM Repitch</b> speeds the sample up or slows it down, and the pitch follows, like a turntable.</li>
+        <li><b>BPM Stretch</b> keeps the pitch and changes the length, with the same engine as Timestretch.</li>
+      </ul>
+      <p>Select one slice's part of the sample to fit just that slice.</p>
+    </div>
+  </div>
+</div></section>
+
+<section id="freeze"><div class="wrap cols">
+  <div>
+    <h2>Freeze a selection</h2>
+    <p>Freeze turns part of a pattern into one sample and plays that instead. Select some steps on one or more sample tracks, then go to the second page of the pattern editor's buttons and press <b>Render Selection</b>. On the naming screen, press:</p>
+    <ul class="plain">
+      <li><b>Freeze Inst</b> to render without the tracks' insert effects. The inserts stay on and process the frozen sample live.</li>
+      <li><b>Freeze Track</b> to render with the inserts. Afterwards the first track's inserts are bypassed (their settings are kept), so the sample isn't processed twice. That applies to the whole track, in every pattern.</li>
+    </ul>
+    <p>Then choose how the sample comes back:</p>
+    <ul class="plain">
+      <li><b>One Shot</b>: one note at the top of the selection plays the whole render.</li>
+      <li><b>Beat Slice</b>: a slice starts at every row that had a note (up to 48), and each of those rows plays its slice, so the part sounds the same and you can rearrange the slices.</li>
+    </ul>
+  </div>
+  <div>
+    <h3 style="margin-top:0">What happens</h3>
+    <ul class="plain">
+      <li>The render goes into the first free instrument slot, and is also saved as a WAV in <b>Export/&lt;project&gt;/Selection</b>.</li>
+      <li>All the selected steps are cleared, on every selected track, and the new notes go on the first selected track. <b>Undo</b> brings the old steps back (the new instrument stays).</li>
+      <li>The render is the tracks' own sound, after their inserts and the instruments' volume and pan, without the track faders, the reverb and delay, groups or master effects. Those still apply live. If every sound in the selection has the same reverb and delay sends (one synth part, one sample instrument, or several set alike), the new instrument gets them; if they differ, it gets none and a message says so.</li>
+      <li>Synth notes on the selected tracks are frozen too: the synth parts they play are rendered with their own volume, pan and (Freeze Track) inserts.</li>
+      <li>Freeze works on sample tracks only, needs a free instrument slot and enough sample memory, and doesn't work inside a sub-pattern.</li>
+    </ul>
+  </div>
+</div></section>
+
 <section id="midi" class="band"><div class="wrap cols">
   <div>
     <h2>Direct MIDI control of the synths</h2>
@@ -604,7 +664,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     <div><b>Wavetable envelopes and LFOs</b>128 factory and 128 user shapes on seven instrument parameters, plus the <code>w</code> and <code>y</code> step FX.</div>
     <div><b>Micro-move and volume columns</b>Dedicated <code>m</code> and <code>V</code> per step, so both FX slots stay free. Press <kbd>Note</kbd> on the note column to switch views.</div>
     <div><b>SD streaming</b>Samples of 256 KB and up keep only their attack in RAM and stream the rest from the card.</div>
-    <div><b>Play Thru slices</b>Slice and Beat Slice instruments can play on through the following slices.</div>
+    <div><b>Play Thru slices</b>Slice and Beat Slice instruments can play on through the following slices (now <b>End: Play Thru</b>, see <a href="#slices">Slices and tempo</a>).</div>
     <div><b>Granular length</b>Automatable grain length and the <code>z</code> step FX.</div>
     <div><b>More chance conditions</b>Group, cycle and conditional modes on the <code>C</code> FX.</div>
     <div><b>Themes and fonts</b>Custom themes from <code>/Themes/*.json</code> and fonts from <code>/Fonts/*.ptfont</code>.</div>
@@ -627,7 +687,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   </div>
 </div></section>
 
-<footer><div class="wrap">Tracker CE-CC 1.1.82b manual. The song screen above is a drawing, with example patterns; the animations are rendered from the firmware's own drawing code.</div></footer>
+<footer><div class="wrap">Tracker CE-CC 1.1.88b manual. The song screen above is a drawing, with example patterns; the animations are rendered from the firmware's own drawing code.</div></footer>
 
 <script>
 {
@@ -842,7 +902,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   const bw = 56, sp = 4, bh = 23, x0 = 5, y0 = 64;
   let out = `<rect width="800" height="480" fill="#0a0a0a"/>`;
   out += `<rect width="800" height="26" fill="#161718"/><text x="12" y="18" fill="#f2f2f2" font-size="15" font-family="Barlow,sans-serif" font-weight="600">Song</text>`;
-  out += `<text x="788" y="18" fill="#9a9da1" font-size="13" text-anchor="end" font-family="Barlow,sans-serif">CE-CC 1.1.82b</text>`;
+  out += `<text x="788" y="18" fill="#9a9da1" font-size="13" text-anchor="end" font-family="Barlow,sans-serif">CE-CC 1.1.88b</text>`;
   for (let t = 0; t < 8; t++) out += `<text x="${x0 + t * (bw + sp) + bw / 2}" y="52" fill="#9a9da1" font-size="13" text-anchor="middle" font-family="Barlow,sans-serif">Track ${t + 1}</text>`;
   playlist.forEach((p, r) => {
     const y = y0 + r * (bh + sp);

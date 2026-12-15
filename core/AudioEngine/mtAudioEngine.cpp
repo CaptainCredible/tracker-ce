@@ -1944,9 +1944,12 @@ AUDIO_CORE_RAM void playerEngine ::modPanning(int16_t value)
     panningAmplifierPtr[(int)MixerAndFxChannelType::kRight]->gain(gainR);
 }
 
+bool freezeRenderFaderBypass = false;
+
 AUDIO_CORE_RAM void playerEngine::modVolume(float value)
 {
-    float gain = mtProject.values.dryMixMute
+    float gain = freezeRenderFaderBypass ? value
+                 : mtProject.values.dryMixMute
                    ? AMP_MUTED
                    : value * mixAmpLogValues[mtProject.values.trackVolume[nChannel]] *
                        mixAmpLogValues[mtProject.values.dryMixVolume];

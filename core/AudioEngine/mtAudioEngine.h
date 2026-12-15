@@ -840,6 +840,9 @@ class playerEngine
 };
 
 extern audioEngine engine;
+// CE-CC Freeze: while a freeze renders, a voice's level leaves out the track fader and the dry mix
+// (the frozen sample plays back on the track, through them again).
+extern bool freezeRenderFaderBypass;
 
 // CE-CC: the song's position and tempo for tempo-synced inserts (fx/songClock); once a block, live
 // and in an offline render.

@@ -17,7 +17,8 @@ char* const effectNamesLabels[editorEffectMax] = {
     (char*)"Limiter",          (char*)"Compressor",
     (char*)"WT Smoother",      (char*)"Timestretch Beat",
     (char*)"Timestretch Note", (char*)"Fade In",
-    (char*)"Fade Out",         (char*)"Modular"
+    (char*)"Fade Out",         (char*)"BPM Repitch",
+    (char*)"BPM Stretch",      (char*)"Modular"
 };
 
 struct strEffectDisplayParams
@@ -151,6 +152,22 @@ const strEffectDisplayConstantParams effectDisplayConstantParams[editorEffectMax
       timestretchNoteParams::displayType },
     {}, // fade in  -  brak drugiego ekranu
     {}, // fade out - brak drugiego ekranu
+    { 2,
+      bpmParams::labelText,
+      bpmParams::upConstrain,
+      bpmParams::downConstrain,
+      bpmParams::changeStep,
+      bpmParams::displayMult,
+      bpmParams::afterValueText,
+      bpmParams::displayType }, // bpm repitch
+    { 2,
+      bpmParams::labelText,
+      bpmParams::upConstrain,
+      bpmParams::downConstrain,
+      bpmParams::changeStep,
+      bpmParams::displayMult,
+      bpmParams::afterValueText,
+      bpmParams::displayType }, // bpm stretch
     {}  // modular - dynamiczne parametry
 };
 
@@ -172,6 +189,8 @@ const strEffectDefaultParams effectDefaultParamsTable[editorEffectMax] = {
     { { 0.0f, 100.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f } },      // timestretch note
     {}, // fade in - brak drugiego ekranu
     {}, // fade out - brak drugiego ekranu
+    {}, // bpm repitch: 0 = guessed / the project's tempo
+    {}, // bpm stretch
     {}  // modular
 };
 

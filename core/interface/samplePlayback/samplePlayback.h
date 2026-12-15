@@ -91,6 +91,7 @@ class cSamplePlayback : public ModuleBase
     void showSlicesAdjustValue();
     void showSlicesEqualNumberValue();
     void showSlicesPlayThruValue();
+    void showSlicesFadeValue();
 
     void onEndTrackDisplay();
     void clearDisplayedTrack();
@@ -121,6 +122,7 @@ class cSamplePlayback : public ModuleBase
 
     void modEqualSliceNumber(int16_t val);
     void modSlicePlayThru(int16_t val);
+    void modSliceFade(int16_t val);
     bool slice2ndScreenActive();
 
     void setDefault(uint8_t pos);

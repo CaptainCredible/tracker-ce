@@ -1,6 +1,7 @@
 #include "mtSampleEditorEngine.h"
 #include "mtEffect.h"
 #include "mtEffectAmplifier.h"
+#include "mtEffectBpm.h"
 #include "mtEffectBitcrusher.h"
 #include "mtEffectChorus.h"
 #include "mtEffectCompresor.h"
@@ -35,6 +36,8 @@ mtEffect* sampleEditorEffect[editorEffectMax] = { &sampleEditorNormalizer,
                                                   &sampleEditorTimestretchNote,
                                                   &sampleEditorFadeIn,
                                                   &sampleEditorFadeOut,
+                                                  &sampleEditorBpmRepitch,
+                                                  &sampleEditorBpmStretch,
                                                   &sampleEditorModular };
 
 //******************************DELAY
@@ -95,6 +98,18 @@ float changeStep[4] = { 1.0f, 1.0f, 0.01f, 1.0f };
 float displayMult[4] = { 1.0f, 1.0f, 1.0f, 0.25f };
 const char* const afterValueText[4] = { " BPM", nullptr, nullptr, nullptr };
 const char displayType[4] = { 'd', 'd', 'f', 'f' };
+}
+
+// CE-CC: a 0 is a guess from the sample's length (in) and the project's tempo (out), see mtEffectBpm
+namespace bpmParams
+{
+const char* const labelText[2] = { (const char* const)"In BPM", (const char* const)"Out BPM" };
+float upConstrain[2] = { 400.0f, 400.0f };
+float downConstrain[2] = { 20.0f, 20.0f };
+float changeStep[2] = { 0.5f, 0.5f };
+float displayMult[2] = { 1.0f, 1.0f };
+const char* const afterValueText[2] = { " BPM", " BPM" };
+const char displayType[2] = { 'f', 'f' };
 }
 
 namespace timestretchNoteParams

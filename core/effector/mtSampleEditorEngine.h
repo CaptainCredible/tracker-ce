@@ -21,6 +21,8 @@ enum enSampleEditorEffect
     editorEffectTimestretchNote,
     editorEffectFadeIn,
     editorEffectFadeOut,
+    editorEffectBpmRepitch, // CE-CC
+    editorEffectBpmStretch, // CE-CC
     editorEffectModular,
 
     //**********************//
@@ -150,6 +152,17 @@ extern const char displayType[4];
 }
 
 namespace wavetableSmootherParams
+{
+extern const char* const labelText[2];
+extern float upConstrain[2];
+extern float downConstrain[2];
+extern float changeStep[2];
+extern float displayMult[2];
+extern const char* const afterValueText[2];
+extern const char displayType[2];
+}
+
+namespace bpmParams // CE-CC: BPM Repitch and BPM Stretch
 {
 extern const char* const labelText[2];
 extern float upConstrain[2];

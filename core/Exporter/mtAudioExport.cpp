@@ -48,6 +48,7 @@ __NOINIT(EXTERNAL_RAM) static char stemsRawPath[PATCH_SIZE];
 
 mtAudioExport exporter;
 
+
 FileSystem::FileHandle rawStemsFile;
 FileSystem::FileHandle wavStemsFile;
 
@@ -151,6 +152,8 @@ void mtAudioExport::callBackExternalSettings()
                      (mtAudioExport::enStem)(mtAudioExport::enStem::stem_tracks_start + tr))
           ->end();
     }
+
+    freezeTracks = 0;
 
     AudioStream::renderMode = 0;
     AudioPlayMemory::initNotesLookup(true);
@@ -263,6 +266,16 @@ void mtAudioExport::start(const char* path, uint8_t mode)
         engine.getExportQueues()
           ->getQueue(ExportQueues::ExportChannels::kRight, (mtAudioExport::enStem)(stemIdx))
           ->begin();
+    }
+
+    for (uint8_t t = 0; t < kFreezeSources; t++)
+    {
+        if (freezeTracks & (1u << t))
+        {
+            const auto stem = freezeStem(t);
+            engine.getExportQueues()->getQueue(ExportQueues::ExportChannels::kLeft, stem)->begin();
+            engine.getExportQueues()->getQueue(ExportQueues::ExportChannels::kRight, stem)->begin();
+        }
     }
 
     if (!exportOnlyMaster())
@@ -664,6 +677,10 @@ void mtAudioExport::handleStem(uint8_t idx)
             writeBuff[a * 2] = *(srcL + a);
             writeBuff[a * 2 + 1] = *(srcR + a);
         }
+        if (freezeTracks && idx == stem_master)
+        {
+            mixFreezeTracks(writeBuff);
+        }
 
         bufferedBlocks[idx]++;
 
@@ -747,6 +764,10 @@ void mtAudioExport::handleStem(uint8_t idx)
             writeBuff = renderBuffer[idx][bufferedBlocks[idx]];
 
         memset(writeBuff, 0, sizeofAudioBlock);
+        if (freezeTracks && idx == stem_master)
+        {
+            mixFreezeTracks(writeBuff);
+        }
 
         bufferedBlocks[idx]++;
 
@@ -773,6 +794,37 @@ void mtAudioExport::handleStem(uint8_t idx)
             finishRender();
         }
     }
+}
+
+// CE-CC Freeze: the block becomes the sum of the frozen tracks' blocks (interleaved stereo). A track
+// that sent nothing this cycle adds silence, as handleStem does for a stem.
+void mtAudioExport::mixFreezeTracks(int16_t* block)
+{
+    int32_t sum[2 * AUDIO_BLOCK_SAMPLES] = {};
+    for (uint8_t t = 0; t < kFreezeSources; t++)
+    {
+        if (!(freezeTracks & (1u << t)))
+            continue;
+        const auto stem = freezeStem(t);
+        AudioRecordQueue* qL = engine.getExportQueues()->getQueue(ExportQueues::ExportChannels::kLeft, stem);
+        AudioRecordQueue* qR = engine.getExportQueues()->getQueue(ExportQueues::ExportChannels::kRight, stem);
+        if (qL->available())
+        {
+            const int16_t* l = qL->readBuffer();
+            for (int a = 0; a < AUDIO_BLOCK_SAMPLES; a++)
+                sum[a * 2] += l[a];
+            qL->freeBuffer();
+        }
+        if (qR->available())
+        {
+            const int16_t* r = qR->readBuffer();
+            for (int a = 0; a < AUDIO_BLOCK_SAMPLES; a++)
+                sum[a * 2 + 1] += r[a];
+            qR->freeBuffer();
+        }
+    }
+    for (int a = 0; a < 2 * AUDIO_BLOCK_SAMPLES; a++)
+        block[a] = (int16_t)std::clamp<int32_t>(sum[a], -32768, 32767);
 }
 
 void mtAudioExport::updateRender()

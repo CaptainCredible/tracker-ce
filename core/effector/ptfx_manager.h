@@ -6,7 +6,7 @@
 #include "tracker_plugin.h"
 #include <stdint.h>
 
-static constexpr uint16_t kBuiltInEffectsCount = 17;
+static constexpr uint16_t kBuiltInEffectsCount = 19; // every effect before Modular
 
 struct PtfxEntry
 {
