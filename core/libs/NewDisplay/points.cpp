@@ -89,6 +89,25 @@ void cPoints::update()
     }
 
     API_SAVE_CONTEXT();
+
+    // CE-CC: the fade ramps, under the points
+    API_COLOR(colors[2]);
+    API_LINE_WIDTH(16);
+    for (const auto& r : points->fadeRamp)
+    {
+        if (r.x0 < 0)
+            continue;
+        API_BEGIN(LINES);
+        API_VERTEX2F(posX + r.x0, posY + height - (r.g0 * height) / 1000);
+        API_VERTEX2F(posX + r.x1, posY + height - (r.g1 * height) / 1000);
+        API_END();
+    }
+    if (points->pointsType == kPointsFadesOnly)
+    {
+        API_RESTORE_CONTEXT();
+        return;
+    }
+
     API_COLOR(colors[0]);
 
     if (points->pointsType == 0)

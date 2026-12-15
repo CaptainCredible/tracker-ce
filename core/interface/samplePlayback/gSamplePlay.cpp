@@ -152,6 +152,7 @@ void cSamplePlayback::showDefaultScreen()
     display.setControlData(label[6], &labelArrow);
     display.setAddControlStyle(label[6], controlStyleShowBitmap | controlStyleCenterY);
     display.setRemoveControlStyle(label[5], controlStyleSpecialFx2);
+    display.setRemoveControlStyle(label[0], controlStyleSpecialFx2);
 
     display.setControlText(label[6], "Play Mode");
     display.setControlHide(label[7]);
@@ -178,7 +179,9 @@ void cSamplePlayback::showDefaultScreen()
         if ((editorInstrument->playMode == playModeSlice) ||
             (editorInstrument->playMode == playModeBeatSlice))
         {
-            display.setControlHide(pointsControl);
+            processPoints(); // CE-CC: fades only, over the slice markers
+            display.setControlShow(pointsControl);
+            display.refreshControl(pointsControl);
             display.setControlHide(granularCursor);
             display.setControlShow(slicePointsControl);
             display.refreshControl(slicePointsControl);
@@ -190,7 +193,29 @@ void cSamplePlayback::showDefaultScreen()
             // processWavetableCursor(editorInstrument->wavetableCurrentWindow);
             hideWavetablePositionCursor();
 
-            if (!sliceScreenMode2)
+            labelDataMore.dotIndicator.count = 3;
+            if (fadePage)
+            {
+                labelDataMore.dotIndicator.current = 2;
+
+                display.setControlText(label[0], "End");
+                display.setControlText(label[1], "Fade In");
+                display.setControlText(label[2], "Fade Out");
+                display.setControlText(label[3], "");
+                display.setControlText(label[4], "Zoom");
+                display.setControlText(label[5], "More");
+
+                showSlicesPlayThruValue();
+                showFadeValues();
+                showZoomValue();
+
+                if (selectedPlace != 0 && selectedPlace != 1 && selectedPlace != 2 &&
+                    selectedPlace != 4 && selectedPlace != 6)
+                {
+                    selectedPlace = 1;
+                }
+            }
+            else if (!sliceScreenMode2)
             {
                 labelDataMore.dotIndicator.current = 0;
 
@@ -215,8 +240,8 @@ void cSamplePlayback::showDefaultScreen()
                 display.setControlText(label[0], "Slice");
                 display.setControlText(label[1], "Slice");
                 display.setControlText(label[2], "No of Slices");
-                display.setControlText(label[3], "End");
-                display.setControlText(label[4], "Fade");
+                display.setControlText(label[3], "");
+                display.setControlText(label[4], "");
                 display.setControlText(label[5], "More");
 
                 display.setControlText2(label[0], "Auto");
@@ -230,10 +255,8 @@ void cSamplePlayback::showDefaultScreen()
                 display.setControlColors(label[1], display.getTheme().activeButtonLabelsColors);
 
                 showSlicesEqualNumberValue();
-                showSlicesPlayThruValue();
-                showSlicesFadeValue();
 
-                if (selectedPlace != 2 && selectedPlace != 3 && selectedPlace != 4)
+                if (selectedPlace != 2 && selectedPlace != 6)
                 {
                     selectedPlace = 2;
                 }
@@ -271,35 +294,72 @@ void cSamplePlayback::showDefaultScreen()
             display.setControlHide(granularCursor);
             display.refreshControl(granularCursor);
 
-            display.setControlText(label[0], "Preview");
-            display.setControlText(label[1], "Start");
-            display.setControlText(label[2], "");
-            display.setControlText(label[3], "");
-            display.setControlText(label[4], "End");
-            display.setControlText(label[5], "Zoom");
+            // CE-CC: More (in place of Preview) turns to the Fades page
+            const bool withFades = sliceshape::hasFades(editorInstrument->playMode);
+            if (!withFades)
+            {
+                fadePage = false;
+                display.setControlText(label[0], "Preview");
+                display.setControlText2(label[0], "-");
+            }
+            else
+            {
+                labelDataMore.dotIndicator.count = 2;
+                labelDataMore.dotIndicator.current = fadePage ? 1 : 0;
+                display.setAddControlStyle(label[0], controlStyleSpecialFx2);
+                display.setControlData(label[0], &labelDataMore);
+                display.setControlColors(label[0], display.getTheme().moreButtonColors);
+                display.setControlText(label[0], "More");
+            }
 
             display.setControlShow(pointsControl);
             display.refreshControl(pointsControl);
 
-            if ((editorInstrument->playMode == playModeSingleShot) ||
-                (editorInstrument->playMode == playModeWavetable))
+            if (fadePage)
             {
-                hideLoopPoints();
+                display.setControlText(label[1], "Fade In");
+                display.setControlText(label[2], "Fade Out");
+                display.setControlText(label[3], "");
+                display.setControlText(label[4], "");
+                display.setControlText(label[5], "Zoom");
+                showFadeValues();
+                showZoomValue();
+                if (selectedPlace != 1 && selectedPlace != 2 && selectedPlace != 5 &&
+                    selectedPlace != 6)
+                {
+                    selectedPlace = 1;
+                }
             }
             else
             {
-                showLoopPoints();
-            }
+                display.setControlText(label[1], "Start");
+                display.setControlText(label[2], "");
+                display.setControlText(label[3], "");
+                display.setControlText(label[4], "End");
+                display.setControlText(label[5], "Zoom");
 
-            showStartPointValue();
-            showEndPointValue();
-            showLoopPoint1Value();
-            showLoopPoint2Value();
-            showZoomValue();
+                if ((editorInstrument->playMode == playModeSingleShot) ||
+                    (editorInstrument->playMode == playModeWavetable))
+                {
+                    hideLoopPoints();
+                }
+                else
+                {
+                    showLoopPoints();
+                }
+
+                showStartPointValue();
+                showEndPointValue();
+                showLoopPoint1Value();
+                showLoopPoint2Value();
+                showZoomValue();
+                if (selectedPlace == 0 && withFades)
+                {
+                    selectedPlace = 1;
+                }
+            }
             processWavetableCursor(editorInstrument->wavetableCurrentWindow);
             hideWavetablePositionCursor();
-
-            display.setControlText2(label[0], "-");
         }
     }
     else
@@ -717,20 +777,27 @@ void cSamplePlayback::showSlicesEqualNumberValue()
     display.refreshControl(label[2]);
 }
 
+// CE-CC: on the Fades page, End is the first place
 void cSamplePlayback::showSlicesPlayThruValue()
 {
     display.setControlText2(
-      label[3],
+      label[0],
       sliceshape::kEndNames[sliceshape::endOf(editorInstrument->slicePlayThru, editorInstrument->sliceFit)]);
-    display.setControlShow(label[3]);
-    display.refreshControl(label[3]);
+    display.setControlShow(label[0]);
+    display.refreshControl(label[0]);
 }
 
-void cSamplePlayback::showSlicesFadeValue()
+void cSamplePlayback::showFadeValues()
 {
-    display.setControlText2(label[4], sliceshape::kFadeNames[editorInstrument->sliceFade]);
-    display.setControlShow(label[4]);
-    display.refreshControl(label[4]);
+    sliceshape::fadeText(fadeInText, sizeof(fadeInText), sliceshape::fadeInStep(*editorInstrument));
+    sliceshape::fadeText(fadeOutText, sizeof(fadeOutText), sliceshape::fadeOutStep(*editorInstrument));
+    display.setControlText2(label[1], fadeInText);
+    display.setControlText2(label[2], fadeOutText);
+    for (int i = 1; i <= 2; i++)
+    {
+        display.setControlShow(label[i]);
+        display.refreshControl(label[i]);
+    }
 }
 
 //==============================================================================================================

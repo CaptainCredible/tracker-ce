@@ -806,6 +806,26 @@ per 40 ms) all start on the full splash and the rainbow grows from zero as the b
   interpolation; Stretch is the Timestretch SOLA with a 1/16 at the in tempo as granule. The effector
   files are CRLF.
 
+## Fades for all sample modes, Fades page (1.1.89)
+
+- Storage: fade in/out steps (0..30 into `sliceshape::kFadeMs`, Off/1 ms..2 s) in the unused
+  `strInstrument::name[0]`/`name[1]`, with `name[2] == 'F'` as the magic (`name[3]` is upstream's
+  stream flag). Without the magic, the 1.1.83-88 `sliceFade` preset maps through `kLegacyIn/Out`;
+  `setFades` clears `sliceFade`. New instruments are zeroed, so fades are off. No layout change.
+- Audio: `setupSliceShape` also runs in playSingleShot/playLoopForward (the loop-forward entry covers
+  backward/pingpong). Single shot goes through `updateSliceShaped`; loops through
+  `shapeLoopBlock(updateLoopX())`, fade in only (`SliceShape::endless`). The crossfade tail works in
+  every `hasFades` mode (needs fade out > 0), flipping direction for a loop moving backwards.
+  Previews (`playForPrev`) set `sliceShape.on = false`. Granular and wavetable: no fades.
+- UI: `cSamplePlayback::fadePage`. One shot/loops: label 0 Preview -> More (2 dots), Fades page =
+  places 1 Fade In, 2 Fade Out, 5 Zoom. Slices: More cycles page 1 -> page 2 (End/Fade removed) ->
+  Fades page (0 End, 1 Fade In, 2 Fade Out, 4 Zoom). Input intercepts at the top of the handlers
+  (`fadePageButton/Change/Move`); Play Mode (6) falls through. Reset on a play mode change.
+- Display: `strTrackerPoints::fadeRamp[2]` (x in 0..599, gain 0..1000), drawn first in
+  `cPoints::update` (CRLF files). `pointsType == kPointsFadesOnly` (slice modes) draws only the
+  ramps; the points control is shown over the slice markers. `processFadeMarks` places them at
+  native pitch (ms x 44.1), clipped to the zoom.
+
 ## Freeze Inst / Freeze Track (1.1.84)
 
 - On the Render Selection naming screen: buttons 2/3 = Freeze Inst / Freeze Track, then 2/3 = One Shot / Beat

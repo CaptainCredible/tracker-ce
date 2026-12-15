@@ -481,8 +481,9 @@ class AudioPlayMemory : public AudioStream
     {
         bool on;
         bool loop;        // fit by ping-pong: read holds the playhead
-        uint16_t fadeIn;  // output samples, 0 = none
-        uint16_t fadeOut; // output samples, 0 = none
+        bool endless;     // a loop mode: no end to fade out to (fadeOut is only the crossfade's)
+        uint32_t fadeIn;  // output samples, 0 = none
+        uint32_t fadeOut; // output samples, 0 = none
         uint32_t age;     // output samples since the start
         uint32_t total;   // output samples the slice lasts, 0 = to its end
         float pitchMul;   // fit by pitch, on top of the note
@@ -505,6 +506,8 @@ class AudioPlayMemory : public AudioStream
     void startSliceTail(uint8_t instrIdx);
     void crossfadeSlice(uint8_t instrIdx, int8_t note, bool isPrev);
     audio_block_t* updateSliceShaped();
+    audio_block_t* shapeLoopBlock(audio_block_t* block); // a loop mode's fade in
+    void applyShapeGain(audio_block_t* block, float rem, uint32_t age);
     void mixSliceTails(audio_block_t* block);
 
     uint8_t tuneForceFlag;

@@ -114,6 +114,8 @@ AUDIO_CORE_FLASH void AudioPlayMemory::playLoopForward(uint8_t instrIdx, int8_t 
                                         pitchControl);
     }
 
+    setupSliceShape(instrIdx); // CE-CC: the fades
+
     playing = 1;
     //	__enable_irq();
     AudioInterrupts();

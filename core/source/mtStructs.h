@@ -732,7 +732,7 @@ struct strInstrument
 
     } sample;
 
-    char name[4];
+    char name[4]; // CE-CC: name[0..2] hold the fade in/out (sliceShape.h), name[3] the stream preference
 
     static constexpr char kStreamPrefMagic = 'S';
     bool isStreamPreferred() const { return name[3] == kStreamPrefMagic; }
@@ -778,7 +778,8 @@ struct strInstrument
     uint8_t delaySend;
     // One byte, saved as it was: bit 0 is the old Play Thru flag, the other bits were always 0.
     uint8_t slicePlayThru : 1; // 0 = stop at next slice (default), 1 = play through to sample end
-    uint8_t sliceFade : 3;     // CE-CC: slice fade in/out preset, 0 = off (kSliceFades in play_memory.h)
+    uint8_t sliceFade : 3;     // CE-CC 1.1.83-88: slice fade preset, 0 = off; read only when name[2] isn't
+                               // sliceshape::kFadeMagic (since 1.1.89 the fades are in name[0..1])
     uint8_t sliceFit : 3;      // CE-CC: 0 off, 1-3 pitch to fill 1/16 1/8 1/4, 4-6 ping-pong loop to fill them
     uint8_t sliceSpare : 1;
 

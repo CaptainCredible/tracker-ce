@@ -29,7 +29,20 @@ struct strTrackerPoints
 
     uint8_t selected = 0;
     uint8_t zerocrossed = 0;
+
+    // CE-CC: the fade in and fade out, drawn as ramps over the waveform. x in the control's
+    // pixels (x0 < 0: none), g the gain at x, 0..1000 (bottom..top).
+    struct strFadeRamp
+    {
+        int16_t x0 = -1;
+        int16_t x1 = -1;
+        uint16_t g0 = 0;
+        uint16_t g1 = 0;
+    } fadeRamp[2];
 };
+
+// CE-CC: points that only draw the fade ramps (the slice modes show their own points)
+constexpr uint8_t kPointsFadesOnly = 0xFF;
 
 //--------------------------------------------------------------------
 //--------------------------------------------------------------------

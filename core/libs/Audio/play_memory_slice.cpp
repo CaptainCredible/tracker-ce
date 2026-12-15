@@ -135,10 +135,10 @@ namespace
 constexpr float kSamplesPerMs = AUDIO_SAMPLE_RATE_EXACT / 1000.0f;
 constexpr uint16_t kFitCutFade = 44; // 1 ms: a fit that ends the slice early never clicks
 
-inline uint16_t fadeSamples(float ms)
+inline uint32_t fadeSamples(float ms)
 {
     const float n = ms * kSamplesPerMs + 0.5f;
-    return n < 1.0f ? 0 : (n > 65535.0f ? 65535 : (uint16_t)n);
+    return n < 1.0f ? 0 : (uint32_t)n;
 }
 
 // the sample at the playhead, interpolated
@@ -192,11 +192,12 @@ AUDIO_CORE_FLASH void AudioPlayMemory::setupSliceShape(uint8_t instrIdx)
     s = {};
     s.pitchMul = 1.0f;
     s.lastGain = 1.0f;
-    const uint8_t fade = ins.sliceFade;
-    s.fadeIn = fadeSamples(sliceshape::kFadeInMs[fade]);
-    s.fadeOut = fadeSamples(sliceshape::kFadeOutMs[fade]);
+    s.fadeIn = fadeSamples(sliceshape::kFadeMs[sliceshape::fadeInStep(ins)]);
+    s.fadeOut = fadeSamples(sliceshape::kFadeMs[sliceshape::fadeOutStep(ins)]);
+    s.endless = sliceshape::isLoopMode(currentPlayMode);
 
-    const uint8_t fit = ins.slicePlayThru ? 0 : ins.sliceFit;
+    const uint8_t fit =
+      (sliceshape::isSliceMode(currentPlayMode) && !ins.slicePlayThru) ? ins.sliceFit : 0;
     const float rowsPerSample = songclock::rowsPerSample();
     const uint32_t frames = std::min<uint32_t>(constrainsInSamples.endPoint, (uint32_t)length);
     if (fit >= 1 && fit < sliceshape::kFits && rowsPerSample > 0.0f && frames >= 2)
@@ -224,7 +225,7 @@ AUDIO_CORE_FLASH void AudioPlayMemory::setupSliceShape(uint8_t instrIdx)
         if (s.fadeOut < kFitCutFade)
             s.fadeOut = kFitCutFade;
     }
-    s.on = s.fadeIn || s.fadeOut || s.pitchMul != 1.0f || s.total;
+    s.on = s.fadeIn || (s.fadeOut && !s.endless) || s.pitchMul != 1.0f || s.total;
 }
 
 AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateSliceShaped()
@@ -283,19 +284,43 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateSliceShaped()
             voiceStreamManager.notifyNoteOff((uint8_t)voiceIndex);
     }
 
-    if (age >= s.fadeIn && rem - AUDIO_BLOCK_SAMPLES >= (float)s.fadeOut)
+    applyShapeGain(block, rem, age);
+    return block;
+}
+
+// A loop mode's block: the fade in only (a loop has no end to fade out to)
+AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::shapeLoopBlock(audio_block_t* block)
+{
+    SliceShape& s = sliceShape;
+    if (!s.on || block == nullptr)
+        return block;
+    const uint32_t age = s.age;
+    s.age += AUDIO_BLOCK_SAMPLES;
+    applyShapeGain(block, 1.0e9f, age);
+    return block;
+}
+
+// The fades over one block: rem output samples to the end from its start, age since the note's
+AUDIO_CORE_RAM void AudioPlayMemory::applyShapeGain(audio_block_t* block, float rem, uint32_t age)
+{
+    SliceShape& s = sliceShape;
+    const uint32_t fadeOut = s.endless ? 0 : s.fadeOut;
+    if (age >= s.fadeIn && (s.endless || rem - AUDIO_BLOCK_SAMPLES >= (float)fadeOut))
     {
         s.lastGain = 1.0f;
-        return block;
+        return;
     }
     const float inStep = s.fadeIn ? 1.0f / s.fadeIn : 0.0f;
-    const float outStep = s.fadeOut ? 1.0f / s.fadeOut : 0.0f;
+    const float outStep = fadeOut ? 1.0f / fadeOut : 0.0f;
     float gIn = s.fadeIn ? std::min(1.0f, age * inStep) : 1.0f;
     float g = 1.0f;
     for (int k = 0; k < AUDIO_BLOCK_SAMPLES; k++)
     {
         float gOut = 1.0f;
-        if (s.fadeOut)
+        if (s.endless)
+        {
+        }
+        else if (fadeOut)
         {
             gOut = (rem - k) * outStep;
             gOut = gOut > 1.0f ? 1.0f : (gOut < 0.0f ? 0.0f : gOut);
@@ -310,18 +335,15 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateSliceShaped()
             gIn = std::min(1.0f, gIn + inStep);
     }
     s.lastGain = g;
-    return block;
 }
 
 // A new slice on a sounding one: crossfade rather than the quick kill and wait
 AUDIO_CORE_FLASH bool AudioPlayMemory::sliceCrossfades(uint8_t instrIdx) const
 {
     const strInstrument& ins = mtProject.instrument[instrIdx];
-    if (ins.playMode != playModeSlice && ins.playMode != playModeBeatSlice)
+    if (!sliceshape::hasFades(ins.playMode) || !sliceshape::hasFades(currentPlayMode))
         return false;
-    if (!ins.sliceFade)
-        return false;
-    if (currentPlayMode != playModeSlice && currentPlayMode != playModeBeatSlice)
+    if (sliceshape::fadeOutStep(ins) == 0) // the old note needs a fade out to go under the new one
         return false;
     // the tail reads the sample memory directly
     return playing && envelope.state != envelopePhaseIdle && !currentIsStreamed;
@@ -343,6 +365,8 @@ AUDIO_CORE_FLASH void AudioPlayMemory::startSliceTail(uint8_t instrIdx)
         read.frames = (int32_t)std::min<uint32_t>(constrainsInSamples.endPoint, (uint32_t)length);
         read.pos = ((int64_t)iPitchCounter << 16) + (int64_t)(fPitchCounter * 65536.0f);
         read.dir = reverseDirectionFlag ? -1 : 1;
+        if (sliceshape::isLoopMode(currentPlayMode) && loopBackwardFlag)
+            read.dir = -read.dir; // the loop's playhead is on its way back
         read.bounce = false;
         if (s.on)
             pitch *= s.pitchMul;
@@ -361,7 +385,7 @@ AUDIO_CORE_FLASH void AudioPlayMemory::startSliceTail(uint8_t instrIdx)
         rem = (float)(read.pos / step);
     if (s.on && s.total && !read.bounce)
         rem = std::min(rem, (float)s.total - (float)s.age);
-    float fade = fadeSamples(sliceshape::kFadeOutMs[mtProject.instrument[instrIdx].sliceFade]);
+    float fade = (float)fadeSamples(sliceshape::kFadeMs[sliceshape::fadeOutStep(mtProject.instrument[instrIdx])]);
     const float n = std::min(fade, rem);
     if (n < 1.0f)
         return;

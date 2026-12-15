@@ -153,10 +153,10 @@ AUDIO_CORE_RAM void AudioPlayMemory::update(void)
     audio_block_t* block = nullptr;
     switch (currentPlayMode)
     {
-        case playModeSingleShot: block = updateSingleShot(); break;
-        case playModeLoopForward: block = updateLoopForward(); break;
-        case playModeLoopBackward: block = updateLoopBackward(); break;
-        case playModePingpong: block = updateLoopPingpong(); break;
+        case playModeSingleShot: block = updateSliceShaped(); break; // CE-CC: with the fades
+        case playModeLoopForward: block = shapeLoopBlock(updateLoopForward()); break;
+        case playModeLoopBackward: block = shapeLoopBlock(updateLoopBackward()); break;
+        case playModePingpong: block = shapeLoopBlock(updateLoopPingpong()); break;
         case playModeSlice: block = updateSlice(); break;
         case playModeBeatSlice: block = updateBeatSlice(); break;
         case playModeGranular: block = updateGranular(); break;
@@ -274,6 +274,7 @@ uint8_t AudioPlayMemory::playForPrev(int16_t* addr, uint32_t len, uint8_t type)
     constrainsInSamples.pitchSmoothing = 0;
 
     currentPlayMode = playModeSingleShot;
+    sliceShape.on = false; // CE-CC: a preview plays without the instrument's fades
 
     currentSampleLength = len;
     currentStartAddress = addr;
@@ -378,6 +379,7 @@ uint8_t AudioPlayMemory::playForPrev(int16_t* addr, uint32_t len, uint8_t n, uin
     lastNote = -1;
     currentStartAddress = addr;
     currentPlayMode = playModeSingleShot;
+    sliceShape.on = false; // CE-CC: a preview plays without the instrument's fades
     currentSampleLength = len;
     currentIsStreamed = false;
     currentPreCacheFrames = 0;

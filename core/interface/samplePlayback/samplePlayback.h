@@ -91,7 +91,10 @@ class cSamplePlayback : public ModuleBase
     void showSlicesAdjustValue();
     void showSlicesEqualNumberValue();
     void showSlicesPlayThruValue();
-    void showSlicesFadeValue();
+    // CE-CC Fades page (one shot, loops, slices): fade in, fade out and, for slices, End
+    void showFadeValues();
+    char fadeInText[12];
+    char fadeOutText[12];
 
     void onEndTrackDisplay();
     void clearDisplayedTrack();
@@ -122,8 +125,10 @@ class cSamplePlayback : public ModuleBase
 
     void modEqualSliceNumber(int16_t val);
     void modSlicePlayThru(int16_t val);
-    void modSliceFade(int16_t val);
+    void modFade(bool fadeOut, int16_t val);
     bool slice2ndScreenActive();
+    bool fadePageActive();
+    void processFadeMarks();
 
     void setDefault(uint8_t pos);
     void setDefaultStartPoint();
@@ -185,6 +190,7 @@ class cSamplePlayback : public ModuleBase
     elapsedMicros refreshPlayProgressValue = 0;
     float playPitch = 1.0;
     bool sliceScreenMode2;
+    bool fadePage = false; // CE-CC: the Fades page is shown
     int8_t displayedTrack = kNoTrack;
     int16_t displayedInstrument = kNoInstrument;
 

@@ -151,10 +151,10 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     <div>
       <h1>Tracker CE-CC for the Tracker Mini</h1>
       <p class="lede">Captain Credible's edition of Polyend's Tracker Community Edition. It adds sub-patterns, triplet grids, insert effects with LFOs and macros on every channel, the line in and two group buses, sidechain buses, punch-in effects you play live or from the pattern, animated effect screens, a smarter song page and direct MIDI control of the synths, and keeps your projects openable on stock CE.</p>
-      <a class="dl" href="downloads/TrackerMini_CE-CC_1.1.88b.zip" download>Download 1.1.88b <small>firmware + System folder, .zip</small></a>
+      <a class="dl" href="downloads/TrackerMini_CE-CC_1.1.89b.zip" download>Download 1.1.89b <small>firmware + System folder, .zip</small></a>
     </div>
     <div class="facts">
-      <div class="fact"><b>1.1.88b</b><span>firmware version</span></div>
+      <div class="fact"><b>1.1.89b</b><span>firmware version</span></div>
       <div class="fact"><b>Mini only</b><span>built for the Tracker Mini</span></div>
       <div class="fact"><b>CE compatible</b><span>projects open on stock CE</span></div>
     </div>
@@ -177,7 +177,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     <li><a href="#song"><b>A smarter song page:</b></a> colour-fingerprinted blocks, lengths, safe copy and paste.</li>
     <li><a href="#song"><b>Song previews</b></a> in the file browser.</li>
     <li><kbd>Shift</kbd> + <b>centre</b> in the pattern editor jumps from a note to its instrument, and from a Q FX to its <a href="#subpatterns">sub-pattern</a>.</li>
-    <li><a href="#slices"><b>Slice fades and crossfades</b></a>, slices fitted to the tempo, and <b>BPM Repitch</b> and <b>BPM Stretch</b> in the sample editor.</li>
+    <li><a href="#slices"><b>Sample fades and crossfades</b></a>, slices fitted to the tempo, and <b>BPM Repitch</b> and <b>BPM Stretch</b> in the sample editor.</li>
     <li><a href="#freeze"><b>Freeze Inst and Freeze Track</b></a>: a selection rendered into a new instrument, as one shot or beat slices, in place of its notes.</li>
     <li><a href="#midi"><b>Direct MIDI control</b></a> of the three synths on channels 10–12.</li>
     <li><a href="#install"><b>Projects stay compatible</b></a> with stock CE.</li>
@@ -192,8 +192,8 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   <div>
     <h2>Install and compatibility</h2>
     <ol class="steps">
-      <li><a href="downloads/TrackerMini_CE-CC_1.1.88b.zip" download>Download the zip</a> and unzip it. It holds a <code>Firmware</code> and a <code>System</code> folder.</li>
-      <li>Copy <code>TrackerMini_CE-CC_1.1.88b.ptf</code> to the <code>/Firmware/</code> folder of the Mini's SD card. Keep only one <code>.ptf</code> file there.</li>
+      <li><a href="downloads/TrackerMini_CE-CC_1.1.89b.zip" download>Download the zip</a> and unzip it. It holds a <code>Firmware</code> and a <code>System</code> folder.</li>
+      <li>Copy <code>TrackerMini_CE-CC_1.1.89b.ptf</code> to the <code>/Firmware/</code> folder of the Mini's SD card. Keep only one <code>.ptf</code> file there.</li>
       <li>Copy what is inside the zip's <code>System</code> folder into <code>/System/</code> on the card, replacing files with the same names. Don't replace the whole folder: your own snapshots and files there would go. It holds the synth engines, effects and the help text for the new FX.</li>
       <li>Update the firmware the usual way for Tracker firmware. If a build ever fails to boot, the Tracker's recovery mode can flash a stable <code>.ptf</code> from the card.</li>
     </ol>
@@ -566,18 +566,24 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   <h2>Slices and tempo</h2>
   <div class="cols">
     <div>
-      <h3 style="margin-top:0">Fade</h3>
-      <p>On a Slice or Beat Slice instrument, press <b>More</b> on the Sample Playback page. <b>Fade</b> sets a fade in and a fade out for every slice, so slices start and end without clicks and you don't need the volume envelope for that.</p>
+      <h3 style="margin-top:0">Fades</h3>
+      <p>Every sample instrument except Granular and Wavetable has a fade in and a fade out, so notes start and end without clicks and you don't need the volume envelope for that. They are on their own page of the Sample Playback screen:</p>
       <ul class="plain">
-        <li>The fade out looks ahead: it starts so the slice is silent just as it reaches its end, at whatever pitch it plays.</li>
-        <li>The fade in is always the sharper one: <b>0.5/5ms</b>, <b>1/10ms</b>, <b>2/20ms</b>, <b>3/40ms</b>, <b>5/60ms</b>, <b>10/100ms</b> and <b>20/200ms</b> (in/out).</li>
-        <li>A slice that starts while another one still sounds on the track crossfades with it. The new slice comes in over its fade in, and the old one goes on under it, fading out over the fade out.</li>
+        <li><b>One Shot and the loop modes:</b> the first button is now <b>More</b> (it was Preview). It opens the page with <b>Fade In</b>, <b>Fade Out</b> and <b>Zoom</b>. <b>More</b> takes you back to the points.</li>
+        <li><b>Slice and Beat Slice:</b> <b>More</b> goes round three pages: the slices, then Auto/Evenly/No of Slices, then <b>End</b>, <b>Fade In</b>, <b>Fade Out</b> and <b>Zoom</b>.</li>
       </ul>
-      <p>With <b>Fade</b> off, slices behave as they always have. A slice from a sample too big for memory (one that streams from the card) gets the fades but cuts the old slice instead of crossfading.</p>
+      <ul class="plain">
+        <li>Fade In and Fade Out are set on their own, each from <b>Off</b> through 1, 2, 3 ms and up to <b>2 s</b>. Delete sets the selected one back to Off.</li>
+        <li>The fades are drawn over the waveform as ramps: up from the start point (or the selected slice) and down to the end. They are drawn at the sample's own pitch.</li>
+        <li>The fade out looks ahead: it starts so the note is silent just as it reaches its end, at whatever pitch it plays.</li>
+        <li>A note that starts while the last one still sounds on the track crossfades with it. The new note comes in over its fade in, and the old one goes on under it, fading out over the fade out. This needs a fade out.</li>
+        <li>In the loop modes the sound never reaches an end, so the fade out is only used for that crossfade when a new note starts.</li>
+      </ul>
+      <p>With both fades off, instruments behave as they always have. Slice instruments set up with the older Fade presets keep their sound. A sample too big for memory (one that streams from the card) gets the fades but cuts the old note instead of crossfading.</p>
     </div>
     <div>
       <h3 style="margin-top:0">End: fit slices to the tempo</h3>
-      <p><b>End</b>, next to Fade, replaces Play Thru. <b>Cut</b> stops at the next slice and <b>Play Thru</b> plays on to the end of the sample, as before. The other six fit each slice to the grid at the current tempo, as if its slice points had been moved to the nearest 1/16, 1/8 or 1/4 note:</p>
+      <p><b>End</b>, on the Fades page of a slice instrument, replaces Play Thru. <b>Cut</b> stops at the next slice and <b>Play Thru</b> plays on to the end of the sample, as before. The other six fit each slice to the grid at the current tempo, as if its slice points had been moved to the nearest 1/16, 1/8 or 1/4 note:</p>
       <ul class="plain">
         <li><b>P-fit 16th</b>, <b>P-fit 8th</b>, <b>P-fit 4th</b> (pitch fit): the slice plays faster or slower, so it lasts exactly the nearest whole number of 16ths, 8ths or quarters (at least one) and reaches the next slice on the beat. Its pitch moves with it, at most two octaves either way.</li>
         <li><b>Rev 16th</b>, <b>Rev 8th</b>, <b>Rev 4th</b> (reverse loop): the slice keeps its pitch; if it reaches its end before that length is filled, it plays backwards from the end, then forwards again from the start (a ping-pong loop), until the length is filled, then fades out. A slice longer than the length is cut there with a fade.</li>
@@ -687,7 +693,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   </div>
 </div></section>
 
-<footer><div class="wrap">Tracker CE-CC 1.1.88b manual. The song screen above is a drawing, with example patterns; the animations are rendered from the firmware's own drawing code.</div></footer>
+<footer><div class="wrap">Tracker CE-CC 1.1.89b manual. The song screen above is a drawing, with example patterns; the animations are rendered from the firmware's own drawing code.</div></footer>
 
 <script>
 {
@@ -902,7 +908,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   const bw = 56, sp = 4, bh = 23, x0 = 5, y0 = 64;
   let out = `<rect width="800" height="480" fill="#0a0a0a"/>`;
   out += `<rect width="800" height="26" fill="#161718"/><text x="12" y="18" fill="#f2f2f2" font-size="15" font-family="Barlow,sans-serif" font-weight="600">Song</text>`;
-  out += `<text x="788" y="18" fill="#9a9da1" font-size="13" text-anchor="end" font-family="Barlow,sans-serif">CE-CC 1.1.88b</text>`;
+  out += `<text x="788" y="18" fill="#9a9da1" font-size="13" text-anchor="end" font-family="Barlow,sans-serif">CE-CC 1.1.89b</text>`;
   for (let t = 0; t < 8; t++) out += `<text x="${x0 + t * (bw + sp) + bw / 2}" y="52" fill="#9a9da1" font-size="13" text-anchor="middle" font-family="Barlow,sans-serif">Track ${t + 1}</text>`;
   playlist.forEach((p, r) => {
     const y = y0 + r * (bh + sp);

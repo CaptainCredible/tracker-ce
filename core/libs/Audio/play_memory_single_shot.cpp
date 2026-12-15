@@ -83,6 +83,8 @@ AUDIO_CORE_FLASH void AudioPlayMemory::playSingleShot(uint8_t instrIdx, int8_t n
                                         pitchControl);
     }
 
+    setupSliceShape(instrIdx); // CE-CC: the fades
+
     playing = 1;
 
     //	__enable_irq();

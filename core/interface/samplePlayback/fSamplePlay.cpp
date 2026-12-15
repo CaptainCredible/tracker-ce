@@ -164,6 +164,8 @@ void cSamplePlayback::update()
             (editorInstrument->playMode == playModeBeatSlice))
         {
             processSlicePoints();
+            processPoints(); // CE-CC: the fade ramps follow the selected slice
+            display.refreshControl(pointsControl);
         }
 
         display.refreshControl(slicePointsControl);
@@ -199,6 +201,7 @@ void cSamplePlayback::start(uint32_t options)
               mtProject.instrument[mtProject.values.lastUsedInstrument].playMode)
         {
             sliceScreenMode2 = false;
+            fadePage = false;
             SP->cancelMultiFrame();
             SP->clearAllNodes();
             SP->selectedPlace = 6;
@@ -405,6 +408,15 @@ void cSamplePlayback::setAutoSlicePopupFunct()
 void cSamplePlayback::processPoints()
 {
     points.pointsType = editorInstrument->playMode;
+    processFadeMarks();
+
+    if (sliceshape::isSliceMode(editorInstrument->playMode))
+    {
+        // CE-CC: slices draw their own markers; the points control only draws the fades
+        points.pointsType = kPointsFadesOnly;
+        points.startPoint = points.endPoint = points.loopPoint1 = points.loopPoint2 = -1;
+        return;
+    }
 
     if (editorInstrument->startPoint >= zoom.zoomStart &&
         editorInstrument->startPoint <= zoom.zoomEnd)
@@ -439,6 +451,63 @@ void cSamplePlayback::processPoints()
     }
     else
         points.loopPoint2 = -1;
+}
+
+// CE-CC: the fade in and fade out ramps over the waveform, at the sample's own pitch
+void cSamplePlayback::processFadeMarks()
+{
+    for (auto& r : points.fadeRamp)
+        r.x0 = r.x1 = -1;
+
+    if (loadedInstrumentType != mtSampleTypeWaveFile ||
+        !sliceshape::hasFades(editorInstrument->playMode) || editorInstrument->sample.length == 0 ||
+        zoom.zoomWidth == 0)
+        return;
+
+    int32_t from = editorInstrument->startPoint;
+    int32_t to = editorInstrument->endPoint;
+    if (sliceshape::isSliceMode(editorInstrument->playMode))
+    {
+        if (editorInstrument->sliceNumber == 0)
+            return;
+        const uint8_t sel = editorInstrument->selectedSlice;
+        from = editorInstrument->slices[sel];
+        to = (editorInstrument->slicePlayThru || sel + 1 >= editorInstrument->sliceNumber)
+               ? MAX_16BIT
+               : editorInstrument->slices[sel + 1];
+    }
+    if (to <= from)
+        return;
+
+    auto units = [&](uint8_t step) -> int32_t
+    {
+        const float samples = sliceshape::kFadeMs[step] * 44.1f;
+        const float u = samples * MAX_16BIT / editorInstrument->sample.length;
+        return (int32_t)std::max(1.0f, u);
+    };
+
+    auto place = [&](strTrackerPoints::strFadeRamp& r, int32_t u0, int32_t u1, int32_t g0, int32_t g1)
+    {
+        const int32_t z0 = zoom.zoomStart;
+        const int32_t z1 = zoom.zoomEnd;
+        if (u1 <= u0 || u1 < z0 || u0 > z1)
+            return;
+        // clip to the view, keeping the gain on the line
+        int32_t a = std::max(u0, z0), b = std::min(u1, z1);
+        const int32_t ga = g0 + (int32_t)((int64_t)(g1 - g0) * (a - u0) / (u1 - u0));
+        const int32_t gb = g0 + (int32_t)((int64_t)(g1 - g0) * (b - u0) / (u1 - u0));
+        r.x0 = (int16_t)(((int64_t)(a - z0) * 599) / zoom.zoomWidth);
+        r.x1 = (int16_t)(((int64_t)(b - z0) * 599) / zoom.zoomWidth);
+        r.g0 = (uint16_t)ga;
+        r.g1 = (uint16_t)gb;
+    };
+
+    const uint8_t in = sliceshape::fadeInStep(*editorInstrument);
+    const uint8_t out = sliceshape::fadeOutStep(*editorInstrument);
+    if (in)
+        place(points.fadeRamp[0], from, std::min(to, from + units(in)), 0, 1000);
+    if (out && !sliceshape::isLoopMode(editorInstrument->playMode))
+        place(points.fadeRamp[1], std::max(from, to - units(out)), to, 1000, 0);
 }
 
 void cSamplePlayback::processSlicePoints()
@@ -765,8 +834,139 @@ static void functPads(uint8_t pad, uint8_t state, int16_t velo)
     }
 }
 
+//============================================================================================================== CE-CC Fades page
+// Slices: End (0), Fade In (1), Fade Out (2), Zoom (4), More (5). One shot and loops: More (0),
+// Fade In (1), Fade Out (2), Zoom (5). Play Mode stays at 6.
+
+static bool fadeSlices()
+{
+    return sliceshape::isSliceMode(SP->editorInstrument->playMode);
+}
+
+static uint8_t fadeZoomPlace()
+{
+    return fadeSlices() ? 4 : 5;
+}
+
+static void fadePageSelect(uint8_t place)
+{
+    SP->cancelMultiFrame();
+    SP->clearAllNodes();
+    SP->points.selected = 0;
+    SP->refreshPoints = 1;
+    SP->selectedPlace = place;
+    SP->activateLabelsBorder();
+}
+
+static void fadePageOpen(bool open)
+{
+    SP->cancelMultiFrame();
+    SP->clearAllNodes();
+    SP->points.selected = 0;
+    SP->fadePage = open;
+    SP->sliceScreenMode2 = false;
+    SP->selectedPlace = open ? 1 : (fadeSlices() ? 0 : 1);
+    SP->refreshPoints = 1;
+    SP->refreshSlicePoints = 1;
+    SP->showDefaultScreen();
+}
+
+// the encoder or up/down on the Fades page (Play Mode is left to the page's own handling)
+static bool fadePageChange(int16_t value)
+{
+    if (!SP->fadePageActive() || SP->selectedPlace == 6)
+        return false;
+    const uint8_t place = SP->selectedPlace;
+    if (place == 0 && fadeSlices())
+        SP->modSlicePlayThru(value > 0 ? 1 : -1);
+    else if (place == 1)
+        SP->modFade(false, value);
+    else if (place == 2)
+        SP->modFade(true, value);
+    else if (place == fadeZoomPlace())
+        changeZoom(value);
+    return true;
+}
+
+static bool fadePageMove(int8_t dir)
+{
+    if (!SP->fadePageActive())
+        return false;
+    static constexpr uint8_t kSlicePlaces[] = { 0, 1, 2, 4, 6 };
+    static constexpr uint8_t kPointPlaces[] = { 1, 2, 5, 6 };
+    const uint8_t* places = fadeSlices() ? kSlicePlaces : kPointPlaces;
+    const int count = fadeSlices() ? 5 : 4;
+    int at = 0;
+    for (int i = 0; i < count; i++)
+    {
+        if (places[i] == SP->selectedPlace)
+            at = i;
+    }
+    at = std::min(count - 1, std::max(0, at + dir));
+    fadePageSelect(places[at]);
+    return true;
+}
+
+static bool fadePageButton(uint8_t button, uint8_t state)
+{
+    if (!SP->fadePageActive())
+        return false;
+    if (state != buttonPress)
+        return true;
+    const bool slices = fadeSlices();
+    switch (button)
+    {
+        case 0:
+            if (!slices)
+            {
+                fadePageOpen(false); // More: back to the points
+            }
+            else
+            {
+                if (SP->selectedPlace == 0)
+                    SP->modSlicePlayThru(0); // a press on End steps on, round to the start
+                fadePageSelect(0);
+            }
+            break;
+        case 1: fadePageSelect(1); break;
+        case 2: fadePageSelect(2); break;
+        case 4:
+            if (slices)
+                fadePageSelect(4);
+            break;
+        case 5:
+            if (slices)
+                fadePageOpen(false); // More: back to the first slice page
+            else
+                fadePageSelect(5);
+            break;
+        default: break;
+    }
+    return true;
+}
+
+bool cSamplePlayback::fadePageActive()
+{
+    return fadePage && loadedInstrumentType == mtSampleTypeWaveFile &&
+           sliceshape::hasFades(editorInstrument->playMode);
+}
+
+void cSamplePlayback::modFade(bool fadeOut, int16_t val)
+{
+    const uint8_t in = sliceshape::fadeInStep(*editorInstrument);
+    const uint8_t out = sliceshape::fadeOutStep(*editorInstrument);
+    const int v = std::min<int>(sliceshape::kFadeSteps - 1, std::max(0, (fadeOut ? out : in) + val));
+    sliceshape::setFades(*editorInstrument, fadeOut ? in : (uint8_t)v, fadeOut ? (uint8_t)v : out);
+    showFadeValues();
+    refreshPoints = 1;
+    newFileManager.setInstrumentStructChanged(mtProject.values.lastUsedInstrument);
+}
+
 static void functButton0(uint8_t state)
 {
+    if (fadePageButton(0, state))
+        return;
+
     if ((SP->editorInstrument->playMode == playModeBeatSlice) ||
         (SP->editorInstrument->playMode == playModeSlice))
     {
@@ -785,6 +985,15 @@ static void functButton0(uint8_t state)
         return;
     }
 
+    // CE-CC: in one shot and loop modes this is More, to the Fades page
+    if (SP->loadedInstrumentType == mtSampleTypeWaveFile &&
+        sliceshape::hasFades(SP->editorInstrument->playMode))
+    {
+        if (state == buttonPress)
+            fadePageOpen(true);
+        return;
+    }
+
     if (state == buttonPress)
     {
         SP->noteOnHandle(Sequencer::GRID_OUTSIDE_PATTERN, 60, 127, INTERFACE_BUTTON_PREVIEW);
@@ -797,6 +1006,8 @@ static void functButton0(uint8_t state)
 
 static void functButton1(uint8_t state)
 {
+    if (state != UINT8_MAX && fadePageButton(1, state))
+        return;
     if ((state > buttonPress) && (state != UINT8_MAX))
     {
         return;
@@ -885,6 +1096,8 @@ static void functButton1(uint8_t state)
 
 static void functButton2(uint8_t state)
 {
+    if (state != UINT8_MAX && fadePageButton(2, state))
+        return;
     if ((state > buttonPress) && (state != UINT8_MAX))
     {
         return;
@@ -980,6 +1193,8 @@ static void functButton2(uint8_t state)
 
 static void functButton3(uint8_t state)
 {
+    if (state != UINT8_MAX && fadePageButton(3, state))
+        return;
     if ((state > buttonPress) && (state != UINT8_MAX))
     {
         return;
@@ -990,16 +1205,7 @@ static void functButton3(uint8_t state)
     {
         if (SP->sliceScreenMode2)
         {
-            if (state == buttonPress || state == UINT8_MAX)
-            {
-                if (state == buttonPress && SP->selectedPlace == 3)
-                {
-                    SP->modSlicePlayThru(0); // a press steps on, round to the start
-                }
-                SP->selectedPlace = 3;
-                SP->activateLabelsBorder();
-            }
-            return;
+            return; // End moved to the Fades page
         }
         if (state == buttonPress)
         {
@@ -1080,6 +1286,8 @@ static void functButton3(uint8_t state)
 
 static void functButton4(uint8_t state)
 {
+    if (state != UINT8_MAX && fadePageButton(4, state))
+        return;
     if ((state > buttonPress) && (state != UINT8_MAX))
     {
         return;
@@ -1090,16 +1298,7 @@ static void functButton4(uint8_t state)
     {
         if (SP->sliceScreenMode2)
         {
-            if (state == buttonPress || state == UINT8_MAX)
-            {
-                if (state == buttonPress && SP->selectedPlace == 4)
-                {
-                    SP->modSliceFade(0); // a press steps on, round to the start
-                }
-                SP->selectedPlace = 4;
-                SP->activateLabelsBorder();
-            }
-            return;
+            return; // Fade moved to the Fades page
         }
 
         if (state == buttonPress || state == UINT8_MAX)
@@ -1184,6 +1383,8 @@ static void functButton4(uint8_t state)
 
 static void functButton5()
 {
+    if (fadePageButton(5, buttonPress))
+        return;
     if (SP->editorInstrument->playMode == playModeWavetable)
     {
         return;
@@ -1195,14 +1396,16 @@ static void functButton5()
     else if (SP->editorInstrument->playMode == playModeBeatSlice ||
              SP->editorInstrument->playMode == playModeSlice)
     {
-        SP->sliceScreenMode2 = !SP->sliceScreenMode2;
-
+        // CE-CC: More goes round three pages: slices, auto/even, Fades
         if (!SP->sliceScreenMode2)
         {
-            SP->selectedPlace = 0;
+            SP->sliceScreenMode2 = true;
+            SP->showDefaultScreen();
         }
-
-        SP->showDefaultScreen();
+        else
+        {
+            fadePageOpen(true);
+        }
         return;
     }
 
@@ -1245,6 +1448,8 @@ static void functPlayMode(uint8_t button)
 
 static void functEncoder(int16_t value)
 {
+    if (SP->frameData.multiSelActiveNum == 0 && fadePageChange(value))
+        return;
     if (SP->frameData.multiSelActiveNum != 0)
     {
         SP->stepThroughNodes(value);
@@ -1307,7 +1512,6 @@ static void functEncoder(int16_t value)
             {
                 if (SP->slice2ndScreenActive())
                 {
-                    SP->modSlicePlayThru(value > 0 ? 1 : -1);
                     return;
                 }
                 if (SP->editorInstrument->playMode != playModeGranular)
@@ -1320,7 +1524,6 @@ static void functEncoder(int16_t value)
             {
                 if (SP->slice2ndScreenActive())
                 {
-                    SP->modSliceFade(value > 0 ? 1 : -1);
                     return;
                 }
                 if ((SP->editorInstrument->playMode == playModeSlice) ||
@@ -1362,6 +1565,8 @@ static void functLeft()
     {
         return;
     }
+    if (fadePageMove(-1))
+        return;
 
     switch (SP->selectedPlace)
     {
@@ -1414,14 +1619,7 @@ static void functLeft()
             else if (SP->editorInstrument->playMode == playModeSlice ||
                      SP->editorInstrument->playMode == playModeBeatSlice)
             {
-                if (SP->sliceScreenMode2)
-                {
-                    SP->selectedPlace = 3;
-                }
-                else
-                {
-                    SP->selectedPlace = 1;
-                }
+                SP->selectedPlace = SP->sliceScreenMode2 ? 2 : 1;
             }
             else if (SP->editorInstrument->playMode == playModeGranular)
             {
@@ -1455,14 +1653,7 @@ static void functLeft()
             if (SP->editorInstrument->playMode == playModeSlice ||
                 SP->editorInstrument->playMode == playModeBeatSlice)
             {
-                if (SP->sliceScreenMode2)
-                {
-                    SP->selectedPlace = 4;
-                }
-                else
-                {
-                    SP->selectedPlace = 4;
-                }
+                SP->selectedPlace = SP->sliceScreenMode2 ? 2 : 4;
             }
             else if (SP->loadedInstrumentType == mtSampleTypeWavetable)
             {
@@ -1490,6 +1681,8 @@ static void functRight()
     {
         return;
     }
+    if (fadePageMove(1))
+        return;
 
     switch (SP->selectedPlace)
     {
@@ -1536,7 +1729,7 @@ static void functRight()
             else if ((SP->editorInstrument->playMode == playModeSlice) ||
                      (SP->editorInstrument->playMode == playModeBeatSlice))
             {
-                SP->selectedPlace = SP->sliceScreenMode2 ? 3 : 6;
+                SP->selectedPlace = 6;
             }
             else if (SP->editorInstrument->playMode == playModeGranular)
             {
@@ -1599,6 +1792,8 @@ static void functRight()
 
 static void functUp()
 {
+    if (SP->frameData.multiSelActiveNum == 0 && fadePageChange(1))
+        return;
     if (SP->frameData.multiSelActiveNum != 0)
     {
         SP->stepThroughNodes(1);
@@ -1666,7 +1861,7 @@ static void functUp()
             case 3:
             {
                 if (SP->slice2ndScreenActive())
-                    SP->modSlicePlayThru(1);
+                    ;
                 else if (SP->editorInstrument->playMode == playModeGranular)
                     modGranularShape(1);
                 else
@@ -1682,10 +1877,7 @@ static void functUp()
                     {
                         changeZoom(1);
                     }
-                    else
-                    {
-                        SP->modSliceFade(1);
-                    }
+
                 }
                 else if (SP->editorInstrument->playMode == playModeGranular)
                 {
@@ -1705,6 +1897,8 @@ static void functUp()
 
 static void functDown()
 {
+    if (SP->frameData.multiSelActiveNum == 0 && fadePageChange(-1))
+        return;
     if (SP->frameData.multiSelActiveNum != 0)
     {
         SP->stepThroughNodes(-1);
@@ -1774,7 +1968,7 @@ static void functDown()
             case 3:
             {
                 if (SP->slice2ndScreenActive())
-                    SP->modSlicePlayThru(-1);
+                    ;
                 else if (SP->editorInstrument->playMode == playModeGranular)
                     modGranularShape(-1);
                 else
@@ -1790,10 +1984,7 @@ static void functDown()
                     {
                         changeZoom(-1);
                     }
-                    else
-                    {
-                        SP->modSliceFade(-1);
-                    }
+
                 }
                 else if (SP->editorInstrument->playMode == playModeGranular)
                 {
@@ -2006,6 +2197,7 @@ static void changePlayModeSelection(int16_t value)
     }
 
     SP->sliceScreenMode2 = false;
+    SP->fadePage = false;
 
     newFileManager.setInstrumentStructChanged(mtProject.values.lastUsedInstrument);
 
@@ -2708,42 +2900,35 @@ void cSamplePlayback::modSlicePlayThru(int16_t val)
     editorInstrument->sliceFit = (end >= 2) ? end - 1 : 0;
 
     showSlicesPlayThruValue();
-
-    newFileManager.setInstrumentStructChanged(mtProject.values.lastUsedInstrument);
-}
-
-// CE-CC: the slice fade in/out preset, as modSlicePlayThru
-void cSamplePlayback::modSliceFade(int16_t val)
-{
-    int fade = editorInstrument->sliceFade;
-    if (val == 0)
-        fade = (fade + 1) % sliceshape::kFades;
-    else
-        fade = std::min<int>(sliceshape::kFades - 1, std::max(0, fade + val));
-
-    editorInstrument->sliceFade = fade;
-
-    showSlicesFadeValue();
+    refreshPoints = 1;
 
     newFileManager.setInstrumentStructChanged(mtProject.values.lastUsedInstrument);
 }
 
 void cSamplePlayback::setDefault(uint8_t pos)
 {
+    if (fadePageActive())
+    {
+        if (pos == 0 && sliceshape::isSliceMode(editorInstrument->playMode))
+        {
+            editorInstrument->sliceFit = 0;
+            modSlicePlayThru(-sliceshape::kEnds);
+        }
+        else if (pos == 1 || pos == 2)
+        {
+            modFade(pos == 2, -sliceshape::kFadeSteps);
+        }
+        else if (pos == 4 || pos == 5)
+        {
+            setDefaultZoom();
+        }
+        return;
+    }
     if (slice2ndScreenActive())
     {
         if (SP->selectedPlace == 2)
         {
             setDefaultEqualSliceNumber();
-        }
-        else if (SP->selectedPlace == 3)
-        {
-            editorInstrument->sliceFit = 0;
-            modSlicePlayThru(-sliceshape::kEnds);
-        }
-        else if (SP->selectedPlace == 4)
-        {
-            modSliceFade(-sliceshape::kFades);
         }
         return;
     }
@@ -3180,7 +3365,7 @@ static void functInsert()
         SP->editorInstrument->playMode == playModeBeatSlice)
 
     {
-        if (!SP->sliceScreenMode2)
+        if (!SP->sliceScreenMode2 && !SP->fadePage)
         {
             functAddSlice();
         }
@@ -3208,6 +3393,11 @@ static void functShift(uint8_t state)
 
 static void functDelete()
 {
+    if (SP->fadePageActive())
+    {
+        SP->setDefault(SP->selectedPlace);
+        return;
+    }
     if (SP->editorInstrument->playMode == playModeSlice ||
         SP->editorInstrument->playMode == playModeBeatSlice)
 
