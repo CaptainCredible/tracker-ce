@@ -8,19 +8,19 @@ BUILD_TAG    ?= $(shell git -C "$(VER_ROOT_DIR)" rev-parse --short=7 HEAD 2>/dev
 ORIGINAL_VER_MAJOR := 1
 ORIGINAL_VER_MINOR := 1
 ORIGINAL_VER_PATCH := 0
-ORIGINAL_VER_BETA  := true
+ORIGINAL_VER_BETA  := false
 
 # Tracker+ (IMX)
 PLUS_VER_MAJOR     := 1
 PLUS_VER_MINOR     := 1
 PLUS_VER_PATCH     := 0
-PLUS_VER_BETA      := true
+PLUS_VER_BETA      := false
 
 # Tracker Mini (IMX)
 MINI_VER_MAJOR     := 1
 MINI_VER_MINOR     := 1
 MINI_VER_PATCH     := 0
-MINI_VER_BETA      := true
+MINI_VER_BETA      := false
 
 ORIGINAL_BETA_SUFFIX := $(if $(filter true,$(ORIGINAL_VER_BETA)),b,)
 PLUS_BETA_SUFFIX     := $(if $(filter true,$(PLUS_VER_BETA)),b,)
