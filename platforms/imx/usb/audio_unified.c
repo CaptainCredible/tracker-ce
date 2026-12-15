@@ -21,6 +21,7 @@
 #include "usb_device_descriptor.h"
 
 #include "composite.h"
+#include "UsbDebugLog.h"
 
 #include "board.h"
 #include "clock_config.h"
@@ -217,7 +218,12 @@ void beginUsbAudioFill()
                         g_deviceAudioComposite->audioUnified.attach != 0;
     usbAudioBlockActive = active;
     if (active && audioToSend > (AUDIO_REC_BUFFERS - 1) * SAMPLES_CODEC)
+    {
+#ifdef USB_DEBUG_LOG
+        g_usbDebugStats.isoTxBufResetCount++;
+#endif
         resetUsbAudioBuffer();
+    }
 
     USB_DeviceIsrEnable();
 }
@@ -358,6 +364,11 @@ usb_status_t USB_DeviceAudioCompositeCallback(class_handle_t handle, uint32_t ev
                                           USB_AUDIO_PLAYER_FEEDBACK_ENDPOINT,
                                           usbAudioFeedBackBuffer,
                                           HS_ISO_FEEDBACK_ENDP_PACKET_SIZE);
+#ifdef USB_DEBUG_LOG
+                    g_usbDebugStats.isoFbCount++;
+                    if (error != kStatus_USB_Success)
+                        g_usbDebugStats.isoFbErrCount++;
+#endif
                 }
                 else
                 {
@@ -401,6 +412,9 @@ usb_status_t USB_DeviceAudioCompositeCallback(class_handle_t handle, uint32_t ev
 #if defined(USB_LOG_ENABLED) && USB_LOG_ENABLED == 1
                             LOGF("Not enough data %d\n\r", audioToSend);
 #endif
+#ifdef USB_DEBUG_LOG
+                            g_usbDebugStats.isoTxUnderrunCount++;
+#endif
                             memset(audioRecDataBuff, 0, epPacketSize);
                         }
                         else
@@ -432,6 +446,14 @@ usb_status_t USB_DeviceAudioCompositeCallback(class_handle_t handle, uint32_t ev
                                           USB_AUDIO_RECORDER_STREAM_ENDPOINT,
                                           (uint8_t*)audioRecDataBuff,
                                           epPacketSize);
+#ifdef USB_DEBUG_LOG
+                    g_usbDebugStats.isoTxCount++;
+                    g_usbDebugStats.isoTxLastLen = epPacketSize;
+                    if (epPacketSize == 0)
+                        g_usbDebugStats.isoTxZeroCount++;
+                    if (error != kStatus_USB_Success)
+                        g_usbDebugStats.isoTxErrCount++;
+#endif
                 }
             }
             break;
@@ -451,22 +473,34 @@ usb_status_t USB_DeviceAudioCompositeCallback(class_handle_t handle, uint32_t ev
                                             USB_AUDIO_PLAYER_STREAM_ENDPOINT,
                                             (uint8_t*)audioPlayDataBuff,
                                             HS_ISO_OUT_ENDP_PACKET_SIZE);
+#ifdef USB_DEBUG_LOG
+                g_usbDebugStats.isoRxCount++;
+                g_usbDebugStats.isoRxLastLen = ep_cb_param->length;
+                if (error != kStatus_USB_Success)
+                    g_usbDebugStats.isoRxErrCount++;
+#endif
             }
             break;
         case USB_DEVICE_AUDIO_CS_GET_RANGE_SAMPLING_FREQ_CONTROL:
             request->buffer = (uint8_t*)&g_deviceAudioComposite->audioUnified.freqControlRange;
             request->length = sizeof(g_deviceAudioComposite->audioUnified.freqControlRange);
             error = kStatus_USB_Success;
+            UsbDebugLog_Printf("UAC GET_RANGE_FREQ -> 44100Hz len=%lu\n",
+                               (unsigned long)request->length);
             break;
         case USB_DEVICE_AUDIO_CS_GET_CUR_SAMPLING_FREQ_CONTROL:
             request->buffer = (uint8_t*)&g_deviceAudioComposite->audioUnified.curSampleFrequency;
             request->length = sizeof(g_deviceAudioComposite->audioUnified.curSampleFrequency);
             error = kStatus_USB_Success;
+            UsbDebugLog_Printf("UAC GET_CUR_FREQ -> %luHz\n",
+                               (unsigned long)g_deviceAudioComposite->audioUnified.curSampleFrequency);
             break;
         case USB_DEVICE_AUDIO_CS_GET_CUR_CLOCK_VALID_CONTROL:
             request->buffer = &g_deviceAudioComposite->audioUnified.curClockValid;
             request->length = sizeof(g_deviceAudioComposite->audioUnified.curClockValid);
             error = kStatus_USB_Success;
+            UsbDebugLog_Printf("UAC GET_CUR_CLK_VALID -> %u\n",
+                               (unsigned)g_deviceAudioComposite->audioUnified.curClockValid);
             break;
         case USB_DEVICE_AUDIO_CS_SET_CUR_SAMPLING_FREQ_CONTROL:
             if (request->isSetup == 1U)
@@ -474,6 +508,11 @@ usb_status_t USB_DeviceAudioCompositeCallback(class_handle_t handle, uint32_t ev
                 request->buffer =
                   (uint8_t*)&g_deviceAudioComposite->audioUnified.curSampleFrequency;
                 request->length = sizeof(g_deviceAudioComposite->audioUnified.curSampleFrequency);
+            }
+            else
+            {
+                UsbDebugLog_Printf("UAC SET_CUR_FREQ done -> %luHz\n",
+                                   (unsigned long)g_deviceAudioComposite->audioUnified.curSampleFrequency);
             }
             error = kStatus_USB_Success;
             break;
@@ -484,9 +523,15 @@ usb_status_t USB_DeviceAudioCompositeCallback(class_handle_t handle, uint32_t ev
 
                 request->length = sizeof(g_deviceAudioComposite->audioUnified.curClockValid);
             }
+            else
+            {
+                UsbDebugLog_Printf("UAC SET_CUR_CLK_VALID done -> %u\n",
+                                   (unsigned)g_deviceAudioComposite->audioUnified.curClockValid);
+            }
             error = kStatus_USB_Success;
             break;
         default:
+            UsbDebugLog_Printf("UAC UNHANDLED evt=0x%lX\n", (unsigned long)event);
             break;
     }
 
@@ -557,6 +602,10 @@ usb_status_t USB_DeviceAudioRecorderSetInterface(class_handle_t handle,
                                     HS_ISO_IN_ENDP_PACKET_SIZE);
         g_deviceAudioComposite->audioUnified.startRec = 1;
     }
+    UsbDebugLog_Printf("UAC RecSetInterface iface=%u alt=%u -> err=%d\n",
+                       (unsigned)interface,
+                       (unsigned)alternateSetting,
+                       (int)error);
 #if defined(USB_LOG_ENABLED) && USB_LOG_ENABLED == 1
     LOGF("USB Audio SetInterface %d\n\r", alternateSetting);
 #endif
@@ -590,6 +639,10 @@ usb_status_t USB_DeviceAudioPlayerSetInterface(class_handle_t handle,
                                         HS_ISO_FEEDBACK_ENDP_PACKET_SIZE);
         }
     }
+    UsbDebugLog_Printf("UAC PlaySetInterface iface=%u alt=%u -> err=%d\n",
+                       (unsigned)interface,
+                       (unsigned)alternateSetting,
+                       (int)error);
 #if defined(USB_LOG_ENABLED) && USB_LOG_ENABLED == 1
     LOGF("USB Audio SetInterface %d\n\r", alternateSetting);
 #endif

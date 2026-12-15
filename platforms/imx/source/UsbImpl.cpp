@@ -1,4 +1,5 @@
 #include <UsbImpl.h>
+#include "UsbDebugLog.h"
 
 extern "C" void USB_Init();
 extern "C" void USB_Task();
@@ -12,6 +13,7 @@ void UsbImpl::init()
 
 void UsbImpl::reset(void)
 {
+    UsbDebugLog_Printf("USB_IMPL reset requested\n");
     g_UsbState.isResetRequested = true;
 }
 
@@ -32,6 +34,7 @@ void UsbImpl::update(void)
 
 void UsbImpl::setClassState(Usb::ClassType type, bool enable)
 {
+    UsbDebugLog_Printf("USB_IMPL setClassState type=%d enable=%d\n", (int)type, enable ? 1 : 0);
     switch (type)
     {
         case Usb::ClassType::kMidi:
