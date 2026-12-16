@@ -29,6 +29,12 @@ typedef struct
     volatile uint32_t midiTxPackets;
     volatile uint32_t midiErrCount;
     volatile uint32_t midiLoggedCount;
+
+    volatile uint32_t ehciUriCount;
+    volatile uint32_t ehciPciCount;
+    volatile uint32_t ehciUiCount;
+    volatile uint32_t ehciUeiCount;
+    volatile uint32_t ehciSetupBitCount;
 } UsbDebugStats;
 
 extern UsbDebugStats g_usbDebugStats;

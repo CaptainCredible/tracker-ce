@@ -122,7 +122,10 @@ usb_composite_state_t g_UsbState = { .isMidiEnabled = true,
                                      .isAudioInEnabled = true,
                                      .isAudioOutEnabled = true,
                                      .isStorageEnabled = false,
-                                     .isSerialEnabled = false };
+                                     .isSerialEnabled = false,
+                                     .isResetRequested = false,
+                                     .forceFullSpeed = false,
+                                     .audioOutChannels = AUDIO_IN_FORMAT_CHANNELS };
 
 /*******************************************************************************
  * Code
@@ -152,9 +155,15 @@ void USB_OTG2_IRQHandler(void)
 void USB_DeviceClockInit(void)
 {
     usb_phy_config_struct_t phyConfig = {
+#ifdef USB_PHY_NOMINAL
+        BOARD_USB_PHY_D_CAL,
+        BOARD_USB_PHY_TXCAL45DP,
+        BOARD_USB_PHY_TXCAL45DM,
+#else
         BOARD_USB_PHY_D_CAL_MAX,
         BOARD_USB_PHY_TXCAL45DP_MIN,
         BOARD_USB_PHY_TXCAL45DM_MIN,
+#endif
     };
 
     if (CONTROLLER_ID == kUSB_ControllerEhci0)

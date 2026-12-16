@@ -414,7 +414,7 @@ void UsbDebugLog_Init(PlatformImpl* platform)
 #endif
                        BUILD_ID);
     UsbDebugLog_Printf("CFG: UAC=%d bMaxPower=%umA selfPower=%u audioInCh=%u audioOutCh=%u "
-                       "hsInPkt=%u hsOutPkt=%u rate=%uHz\n",
+                       "hsInPkt=%u hsOutPkt=%u rate=%uHz phy=%s forceFS=%d\n",
                        USB_DEVICE_CONFIG_AUDIO_CLASS_2_0 ? 2 : 1,
                        (unsigned)(USB_DEVICE_MAX_POWER * 2U),
                        (unsigned)USB_DEVICE_CONFIG_SELF_POWER,
@@ -422,13 +422,26 @@ void UsbDebugLog_Init(PlatformImpl* platform)
                        (unsigned)AUDIO_OUT_FORMAT_CHANNELS,
                        (unsigned)HS_ISO_IN_ENDP_PACKET_SIZE,
                        (unsigned)HS_ISO_OUT_ENDP_PACKET_SIZE,
-                       (unsigned)AUDIO_IN_SAMPLING_RATE_KHZ);
-    UsbDebugLog_Printf("STATE: midi=%d audioOut28=%d audioIn2=%d msc=%d cdc=%d attach=%u cfg=%u\n",
+                       (unsigned)AUDIO_IN_SAMPLING_RATE_KHZ,
+#ifdef USB_PHY_NOMINAL
+                       "NOMINAL(0C/06/06)",
+#else
+                       "ORIG(00/0F/0F)",
+#endif
+#ifdef USB_FORCE_FULL_SPEED
+                       1
+#else
+                       0
+#endif
+    );
+    UsbDebugLog_Printf("STATE: midi=%d audioOut=%d(%uch) audioIn2=%d msc=%d cdc=%d forceFS=%d attach=%u cfg=%u\n",
                        g_UsbState.isMidiEnabled ? 1 : 0,
                        g_UsbState.isAudioInEnabled ? 1 : 0,
+                       (unsigned)g_UsbState.audioOutChannels,
                        g_UsbState.isAudioOutEnabled ? 1 : 0,
                        g_UsbState.isStorageEnabled ? 1 : 0,
                        g_UsbState.isSerialEnabled ? 1 : 0,
+                       g_UsbState.forceFullSpeed ? 1 : 0,
                        (unsigned)g_composite.attach,
                        (unsigned)g_composite.currentConfiguration);
     logHwState("INIT");
@@ -505,15 +518,25 @@ extern "C" void UsbDebugLog_Update(void)
                        (cur.isoFbCount != s_prevStats.isoFbCount) ||
                        (cur.midiRxPackets != s_prevStats.midiRxPackets) ||
                        (cur.midiTxPackets != s_prevStats.midiTxPackets) ||
-                       (cur.midiErrCount != s_prevStats.midiErrCount);
+                       (cur.midiErrCount != s_prevStats.midiErrCount) ||
+                       (cur.ehciUriCount != s_prevStats.ehciUriCount) ||
+                       (cur.ehciUiCount != s_prevStats.ehciUiCount) ||
+                       (cur.ehciUeiCount != s_prevStats.ehciUeiCount) ||
+                       (cur.ehciSetupBitCount != s_prevStats.ehciSetupBitCount);
         if (changed)
         {
             UsbDebugLog_Printf(
-              "STATS attach=%u rec=%u play=%u | TX:%lu(z=%lu err=%lu ur=%lu rst=%lu last=%lu toSend=%lu min=%lu max=%lu) | "
+              "STATS attach=%u rec=%u play=%u | ISR uri=%lu pci=%lu ui=%lu uei=%lu setup=%lu | "
+              "TX:%lu(z=%lu err=%lu ur=%lu rst=%lu last=%lu toSend=%lu min=%lu max=%lu) | "
               "RX:%lu(err=%lu last=%lu toRecv=%ld fb=%lu/%lu) | MIDI rx=%lu tx=%lu err=%lu\n",
               (unsigned)g_composite.attach,
               (unsigned)g_composite.audioUnified.startRec,
               (unsigned)g_composite.audioUnified.startPlayFlag,
+              (unsigned long)(cur.ehciUriCount - s_prevStats.ehciUriCount),
+              (unsigned long)(cur.ehciPciCount - s_prevStats.ehciPciCount),
+              (unsigned long)(cur.ehciUiCount - s_prevStats.ehciUiCount),
+              (unsigned long)(cur.ehciUeiCount - s_prevStats.ehciUeiCount),
+              (unsigned long)(cur.ehciSetupBitCount - s_prevStats.ehciSetupBitCount),
               (unsigned long)(cur.isoTxCount - s_prevStats.isoTxCount),
               (unsigned long)(cur.isoTxZeroCount - s_prevStats.isoTxZeroCount),
               (unsigned long)(cur.isoTxErrCount - s_prevStats.isoTxErrCount),

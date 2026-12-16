@@ -6,4 +6,10 @@
 
 ---
 
-_No unreleased changes yet._
+### Added
+
+1. **USB Bus Speed Selector & 2-Channel Stereo USB Audio Modes (Tracker+ & Tracker Mini)**
+	* **`Config → USB → Speed`**: Choose between **`High-Speed`** (`480 Mbps`, default — required for 28-channel USB Audio) and **`Full-Speed`** (`12 Mbps`, for improved compatibility with embedded/portable USB hosts such as the Teenage Engineering OP-XY).
+	* **2-Channel Stereo USB Audio Output**: Added **`Output (2 out)`** and **`In/Out (2 in, 2 out)`** alongside the 28-channel multitrack modes so Tracker+ and Tracker Mini can stream stereo Master L/R audio in both High-Speed and Full-Speed modes.
+	* **Reordered `Config → USB → Audio` List (Tracker+ & Tracker Mini)**: The list is now ordered `Off`, `Input (2 in)`, `Output (2 out)`, `Output (28 out)`, `In/Out (2 in, 2 out)`, `In/Out (2 in, 28 out)`. If you previously saved a 28-channel USB Audio mode on v1.1.x, re-select your preferred mode once after updating.
+	* **Developer USB Debug Logging (`-DUSB_DEBUG_LOG`)**: Added opt-in `make mini-usb-debug` / `make plus-usb-debug` targets that log USB enumeration, control transfers, hardware port registers, and audio/MIDI stats to `/usb_debug.log` (see [`docs/developer_guide.md`](docs/developer_guide.md)).
