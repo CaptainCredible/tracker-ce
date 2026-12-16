@@ -297,6 +297,10 @@ cMenuItem melResetConfig(menuFirmware,
 const strItemTypeActionButton usbStorageSetup{ usbStorageEnter, nullptr };
 const strItemTypeListTextWithAction usbAudioSetup{ &mtConfig.common.usbAudioMode,
                                               sizeof(kUsbAudioList)/sizeof(kUsbAudioList[0]), kUsbAudioList, usbAudioChange };
+#ifdef PLATFORM_IMX
+const strItemTypeListTextWithAction usbSpeedSetup{ &mtConfig.common.usbSpeedMode,
+                                              sizeof(kUsbSpeedList)/sizeof(kUsbSpeedList[0]), kUsbSpeedList, usbSpeedChange };
+#endif
 
 cMenuItem melUsbStorage(menuUsb,
                           "Storage",
@@ -309,6 +313,13 @@ cMenuItem melUsbAudio(menuUsb,
 						  usbAudioDesc,
 						  menuTypeItemListTextWithAction,
                           &usbAudioSetup);
+#ifdef PLATFORM_IMX
+cMenuItem melUsbSpeed(menuUsb,
+                          "Speed",
+						  usbSpeedDesc,
+						  menuTypeItemListTextWithAction,
+                          &usbSpeedSetup);
+#endif
 //==================================================================================================================================================================
 // File transfer
 // const strItemTypeActionButton startfileTransferSetup 		{ startFileTransferMode, nullptr};
