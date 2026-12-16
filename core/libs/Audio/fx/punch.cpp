@@ -248,7 +248,7 @@ bool targetRange(Type type, uint8_t target, int& min, int& max)
         case kTargetDecay: min = 0; max = kTimeMax; return true;
         case kTargetAmount:
         case kTargetLfoAmount: min = -kAmountMax; max = kAmountMax; return true;
-        case kTargetLfoRate: min = 0; max = kTimeMax; return true;
+        case kTargetLfoRate: min = 0; max = kLfoRateMax; return true;
         case kTargetSustain: min = 0; max = kSustainMax; return true;
         default: return false;
     }

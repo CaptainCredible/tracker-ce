@@ -233,7 +233,7 @@ void formatSeconds(float seconds, char* buf, size_t size)
         snprintf(buf, size, "%d.%d s", ms / 1000, (ms % 1000) / 100);
 }
 
-// Without floats in printf: 0.05..20 Hz.
+// Without floats in printf: 0.05..50 Hz.
 void formatHz(float hz, char* buf, size_t size)
 {
     const int c = static_cast<int>(hz * 100.0f + 0.5f); // hundredths
@@ -290,7 +290,7 @@ int punchBar(const strPunchSlot& p, int param)
         case kPunchDecay: return p.envDecay * 100 / punch::kTimeMax;
         case kPunchRelease: return p.release * 100 / punch::kTimeMax;
         case kPunchLfoAmount: return p.lfoAmount;
-        case kPunchLfoRate: return p.lfoRate * 100 / punch::kTimeMax;
+        case kPunchLfoRate: return p.lfoRate * 100 / punch::kLfoRateMax;
         default: return kNoBar;
     }
 }
@@ -1396,7 +1396,7 @@ void cMasterParams::insertsChange(int16_t value)
                     case kPunchLfoAmount:
                         p.lfoAmount = static_cast<int8_t>(stepped(p.lfoAmount, -punch::kAmountMax, punch::kAmountMax, true));
                         break;
-                    case kPunchLfoRate: p.lfoRate = static_cast<uint8_t>(stepped(p.lfoRate, 0, punch::kTimeMax, true)); break;
+                    case kPunchLfoRate: p.lfoRate = static_cast<uint8_t>(stepped(p.lfoRate, 0, punch::kLfoRateMax, true)); break;
                     default:
                         p.lfoShape = static_cast<uint8_t>(stepped(p.lfoShape, 0, punch::kLfoShapeCount - 1, false));
                         break;

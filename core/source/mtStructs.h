@@ -155,7 +155,7 @@ struct strInsertSlot
     uint8_t lfoTo;    // 0 none, 1..kInsertParams: that parameter + 1 (so an empty slot has none);
                       // CE-CC 1.1.61: kInsertParams + 1, + 2: macro A, B
     uint8_t lfoShape; // lfo::Shape
-    uint8_t lfoRate;  // 0..127: 0.05..20 Hz
+    uint8_t lfoRate;  // 0..lfo::kRateMax: 0.05..50 Hz (0..127 = 0.05..20 Hz as before)
     int8_t lfoAmount; // -100..100 % of the parameter's range, either way of its value
     // CE-CC 1.1.59b (inserts file version 5; older slots load with setInsertV5Defaults)
     uint8_t bypass;    // 1: the effect is skipped, its settings kept
@@ -224,7 +224,7 @@ struct strPunchSlot
     // 1.1.34b (punch file version 3; older files load these as the defaults below)
     uint8_t modMode;   // 0 envelope, 1 LFO, 2 both (they move envTarget)
     uint8_t lfoShape;  // 0 sine, 1 triangle, 2 square, 3 saw, 4 random, 5 meander (1.1.36b)
-    uint8_t lfoRate;   // 0..127: 0.05..20 Hz
+    uint8_t lfoRate;   // 0..lfo::kRateMax: 0.05..50 Hz (0..127 = 0.05..20 Hz as before)
     int8_t lfoAmount;  // -100..100 % of the target's range, either way of its value
     // 1.1.35b (punch file version 4)
     uint8_t envSustain; // 0..100 % (0: attack/decay only, as before)

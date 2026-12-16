@@ -852,3 +852,35 @@ per 40 ms) all start on the full splash and the rainbow grows from zero as the b
   the track voices, so synth-only freezes were silent.)
 - Projects were already self-contained (instruments/*.pti carry the audio, streamed ones too), so no
   "collect and save" was needed.
+
+## Synth tester in the browser (tools/synthtest)
+
+- `tools/synthtest/run.sh ENGINE.c|.cpp` runs psyn-omm (github.com/emanlapponi/psyn-omm): compiles
+  the engine natively against this repo's `synth-plugin-sdk/` (PSYN_SDK) and serves a page on
+  127.0.0.1 with a keybed, scope and every parameter. psyn-omm has no license, so it is not vendored:
+  the script clones it into the git-ignored `tools/synthtest/psyn-omm/` at a pinned commit.
+- Checked 2026-12-16: simple_sine.c, chip.cpp and oxide.cpp compile; CHIP shows 25 params in 5 tabs.
+  Not supported there: macros, sample slots (so OXIDE is silent), randomize, pitch bend. Its
+  `--port` option is ignored (always a free port); the URL is printed at start.
+
+## LFO top rate 50 Hz; PLUCK synth plugin (1.1.91)
+
+- `lfo::kRateMax` 127 -> 147 on the same curve (`hz` clamped to 50 Hz): 0..127 means what it did, so
+  saved insert/punch/TwinBand rates are unchanged. `punch::kLfoRateMax` is the punch-in LFO's range
+  (UI step, bar, macro target range, PunchFile clamp); kTimeMax stays 127 for the times. The insert
+  LFOs advance once a 128-sample block, so above ~40 Hz their steps can be heard.
+- `synth-plugin-sdk/engines/pluck.cpp` -> PLUCK.psyn (dynamic type id, stereo, 6/8 voices). Two
+  Karplus-Strong strings a voice (2048-float lines), exact tuning (`String::tune` takes the low
+  pass's and the two all-passes' phase lag at f0 off the line), damping cutoff = f0 x 4..128
+  harmonics (loop gain must stay < 1 at DC, so heavy damping shortens high notes), excitation
+  written into the last period (shared static scratch), Bow feeds noise at the loop's loss rate,
+  3 band-pass body, DC blockers, sleeps after 8 quiet blocks. renderGraph = one period of string 1
+  (the firmware does not draw graphs yet).
+- Test off the device: `tools/synthtest/run.sh synth-plugin-sdk/engines/pluck.cpp`.
+
+## README
+
+- README.md starts with a CE-CC summary of the manual (main features list, compatibility) linking to
+  https://captaincredible.com/TrackerCECC/ and its sections; upstream readme follows under "Upstream:".
+  Keep it in step with the manual's features list. It links to the page, not a versioned zip, so a release
+  needs no README change.

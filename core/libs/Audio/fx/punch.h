@@ -12,7 +12,7 @@
 // - an attack/decay/sustain envelope, started by the trigger, that moves one setting by Amount. With
 //   a sustain it holds there while triggered, then falls with the slot's Release (sustain 0: it runs
 //   attack and decay through, as it always did);
-// - an LFO (sine, triangle, square, saw, random or meander; 0.05..20 Hz, restarted by the trigger) that moves
+// - an LFO (sine, triangle, square, saw, random or meander; 0.05..50 Hz, restarted by the trigger) that moves
 //   the same setting either way of its value by up to Amount. Mod mode: the envelope, the LFO or both.
 // The macro can also move the envelope's attack, decay, sustain and amount, the LFO's rate and amount, or the
 // wet. Settings move once per audio block (2.9 ms).
@@ -82,7 +82,7 @@ struct Settings
     uint8_t release;     // 0: let go at once; 1..127: 10 ms..10 s
     uint8_t modMode;     // ModMode
     uint8_t lfoShape;    // LfoShape
-    uint8_t lfoRate;     // 0..127: 0.05..20 Hz
+    uint8_t lfoRate;     // 0..kLfoRateMax: 0.05..50 Hz (lfo::hz)
     int8_t lfoAmount;    // -100..100 % of the target's range, either way
     uint8_t envSustain;  // 0..100 %
 };
@@ -90,6 +90,7 @@ struct Settings
 constexpr int kWetMax = 100;
 constexpr int kAmountMax = 100;
 constexpr int kTimeMax = 127;
+constexpr int kLfoRateMax = lfo::kRateMax; // CE-CC 1.1.91: to 50 Hz
 constexpr int kSustainMax = 100;
 
 // Range of a target for the given effect (min and max of its parameter, or of the extra setting).

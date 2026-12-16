@@ -38,13 +38,18 @@ LDFLAGS       := -nostartfiles --specs=nano.specs \
                  -Wl,--wrap=malloc -Wl,--wrap=free -Wl,--wrap=calloc \
                  -Wl,--wrap=_malloc_r -Wl,--wrap=_free_r -Wl,--wrap=_calloc_r
 
-all: $(BUILD_DIR)/CHIP.psyn $(BUILD_DIR)/OXIDE.psyn
+all: $(BUILD_DIR)/CHIP.psyn $(BUILD_DIR)/OXIDE.psyn $(BUILD_DIR)/PLUCK.psyn
 
 $(BUILD_DIR)/CHIP.elf: $(SDK_DIR)/engines/chip.cpp $(SDK_DIR)/include/psyn/psyn_plugin.h $(SDK_DIR)/include/psyn/psyn_cpp_bridge.h $(SDK_DIR)/tools/psyn.ld
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $< $(LDFLAGS) -o $@
 
 $(BUILD_DIR)/OXIDE.elf: $(SDK_DIR)/engines/oxide.cpp $(SDK_DIR)/include/psyn/psyn_plugin.h $(SDK_DIR)/include/psyn/psyn_cpp_bridge.h $(SDK_DIR)/tools/psyn.ld
+	@mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $< $(LDFLAGS) -o $@
+
+# CE-CC: PLUCK, a plucked string (Karplus-Strong)
+$(BUILD_DIR)/PLUCK.elf: $(SDK_DIR)/engines/pluck.cpp $(SDK_DIR)/include/psyn/psyn_plugin.h $(SDK_DIR)/include/psyn/psyn_cpp_bridge.h $(SDK_DIR)/tools/psyn.ld
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $< $(LDFLAGS) -o $@
 
@@ -85,6 +90,24 @@ $(BUILD_DIR)/OXIDE.psyn: $(BUILD_DIR)/OXIDE.elf $(SDK_DIR)/tools/psyn_builder.py
 		--output-channels 2 \
 		--renders-aux 0 \
 		--has-sample-slots 1 \
+		--supports-idle-sleep 1 \
+		--has-voice-tick-idle 1 \
+		--has-randomize-patch 1
+
+$(BUILD_DIR)/PLUCK.psyn: $(BUILD_DIR)/PLUCK.elf $(SDK_DIR)/tools/psyn_builder.py
+	$(PYTHON) $(SDK_DIR)/tools/psyn_builder.py \
+		--elf $< \
+		--out $@ \
+		--code-name "PLUCK" \
+		--display-name "Pluck String" \
+		--patch-folder "PLUCK" \
+		--type-id-wave 0 \
+		--type-id-play-tracker 0 \
+		--default-voices 6 \
+		--max-voices 8 \
+		--output-channels 2 \
+		--renders-aux 0 \
+		--has-sample-slots 0 \
 		--supports-idle-sleep 1 \
 		--has-voice-tick-idle 1 \
 		--has-randomize-patch 1

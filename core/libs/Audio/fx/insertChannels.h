@@ -35,7 +35,7 @@ struct Mod
 {
     uint8_t target; // a parameter, kModMacroA/B, or kModNone
     uint8_t shape;  // lfo::Shape
-    uint8_t rate;   // 0..127 (lfo::hz)
+    uint8_t rate;   // 0..lfo::kRateMax (lfo::hz)
     int8_t amount;  // -100..100
 };
 

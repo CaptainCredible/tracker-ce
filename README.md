@@ -1,4 +1,35 @@
-# Polyend Tracker Community Edition (CE)
+# Tracker CE-CC
+
+**CE-CC** is a fork of the [Polyend Tracker Community Edition](https://github.com/polyend/tracker-ce) firmware for the **Tracker Mini**, with a mixing and effects engine, live punch-in effects, sub-patterns and more. Projects stay compatible with stock CE.
+
+## [Read the manual and download the firmware →](https://captaincredible.com/TrackerCECC/)
+
+The manual covers every feature, with animations of the effects, a reference for every effect parameter and audio examples. The download (firmware and System files) and the install steps are on the same page, under [Install and compatibility](https://captaincredible.com/TrackerCECC/#install).
+
+## What's in it
+
+- **[39 insert and punch-in effects](https://captaincredible.com/TrackerCECC/#inserts)** with pattern automation, [LFOs](https://captaincredible.com/TrackerCECC/#lfo), [macros](https://captaincredible.com/TrackerCECC/#macros) and envelopes.
+- **Three insert slots on every channel:** tracks, synths, line in, groups and master.
+- **[Sidechain](https://captaincredible.com/TrackerCECC/#sidechain) and [group](https://captaincredible.com/TrackerCECC/#groups) channels.**
+- **[Punch-in effects](https://captaincredible.com/TrackerCECC/#punch)** you play live on the armed tracks or from the pattern, with [full-screen animations](https://captaincredible.com/TrackerCECC/#animations) while you hold them.
+- **Two macros per slot**, each moving two settings, played from the pattern.
+- **[Sub-patterns](https://captaincredible.com/TrackerCECC/#subpatterns)** for phrases finer than a step, and a **[triplet grid](https://captaincredible.com/TrackerCECC/#triplets)** per pattern.
+- **[Line in or the mic](https://captaincredible.com/TrackerCECC/#linein)** through inserts and punch-in effects.
+- **[A smarter song page](https://captaincredible.com/TrackerCECC/#song):** colour-fingerprinted blocks, lengths, safe copy and paste, and song previews in the file browser.
+- **[Sample fades and crossfades](https://captaincredible.com/TrackerCECC/#slices)** for every sample mode, slices fitted to the tempo, and BPM Repitch and BPM Stretch in the sample editor.
+- **[Freeze Inst and Freeze Track](https://captaincredible.com/TrackerCECC/#freeze):** a selection rendered into a new instrument, as one shot or beat slices, in place of its notes.
+- **[Pluck String](https://captaincredible.com/TrackerCECC/#pluck)**, a plucked string synth.
+- **[Direct MIDI control](https://captaincredible.com/TrackerCECC/#midi)** of the three synths on channels 10–12.
+
+## Compatibility
+
+CE-CC keeps its own settings in small files beside each project, so stock CE still opens CE-CC projects and ignores what it doesn't know. Details are in the manual under [Install and compatibility](https://captaincredible.com/TrackerCECC/#install).
+
+CE-CC is an independent fork, not made or supported by Polyend. The rest of this page is the upstream Tracker CE readme, which still applies to building and developing.
+
+---
+
+# Upstream: Polyend Tracker Community Edition (CE)
 
 Welcome to the **Polyend Tracker Community Edition** repository!
 

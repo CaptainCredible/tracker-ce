@@ -82,7 +82,7 @@ enum ParamFormat : uint8_t
     kFormatInt,
     kFormatEnum,
     kFormatHz,    // CE-CC: 0..127 is 20 Hz..20 kHz, logarithmic (hzOf)
-    kFormatLfoHz, // CE-CC: 0..127 is lfo::hz, 0.05..20 Hz
+    kFormatLfoHz, // CE-CC: 0..lfo::kRateMax is lfo::hz, 0.05..50 Hz
 };
 
 // CE-CC: kFormatHz's frequency

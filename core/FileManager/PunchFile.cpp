@@ -122,8 +122,8 @@ void sanitize(strPunchSlot& slot)
         slot.modMode = punch::kModEnvelope;
     if (slot.lfoShape >= punch::kLfoShapeCount)
         slot.lfoShape = 0;
-    if (slot.lfoRate > punch::kTimeMax)
-        slot.lfoRate = punch::kTimeMax;
+    if (slot.lfoRate > punch::kLfoRateMax)
+        slot.lfoRate = punch::kLfoRateMax;
     if (slot.lfoAmount < -punch::kAmountMax || slot.lfoAmount > punch::kAmountMax)
         slot.lfoAmount = 0;
     if (slot.envSustain > punch::kSustainMax)

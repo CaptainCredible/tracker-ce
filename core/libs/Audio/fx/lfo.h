@@ -2,7 +2,8 @@
 #define LIBS_AUDIO_FX_LFO_H_
 
 // CE-CC: the LFO the punch-in slots and the insert slots modulate a parameter with, and the Inserts
-// page's scope draws. -1..1; a cycle at hz(rate) (0.05..20 Hz). Random takes a new value each cycle;
+// page's scope draws. -1..1; a cycle at hz(rate) (0.05..50 Hz; 0..127 was 0.05..20 Hz before 1.1.91
+// and still is, the curve goes on to 147). Random takes a new value each cycle;
 // meander glides (an S-curve) from the last random value to the next, so it keeps its full depth at
 // any rate (a smoothed random would lose it at the fast end). Plain data, no dependencies.
 
@@ -23,12 +24,13 @@ enum Shape : uint8_t
     kShapeCount
 };
 
-constexpr int kRateMax = 127;
+constexpr int kRateMax = 147; // 127 = 20 Hz (the old top), 147 = 50 Hz
 
 inline float hz(int rate)
 {
     rate = rate < 0 ? 0 : rate > kRateMax ? kRateMax : rate;
-    return 0.05f * std::exp2(rate / 127.0f * 8.6439f); // 0.05..20 Hz
+    const float h = 0.05f * std::exp2(rate / 127.0f * 8.6439f); // 0.05..20 Hz at 127, on to 50
+    return h < 50.0f ? h : 50.0f;
 }
 
 // -1..1 from a 32-bit state.
