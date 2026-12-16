@@ -136,6 +136,10 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     <img class="slide" src="img/pages/perform-linein.png" alt="The perform screen with the line in armed" loading="lazy">
     <img class="slide anim px" src="img/anim/full_cassette.gif" alt="Cassette's full-screen animation: a tape turning" loading="lazy">
     <img class="slide" src="img/pages/config-punch.png" alt="The Config menu's Punch FX group" loading="lazy">
+    <img class="slide" src="img/pages/fades-slices.png" alt="The slices' Fades page with the fade ramps on the waveform" loading="lazy">
+    <img class="slide" src="img/pages/freeze.png" alt="Freeze Inst and Freeze Track on the Render Selection screen" loading="lazy">
+    <img class="slide" src="img/pages/song-colours.png" alt="The Song page's coloured blocks" loading="lazy">
+    <img class="slide" src="img/pages/pluck.png" alt="Pluck String's String page" loading="lazy">
     <img class="slide anim px" src="img/anim/full_asplode.gif" alt="Asplode's full-screen animation: rings pulsing out from a glowing core" loading="lazy">
     <canvas id="boot" width="800" height="480" aria-hidden="true"></canvas></div></div>
   <div class="slidenav"><button type="button" id="prev" aria-label="Previous screen">&#8249;</button><span id="dots"></span><button type="button" id="next" aria-label="Next screen">&#8250;</button></div>
@@ -238,6 +242,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
         <li>Notes sound as you enter them. <kbd>Play</kbd> loops the sub-pattern at the current tempo and its division. MIDI clock and the metronome keep the real tempo.</li>
       </ul>
       <p class="mini">Middle C (MIDI note 60) is written C4 in most places; the Tracker labels it C5.</p>
+      <figure class="shot"><img src="img/pages/subpattern.png" alt="Sub-pattern 1 open in the pattern editor: offsets and OFFs on its steps" loading="lazy" onerror="this.closest('figure').remove()"><figcaption>Inside a sub-pattern: its own 16 steps, here offsets and OFFs.</figcaption></figure>
     </div>
   </div>
 </div></section>
@@ -253,6 +258,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
       <li>MIDI clock out, external clock sync and the metronome follow the grid.</li>
       <li>Stock CE ignores the setting and plays the pattern straight.</li>
     </ul>
+    <figure class="shot"><img src="img/pages/triplets.png" alt="The pattern editor on the triplet grid, with Grid 1/16T on the buttons" loading="lazy" onerror="this.closest('figure').remove()"><figcaption>A pattern on the triplet grid (Grid 1/16T).</figcaption></figure>
   </div>
 </div></section>
 
@@ -410,6 +416,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
         <li>The compressors' <b>SIDECHN</b> makes them duck to a bus instead of their own sound.</li>
         <li><b>Ring Mod</b> with SOURCE on a bus multiplies its channel by the bus's sound.</li>
       </ul>
+      <figure class="shot"><img src="img/pages/sidechain-group.png" alt="The Inserts page with SC Send on Group 1, sending to bus SC1" loading="lazy" onerror="this.closest('figure').remove()"><figcaption>SC Send on a group channel, feeding sidechain bus SC1.</figcaption></figure>
     </div>
     <div>
       <p>A bus arrives one block (2.9 ms) late, whatever the order of the channels. A bus nobody sends to is silent: a compressor listening to it does nothing.</p>
@@ -533,6 +540,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   </div>
   <div>
     <figure class="shot" style="margin-top:0"><img src="img/pages/perform-linein.png" alt="The perform screen with the title Performance FX + LINE IN" onerror="this.closest('figure').remove()"><figcaption>The perform screen with the line in armed.</figcaption></figure>
+    <figure class="shot"><img src="img/pages/mixer-source.png" alt="Global Mixer page 3 with the Source column: a minijack icon above a microphone icon, the minijack boxed" loading="lazy" onerror="this.closest('figure').remove()"><figcaption>Global Mixer 3/3: the Source column, line in (minijack) or the mic.</figcaption></figure>
   </div>
 </div></section>
 
@@ -545,6 +553,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
       <p>After opening a project, blocks start white and fill in one pattern at a time while the song page is open and nothing plays. Edits update their block straight away.</p>
       <h3>Lengths and Length</h3>
       <p>The pattern list shows each pattern's length, such as <code>L64</code>. Hold <kbd>Shift</kbd> and <b>&lt;&lt; Pattern &gt;&gt;</b> becomes <b>&lt;&lt; Length &gt;&gt;</b>. It steps the selected slot's pattern through 1, 2, 4, 8, 16, 32, 48, 64, 80, 96 and 128, with undo. It needs edit mode and the sequencer stopped, and says so when it can't change the length.</p>
+      <figure class="shot"><img src="img/pages/song-colours.png" alt="The Song page: each block coloured by its pattern's notes" loading="lazy" onerror="this.closest('figure').remove()"><figcaption>Each block's colour and marks come from what's in it.</figcaption></figure>
     </div>
     <div>
       <h3 style="margin-top:0">Copy and paste you can trust</h3>
@@ -559,6 +568,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
       <h3>Song previews</h3>
       <p>After you save a project, the File screen asks <b>Record a new preview?</b> Pick a <b>PATTERN</b> and a <b>LENGTH</b> (1–30 s) and press Yes: it renders <code>preview.wav</code> into the project folder, from that pattern on. Open Project and the File Manager play a project's preview when you select it, at <b>Preview Vol</b>.</p>
       <div class="note">A song slot holds a pattern number. If the same pattern sits in several slots, editing, pasting or changing the length in one changes them all: they are one pattern.</div>
+      <figure class="shot"><img src="img/pages/song-preview.png" alt="Open Project with a project selected and Preview on the buttons" loading="lazy" onerror="this.closest('figure').remove()"><figcaption>Preview a project's song from the file browser before you open it.</figcaption></figure>
     </div>
   </div>
 </div></section>
@@ -581,6 +591,8 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
         <li>In the loop modes the sound never reaches an end, so the fade out is only used for that crossfade when a new note starts.</li>
       </ul>
       <p>With both fades off, instruments behave as they always have. Slice instruments set up with the older Fade presets keep their sound. A sample too big for memory (one that streams from the card) gets the fades but cuts the old note instead of crossfading.</p>
+      <figure class="shot"><img src="img/pages/fades-oneshot.png" alt="A one shot sample with a red fade in ramp at its start and a fade out ramp at its end" loading="lazy" onerror="this.closest('figure').remove()"><figcaption>A one shot's fade in and fade out, drawn on the waveform.</figcaption></figure>
+      <figure class="shot"><img src="img/pages/fades-slices.png" alt="A beat slice instrument on its Fades page: End Cut, Fade In 3 ms, Fade Out 25 ms, with the ramps on the selected slice" loading="lazy" onerror="this.closest('figure').remove()"><figcaption>The slices' Fades page: the ramps follow the selected slice.</figcaption></figure>
     </div>
     <div>
       <h3 style="margin-top:0">End: fit slices to the tempo</h3>
@@ -614,6 +626,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
       <li><b>One Shot</b>: one note at the top of the selection plays the whole render.</li>
       <li><b>Beat Slice</b>: a slice starts at every row that had a note (up to 48), and each of those rows plays its slice, so the part sounds the same and you can rearrange the slices.</li>
     </ul>
+    <figure class="shot"><img src="img/pages/freeze.png" alt="The Render Selection naming screen with Freeze Inst and Freeze Track on the buttons" loading="lazy" onerror="this.closest('figure').remove()"><figcaption>Freeze Inst and Freeze Track on the Render Selection screen.</figcaption></figure>
   </div>
   <div>
     <h3 style="margin-top:0">What happens</h3>
@@ -666,6 +679,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
       <li>Velocity sets the level through the synth's Velocity routing (to Volume), as on the factory synths.</li>
     </ul>
     <p>Pluck String is a synth plugin, <b>PLUCK.psyn</b> in <b>System/Synths</b>. It works on any firmware that loads synth plugins (Tracker+ and Tracker Mini).</p>
+    <figure class="shot"><img src="img/pages/pluck.png" alt="Pluck String in the synth patch editor, String page: Exciter, Bright, Position, Decay, Damping, Stretch" loading="lazy" onerror="this.closest('figure').remove()"><figcaption>Pluck String's String page.</figcaption></figure>
   </div>
 </div></section>
 
