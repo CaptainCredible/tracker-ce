@@ -35,3 +35,6 @@ __pycache__/
 
 # CE-CC: web upload settings (host, user) stay on this computer
 tools/publish/publish.conf
+
+# CE-CC: browser synth tester, fetched by tools/synthtest/run.sh (no license, so not vendored)
+/tools/synthtest/psyn-omm/
