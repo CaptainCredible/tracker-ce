@@ -28,6 +28,8 @@
 
 strTrackerPattern cPatternEditor::trackerPattern;
 cPatternEditor::strFill cPatternEditor::fillData[6];
+int16_t cPatternEditor::fillSlicesBpm10 = 1200;
+uint8_t cPatternEditor::fillSlicesBpmInstrument = 255;
 
 cPatternEditor patternEditor;
 static cPatternEditor* PTE = &patternEditor;
@@ -1800,6 +1802,14 @@ void cPatternEditor::changeFillData(int16_t value, bool rollListOver)
             max = fillTypeList.length - 1;
             break;
         case 2: // from
+            if (fillData[fillIdx].fillStep == Sequencer::fillStepSlices) // CE-CC 1.1.94: Loop BPM
+            {
+                updateFillSlicesBpm();
+                const int v = fillSlicesBpm10 + value * 10;
+                fillSlicesBpm10 = static_cast<int16_t>(v < 200 ? 200 : v > 3000 ? 3000 : v);
+                refreshFillFrom();
+                return;
+            }
             if (editParam == EditInstr)
             {
                 value = clamp<int>(value, -5, 5);
@@ -2029,6 +2039,8 @@ bool cPatternEditor::isFillPlaceValid(uint8_t place)
     // place 1 not available in some step modes
     return !(((editParam == EditInstr || (isMicVolView && editParam >= EditFx1)) && place == 2) ||
              (fillData[fillIdx].fillStep < Sequencer::fillStepRandom && place == 1) ||
+             // CE-CC 1.1.94: Slices uses Micro (1) and Loop BPM (4) only
+             (fillData[fillIdx].fillStep == Sequencer::fillStepSlices && (place == 2 || place == 3 || place == 5)) ||
              (fillData[fillIdx].type == 0 && place > 4));
 }
 
@@ -3741,8 +3753,12 @@ static void functFillApply()
         // CE-CC 1.1.92: Slices lays out the instrument's slices, whatever column it was opened on
         // (nothing happens if the selected instrument isn't a sliced sample)
         if (fillData->fillStep == Sequencer::fillStepSlices)
+        {
+            PTE->updateFillSlicesBpm();
             sequencer.fillSlices(mtProject.values.lastUsedInstrument,
-                                 fillData->density[Sequencer::fillStepSlices] != 0);
+                                 fillData->density[Sequencer::fillStepSlices] != 0,
+                                 PTE->fillSlicesBpm10 / 10.0f);
+        }
         else
             switch (PTE->editParam)
         {

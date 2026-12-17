@@ -1,4 +1,5 @@
 #include "config.h"
+#include "mtEffectBpm.h"
 #include "core/interfacePopups.h"
 #include "fileManager.h"
 #include "mtAudioExport.h"
@@ -886,12 +887,36 @@ void cPatternEditor::refreshFillType()
     display.refreshControl(label[5]);
 }
 
+// CE-CC 1.1.94: Loop BPM from the selected instrument's length, again when it is another one
+void cPatternEditor::updateFillSlicesBpm(bool force)
+{
+    const uint8_t instr = mtProject.values.lastUsedInstrument;
+    if (!force && instr == fillSlicesBpmInstrument)
+        return;
+    fillSlicesBpmInstrument = instr;
+    const float bpm = instr < kSampleInstrumentsCount ? mtEffectBpm::guessBpm(mtProject.instrument[instr].sample.length)
+                                                      : 120.0f;
+    fillSlicesBpm10 = static_cast<int16_t>(roundf(bpm * 10.0f));
+}
+
 void cPatternEditor::refreshFillFrom()
 {
     uint8_t fillIdx = getFillDataIdx();
 
     fillText1[0] = 0;
-    if (editParam == EditNote)
+    if (fillData[fillIdx].fillStep == Sequencer::fillStepSlices)
+    {
+        // CE-CC 1.1.94: Fill Slices: the loop's own tempo
+        updateFillSlicesBpm();
+        snprintf(fillText1, fillTextLen, "%d.%d", fillSlicesBpm10 / 10, fillSlicesBpm10 % 10);
+        display.setControlText(label[4], "Loop BPM");
+        display.setControlText2(label[4], fillText1);
+        display.setControlHide(intstrumentsFromPopupListControl);
+        display.refreshControl(intstrumentsFromPopupListControl);
+        display.setControlShow(val1PopupBar);
+        display.setControlValue(val1PopupBar, (fillSlicesBpm10 - 200) * 100 / 2800);
+    }
+    else if (editParam == EditNote)
     {
         display.setControlText2(label[4], (char*)&mtNotes[fillData[fillIdx].from][0]);
         display.setControlValue(val1PopupBar, (fillData[fillIdx].from * 100) / (127));
@@ -973,7 +998,7 @@ void cPatternEditor::refreshFillTo()
 
     fillText2[0] = 0;
 
-    if (fillData[fillIdx].type == 0)
+    if (fillData[fillIdx].type == 0 || fillData[fillIdx].fillStep == Sequencer::fillStepSlices)
     {
         display.setControlText(label[5], "");
         display.setControlText2(label[5], "");
@@ -1147,6 +1172,7 @@ void cPatternEditor::refreshFillDensity()
 void cPatternEditor::refreshFillStep()
 {
     uint8_t fillIdx = getFillDataIdx();
+    refreshFillType(); // CE-CC 1.1.94: From is Loop BPM for Slices
     //------------------------------
     // step
     // Serial.println(fillStep+2);

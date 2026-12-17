@@ -298,7 +298,7 @@ bool Sequencer::isStepToFillProp(strPattern::strTrack::strStep* step,
     return false;
 }
 
-bool Sequencer::fillSlices(uint8_t instr, bool withMicromove)
+bool Sequencer::fillSlices(uint8_t instr, bool withMicromove, float loopBpm)
 {
     strSelection* sel = &selection;
     if (!isSelectionCorrect(sel) || instr >= kSampleInstrumentsCount)
@@ -308,9 +308,9 @@ bool Sequencer::fillSlices(uint8_t instr, bool withMicromove)
     if (!in.isActive || in.sliceNumber == 0 || in.sample.length == 0 || (!beat && in.playMode != playModeSlice))
         return false;
 
-    const float stepFrames = getStepPeriodMs() * 44.1f; // a step, in frames of the sample (44.1 kHz)
-    if (stepFrames <= 0.0f)
+    if (loopBpm < 1.0f)
         return false;
+    const float stepFrames = 44100.0f * 60.0f / (loopBpm * 4.0f); // a 16th of the loop, in frames
     const float len = static_cast<float>(in.sample.length);
     const float origin = in.slices[0] * len / MAX_16BIT;
     // one step selected: from there to the pattern's end
@@ -341,8 +341,13 @@ bool Sequencer::fillSlices(uint8_t instr, bool withMicromove)
             int ticks = 0; // of 48 a step
             if (withMicromove)
             {
-                stepIdx = static_cast<int>(at);
+                // micro-move only delays: a hit a hair before a step (within 1.5/48) goes on that step
+                stepIdx = static_cast<int>(floorf(at + 1.5f / 48.0f));
+                if (stepIdx < 0)
+                    stepIdx = 0;
                 ticks = static_cast<int>(roundf((at - stepIdx) * 48.0f));
+                if (ticks < 0)
+                    ticks = 0;
                 if (ticks >= 48)
                 {
                     stepIdx++;

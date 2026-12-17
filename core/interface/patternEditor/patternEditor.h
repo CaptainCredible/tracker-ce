@@ -342,6 +342,11 @@ class cPatternEditor : public ModuleBase
         int16_t density[Sequencer::fillStepEnd__];
     };
     static strFill fillData[6];
+    // CE-CC 1.1.94: Fill Slices' Loop BPM, the tempo the sliced loop was played at, in tenths (its From
+    // field); set from the sample's length (mtEffectBpm::guessBpm) for each new instrument
+    static int16_t fillSlicesBpm10;
+    static uint8_t fillSlicesBpmInstrument;
+    void updateFillSlicesBpm(bool force = false);
     uint8_t getFillDataIdx() const
     {
         return (isMicVolView && editParam >= EditFx1) ? (editParam + 2) : editParam;

@@ -941,11 +941,12 @@ class Sequencer
                       int16_t density);
     void fillLinearMicromove(int16_t fillStep, int16_t fromVal, int16_t toVal, int16_t density);
     // CE-CC 1.1.92: Fill "Slices": a slice instrument's slices as notes from the selection's top, each
-    // on the step nearest its place in the sample at the song's tempo (withMicromove: on the step
-    // before it, micro-moved the rest of the way). Beat Slice: note 24 + slice; Slice: the Slice fx.
+    // on the step nearest its place in the loop's own grid of 16ths at loopBpm (1.1.94; the song's
+    // tempo doesn't matter: the loop is laid out as if played at it; withMicromove: on the step before
+    // it, micro-moved the rest of the way in 48ths of a step). Beat Slice: note 24 + slice; Slice: the Slice fx.
     // Steps of the selection without a slice are emptied; one step selected: to the pattern's end.
     // False if the instrument has no slices.
-    bool fillSlices(uint8_t instrument, bool withMicromove);
+    bool fillSlices(uint8_t instrument, bool withMicromove, float loopBpm);
     void fillRandomMicromove(int16_t fillStep, int16_t fromVal, int16_t toVal, int16_t density);
     void fillLinearVolume(int16_t fillStep, int16_t fromVal, int16_t toVal, int16_t density);
     void fillRandomVolume(int16_t fillStep, int16_t fromVal, int16_t toVal, int16_t density);

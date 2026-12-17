@@ -929,7 +929,9 @@ per 40 ms) all start on the full splash and the rainbow grows from zero as the b
   `importZoomRedraw` keeps the screen when the redraw ends. Encoder steps are a column of the view.
   Up = Double, Down = Half (End from Start); Left/Right = Start/End.
 - Fill step "Slices" (`Sequencer::fillStepSlices`, `fillSlices`): the selected instrument's slices from
-  the selection's top at getStepPeriodMs() (44.1 kHz frames); Micro (density 0/1) puts the note on the
-  step before and micromove v with map(v+1,0,100,1,48) ticks (48 a step). Beat Slice: note 24 + i;
+  the selection's top on the loop's own 16th grid at Loop BPM (1.1.94; was the song's step period,
+  which squeezed or stretched the loop by the tempo ratio). Loop BPM is the popup's From field
+  (`fillSlicesBpm10`, guessed by mtEffectBpm::guessBpm per instrument; places 2, 3, 5 skipped); Micro (density 0/1) puts the note on its
+  step (a hit within 1.5/48 before a step snaps onto it: micromove only delays) and micromove v with map(v+1,0,100,1,48) ticks (48 a step). Beat Slice: note 24 + i;
   Slice: note 60 + Slice fx (a free fx slot, else the second). Selection steps emptied first; one
   step selected = to the pattern end.
