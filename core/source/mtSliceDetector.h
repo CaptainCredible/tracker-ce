@@ -3,62 +3,56 @@
 
 #include "mtStructs.h"
 
-constexpr uint16_t LOCAL_BUFFER_SIZE = 10240;  // Rozmiar lokalnego buforu tła
-constexpr uint16_t INSTANT_BUFFER_SIZE = 2048; // Rozmiar buforu chwilowego
-
-// Po wykryciu peaku często w kolejnych buforach wykrywane są kolejne peaki, ponieważ średnia
-// energetyczna nie zdąży wzrosnąć w kolejnych kilku buforach. Wysokoenergetyczne bufory po peaku
-// muszą zastąpić niskoenergetyczne bufory tła, aby kolejne wysoko energetyczne bufory nie
-// wyróżniały się w odniesieniu do tła, ma to swoją bezwładność określoną w zmiennej
-// LAST_DETECTED_DEATH_ZONE
-constexpr uint16_t LAST_DETECTED_DEATH_ZONE = LOCAL_BUFFER_SIZE;
-
-// rozmiar bufora dokładnego wyznaczania peaku - oznacza jednocześnie dokładność wyznaczania, ale
-// nie można z nią przesadzić ponieważ uśrednianie potrzebuje rozsądnej ilości próbek ( wygładzanie
-// statystyczne)
-constexpr uint16_t PRECISE_INSTANT_BUFFER_SIZE = 128;
-constexpr uint16_t PRECISE_LOCAL_BUFFER_SIZE = INSTANT_BUFFER_SIZE * 6;
-extern uint32_t measureBuffer[INSTANT_BUFFER_SIZE];
-
+// CE-CC 1.1.92: Auto slice, rewritten. The sample is read in hops of kHop frames (5.8 ms); each hop's
+// level is taken twice, of the sound and of its slope (the treble weighted, so a hi-hat shows over a
+// held bass). A hit is a hop whose level, in dB, is well above the level two and three hops before it
+// (by sensitivity: 9 dB at 0 %, 2 dB at 100 %), more than either neighbour, louder than -55 dBFS and at
+// least the shortest gap after the last hit. Its slice starts where the attack starts, on the band that
+// showed it: the first frame after the quietest moment before the peak that is a quarter of the way
+// up, then 2 ms back to a zero crossing.
+// Up to MAX_SLICE_NUMBER; a slice at the very start when there is sound before the first hit.
 class mtSliceDetector
 {
   public:
-    void start(int16_t* addr, uint32_t len, uint16_t* sliceTab, uint8_t* sliceNumber);
-    void update();
+    // sensitivity: 0..100 % (mtConfig.common.autoSliceSensitivity)
+    void start(int16_t* addr, uint32_t len, uint16_t* sliceTab, uint8_t* sliceNumber, uint8_t sensitivity = 50);
+    void update(); // a part of the sample a call, until it is done
     uint8_t getState();
     uint8_t getProgress();
 
+    static constexpr uint32_t kHop = 256;
+    static constexpr uint32_t kHopsPerUpdate = 48;
+
   private:
-    uint32_t preciseDetect(uint32_t position);
-    uint32_t calcInstantAverage(uint32_t* buf, uint16_t size);
-    uint32_t calcLocalAverage(uint32_t* buf, uint16_t size);
-    uint32_t calcLocalVariance(uint32_t* buf, uint32_t average, uint16_t size);
     enum struct detectState
     {
         ended,
         inProgress
     };
 
+    void hop();         // measures hop number hopIndex and decides on the one before it
+    void addSlice(uint32_t frame);
+    uint32_t attackStart(uint32_t hopOfHit, uint8_t onSlope) const;
+
     detectState state = detectState::ended;
-    uint32_t position = 0;           // pozycja w samplu
-    uint8_t averagePositionHead = 0; // pozycja aktualnego bufora chwilowego
-    int16_t* address = nullptr;      // adres sampla
-    uint16_t* slice =
-      nullptr; // adres tablicy sliców, która jest tablicą wskaźników do adresów w samplu
-    uint32_t length = 0;                         // dlugosc sampla
-    uint32_t* const measureBuff = measureBuffer; // stały wskaźnik do bufora w externalRam ( żeby
-                                                 // zachowywał się tak samo jak adres tablicy)
-    uint32_t
-      instantAverageBuffer[LOCAL_BUFFER_SIZE / INSTANT_BUFFER_SIZE]; // tablica średnich (akumulacja
-                                                                     // srednich buforow chwilowych)
-    uint32_t localAverage;          // srednia lokalna
-    uint32_t currentInstantAverage; // bierząca średnia lokalna
-    uint32_t localVariance;         // lokalna wariancja
-    uint32_t lastDetected;          // ostatnio wykryty slice
-    uint8_t lastBufferFlag;         // flaga ostatniego bufora
-    float sensCoeff;                // współczynnik czułośc wykrywania
-    uint8_t currentSlice = 0;       // licznik slicow
-    uint8_t* sliceNumberToWrite; // wskaznik do zmiennej do której zostanie wpisana liczba slajsów
+    int16_t* address = nullptr;
+    uint16_t* slice = nullptr;
+    uint8_t* sliceNumberToWrite = nullptr;
+    uint32_t length = 0;
+    uint32_t hops = 0;
+    uint32_t hopIndex = 0;
+    uint8_t currentSlice = 0;
+
+    float threshold = 5.5f; // dB
+    uint32_t minGap = 0;    // frames between hits
+    // per band (0 the sound, 1 its slope): the last four hops' levels in dB, newest last
+    float level[2][4];
+    float onset[3];         // the last three hops' onset strength, newest last
+    bool loud[3];           // and whether they were above the floor
+    uint8_t band[2];        // the last two hops' stronger band (1: the slope), newest last
+    int64_t lastHit = 0;    // frame of the last slice (minus minGap at the start)
+    bool soundBeforeHit = false;
+    int16_t prev = 0;       // the frame before the hop, for the slope
 };
 
 extern mtSliceDetector sliceDetector;

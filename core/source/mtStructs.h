@@ -136,6 +136,7 @@ static constexpr int kInsertLineInChannel = 12; // insertfx::kLineIn
 // the mix as before (0) or through group 1 or 2 instead (its sends stay its own, before the group).
 static constexpr int kInsertGroupChannel = 13;
 static constexpr int kInsertGroups = 2;
+static constexpr uint8_t kAutoSliceSensitivityDefault = 50; // mtConfig.common.autoSliceSensitivity
 static constexpr int kGroupSources = 11; // the 8 sample tracks, then the 3 synth parts
 extern uint8_t mtInsertGroupOf[kGroupSources]; // 0 the mix, 1 GRP1, 2 GRP2 (inserts file version 4)
 static constexpr int kInsertSlots = 3;
@@ -229,7 +230,7 @@ struct strPunchSlot
     // 1.1.35b (punch file version 4)
     uint8_t envSustain; // 0..100 % (0: attack/decay only, as before)
     uint8_t bypass;     // CE-CC 1.1.59b: 1 skips the effect, settings kept (was spare, written 0)
-    uint8_t spare[2];   // written 0
+    uint8_t spare[2];   // written 0; CE-CC 1.1.92b: the file writes spare[0] 1 (PunchFile kLengthsMark)
 };
 struct strPunch
 {
@@ -1352,6 +1353,9 @@ struct strMtConfig
         // CE-CC 1.1.66: what feeds the mixer's Line In column outside the sample recorder
         // (audioEngine::setInputConfigOutsideRecorderInterfaceModule): 0 line in (stock), 1 mic
         uint8_t lineInSource = 0;
+
+        // CE-CC 1.1.92: the sample page's Auto slice sensitivity, 0..100 % (configs from before: 50)
+        uint8_t autoSliceSensitivity = 50;
 
     } common;
 

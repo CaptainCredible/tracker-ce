@@ -57,14 +57,15 @@ const char* ptrfillScaleFilterNames[fillScaleFilterCount] = {
     &fillScaleFilterLabels[1][0],
 };
 //------------------------------------------------------------
-static const uint8_t fillStepCount = 7;
+static const uint8_t fillStepCount = 8;
 const char fillStepLabels[fillStepCount][11] = {
-    "Note", "No Note", "Fx", "No Fx", "Random", "Each", "Euclidean",
+    "Note", "No Note", "Fx", "No Fx", "Random", "Each", "Euclidean", "Slices", // CE-CC 1.1.92: Slices
 };
+static_assert(fillStepCount == Sequencer::fillStepEnd__, "a name for each fill step");
 
 const char* ptrfillStepNames[fillStepCount] = {
     &fillStepLabels[0][0], &fillStepLabels[1][0], &fillStepLabels[2][0], &fillStepLabels[3][0],
-    &fillStepLabels[4][0], &fillStepLabels[5][0], &fillStepLabels[6][0],
+    &fillStepLabels[4][0], &fillStepLabels[5][0], &fillStepLabels[6][0], &fillStepLabels[7][0],
 };
 //------------------------------------------------------------
 
@@ -1111,6 +1112,11 @@ void cPatternEditor::refreshFillDensity()
                     Sequencer::MAX_FILL_DENSITY;
             sprintf(
               fillTextDensity, "%d", fillData[fillIdx].density[fillData[fillIdx].fillStep]);
+            break;
+        case Sequencer::fillStepSlices: // CE-CC 1.1.92
+            labelText = "Micro";
+            value = fillData[fillIdx].density[fillData[fillIdx].fillStep] ? 100 : 0;
+            sprintf(fillTextDensity, "%s", fillData[fillIdx].density[fillData[fillIdx].fillStep] ? "On" : "Off");
             break;
         case Sequencer::fillStepEuclidean:
             labelText = "Events";

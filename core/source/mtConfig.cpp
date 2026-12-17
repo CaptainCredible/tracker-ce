@@ -483,6 +483,8 @@ void checkConfig()
         mtConfig.common.equalSliceNumber = 8;
     else if (mtConfig.common.equalSliceNumber > 48)
         mtConfig.common.equalSliceNumber = 8;
+    if (mtConfig.common.autoSliceSensitivity > 100)
+        mtConfig.common.autoSliceSensitivity = kAutoSliceSensitivityDefault;
 
 #ifdef PLATFORM_IMX
     if (mtConfig.common.usbAudioMode >= 6) // 4, 5 = stereo out variants (Mini only)
@@ -648,6 +650,7 @@ void resetConfig()
     mtConfig.common.punchImportSetup = 1;
     mtConfig.common.lineInGate = 0;
     mtConfig.common.lineInSource = 0;
+    mtConfig.common.autoSliceSensitivity = kAutoSliceSensitivityDefault;
 }
 
 // The LarkOS defaults: off, and when on, a worn but working deck.

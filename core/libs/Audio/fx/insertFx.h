@@ -393,6 +393,7 @@ enum WaveFilterParam : uint8_t
     kWaveChannel, // CE-CC 1.1.68: OFF, or the MIDI channel whose held note sets FREQ (fx/noteBus)
     kWaveGlide,   // CE-CC 1.1.74: with CH: a new note slides from the last, 0 (none) .. 2 s
     kWavePoly,    // CE-CC 1.1.78: with CH: how many held notes at once, 1..8, sharing the 32 peaks
+    kWaveFeedback, // CE-CC 1.1.92: the output back into the input, sharpening the peaks (0: none)
     kWaveFilterParamCount
 };
 constexpr int kWaveMaxHarms = 32;
@@ -484,6 +485,7 @@ enum CombParam : uint8_t
     kCombChannel, // CE-CC 1.1.68: OFF, or the MIDI channel whose held note sets FREQ (fx/noteBus)
     kCombGlide,   // CE-CC 1.1.74: with CH: a new note slides from the last, 0 (none) .. 2 s
     kCombPoly,    // CE-CC 1.1.76: with CH: how many held notes ring at once, 1..8 (0 in old files: 1)
+    kCombFeedbackPlus, // CE-CC 1.1.92: FEEDBK+: FEEDBK's top raised from 0.97 toward 0.9995 (0: as before)
     kCombParamCount
 };
 // CE-CC 1.1.79: Loopr. PLAY ON loops the last LENGTH that came in while it was off (at the song's
@@ -493,7 +495,7 @@ enum CombParam : uint8_t
 enum LooprParam : uint8_t
 {
     kLooprPlay,   // OFF, ON
-    kLooprLength, // 1/32 .. 2 bars, triplets and dotted between (insertFx.cpp kLooprRows)
+    kLooprLength, // 1/128 .. 2 bars, triplets and dotted between (insertFx.cpp kLooprRows), then NOTE
     kLooprPitch,  // semitones
     kLooprFine,   // cents
     kLooprGlide,  // pitch changes slide, 0 (none) .. 2 s
@@ -503,6 +505,8 @@ enum LooprParam : uint8_t
     kLooprRetrig,  // OFF, ON: with CH, each new note plays the loop from its start
     kLooprParamCount
 };
+constexpr int kLooprLengthNote = 16; // LENGTH NOTE: the period of the note held on CH
+constexpr int kLooprLengthsAdded = 2; // CE-CC 1.1.92: 1/128 and 1/64 put before 1/32 (older saves: +2)
 constexpr int kLoopSeconds = 4;
 constexpr int kLoopFrames = kLoopSeconds * 44118; // per buffer, stereo int16
 struct LoopBuffer

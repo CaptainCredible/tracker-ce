@@ -1205,7 +1205,13 @@ static void functButton3(uint8_t state)
     {
         if (SP->sliceScreenMode2)
         {
-            return; // End moved to the Fades page
+            // CE-CC 1.1.92: Sensitivity, for Auto (End moved to the Fades page)
+            if (state == buttonPress || state == UINT8_MAX)
+            {
+                SP->selectedPlace = 3;
+                SP->activateLabelsBorder();
+            }
+            return;
         }
         if (state == buttonPress)
         {
@@ -1512,6 +1518,7 @@ static void functEncoder(int16_t value)
             {
                 if (SP->slice2ndScreenActive())
                 {
+                    SP->modAutoSliceSensitivity(value);
                     return;
                 }
                 if (SP->editorInstrument->playMode != playModeGranular)
@@ -1604,6 +1611,10 @@ static void functLeft()
             {
                 SP->selectedPlace = 2;
             }
+            else if (SP->slice2ndScreenActive())
+            {
+                SP->selectedPlace = 2;
+            }
             else
             {
                 functButton2(UINT8_MAX);
@@ -1653,7 +1664,7 @@ static void functLeft()
             if (SP->editorInstrument->playMode == playModeSlice ||
                 SP->editorInstrument->playMode == playModeBeatSlice)
             {
-                SP->selectedPlace = SP->sliceScreenMode2 ? 2 : 4;
+                SP->selectedPlace = SP->sliceScreenMode2 ? 3 : 4;
             }
             else if (SP->loadedInstrumentType == mtSampleTypeWavetable)
             {
@@ -1729,7 +1740,7 @@ static void functRight()
             else if ((SP->editorInstrument->playMode == playModeSlice) ||
                      (SP->editorInstrument->playMode == playModeBeatSlice))
             {
-                SP->selectedPlace = 6;
+                SP->selectedPlace = SP->sliceScreenMode2 ? 3 : 6;
             }
             else if (SP->editorInstrument->playMode == playModeGranular)
             {
@@ -1750,7 +1761,7 @@ static void functRight()
             if ((SP->editorInstrument->playMode == playModeSlice) ||
                 (SP->editorInstrument->playMode == playModeBeatSlice))
             {
-                SP->selectedPlace = SP->sliceScreenMode2 ? 4 : 6;
+                SP->selectedPlace = 6;
             }
             else if (SP->editorInstrument->playMode == playModeGranular)
             {
@@ -1861,7 +1872,7 @@ static void functUp()
             case 3:
             {
                 if (SP->slice2ndScreenActive())
-                    ;
+                    SP->modAutoSliceSensitivity(1);
                 else if (SP->editorInstrument->playMode == playModeGranular)
                     modGranularShape(1);
                 else
@@ -1968,7 +1979,7 @@ static void functDown()
             case 3:
             {
                 if (SP->slice2ndScreenActive())
-                    ;
+                    SP->modAutoSliceSensitivity(-1);
                 else if (SP->editorInstrument->playMode == playModeGranular)
                     modGranularShape(-1);
                 else
@@ -2868,6 +2879,14 @@ void cSamplePlayback::calcPlayProgressValue()
 
 void cSamplePlayback::modEqualSliceNumber(int16_t val)
 {
+    if (mtInterface.miniBigStep && val != 0) // CE-CC 1.1.92: +10/-10 step 4, 8, 16, 32, 48
+    {
+        mtConfig.common.equalSliceNumber =
+          static_cast<uint8_t>(stepPowerOfTwo(mtConfig.common.equalSliceNumber, val, 1, 48));
+        showSlicesEqualNumberValue();
+        saveConfig();
+        return;
+    }
     if (mtConfig.common.equalSliceNumber + val > 48)
     {
         mtConfig.common.equalSliceNumber = 48;
@@ -2883,6 +2902,15 @@ void cSamplePlayback::modEqualSliceNumber(int16_t val)
 
     showSlicesEqualNumberValue();
 
+    saveConfig();
+}
+
+// CE-CC 1.1.92: Auto's sensitivity, 0..100 % (more finds quieter hits)
+void cSamplePlayback::modAutoSliceSensitivity(int16_t val)
+{
+    const int v = mtConfig.common.autoSliceSensitivity + val;
+    mtConfig.common.autoSliceSensitivity = static_cast<uint8_t>(v < 0 ? 0 : v > 100 ? 100 : v);
+    showAutoSliceSensitivityValue();
     saveConfig();
 }
 
@@ -2929,6 +2957,12 @@ void cSamplePlayback::setDefault(uint8_t pos)
         if (SP->selectedPlace == 2)
         {
             setDefaultEqualSliceNumber();
+        }
+        else if (SP->selectedPlace == 3)
+        {
+            mtConfig.common.autoSliceSensitivity = kAutoSliceSensitivityDefault;
+            showAutoSliceSensitivityValue();
+            saveConfig();
         }
         return;
     }

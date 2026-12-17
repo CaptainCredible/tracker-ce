@@ -291,9 +291,12 @@ class cFileManager
 
     bool reloadSamplesFromWorkspace();
 
+    // CE-CC 1.1.92: from, to (0..MAX_16BIT of the file) draw only that part across the 600 columns (zoom)
     bool drawSampleWaveform(const char* filePath,
                             std::vector<int8_t*>& lower,
-                            std::vector<int8_t*>& upper);
+                            std::vector<int8_t*>& upper,
+                            uint16_t from = 0,
+                            uint16_t to = MAX_16BIT);
     uint32_t getImportingSamplesCount();
 
     // to na pozniej \/

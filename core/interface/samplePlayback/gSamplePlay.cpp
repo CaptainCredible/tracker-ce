@@ -240,7 +240,7 @@ void cSamplePlayback::showDefaultScreen()
                 display.setControlText(label[0], "Slice");
                 display.setControlText(label[1], "Slice");
                 display.setControlText(label[2], "No of Slices");
-                display.setControlText(label[3], "");
+                display.setControlText(label[3], "Sensitivity");
                 display.setControlText(label[4], "");
                 display.setControlText(label[5], "More");
 
@@ -255,8 +255,9 @@ void cSamplePlayback::showDefaultScreen()
                 display.setControlColors(label[1], display.getTheme().activeButtonLabelsColors);
 
                 showSlicesEqualNumberValue();
+                showAutoSliceSensitivityValue();
 
-                if (selectedPlace != 2 && selectedPlace != 6)
+                if (selectedPlace != 2 && selectedPlace != 3 && selectedPlace != 6)
                 {
                     selectedPlace = 2;
                 }
@@ -775,6 +776,15 @@ void cSamplePlayback::showSlicesEqualNumberValue()
     display.setControlText2(label[2], equalSliceNumberText);
     display.setControlShow(label[2]);
     display.refreshControl(label[2]);
+}
+
+// CE-CC 1.1.92: Auto's sensitivity, on the second slice page
+void cSamplePlayback::showAutoSliceSensitivityValue()
+{
+    sprintf(autoSliceSensitivityText, "%d%%", mtConfig.common.autoSliceSensitivity);
+    display.setControlText2(label[3], autoSliceSensitivityText);
+    display.setControlShow(label[3]);
+    display.refreshControl(label[3]);
 }
 
 // CE-CC: on the Fades page, End is the first place

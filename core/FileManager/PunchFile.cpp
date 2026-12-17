@@ -36,6 +36,9 @@ struct PunchFileData
 // more at their end; older slots are the same up to there). 4: 1.1.35b, + the envelope's sustain and 3
 // spare bytes. The header says how many slots follow.
 constexpr uint16_t kVersion = 4;
+// CE-CC 1.1.92b: a slot's first spare byte (written 0 before, and not read, so older firmware still
+// reads the file): kLengthsMark says Loopr's LENGTH has 1/128 and 1/64 before 1/32; without it +2.
+constexpr uint8_t kLengthsMark = 1;
 constexpr size_t kOldSlotSize = offsetof(strPunchSlot, modMode);
 constexpr size_t kVersion3SlotSize = offsetof(strPunchSlot, envSustain);
 static_assert(sizeof(strPunchSlot) == kVersion3SlotSize + 4, "version 4's slots: sustain and 3 spare bytes");
@@ -180,6 +183,10 @@ bool read(FileSystem* fileSystem, const char* path)
         {
             emptySlot(fileData.punch.slot[s]); // the newer settings' defaults, for an older slot
             memcpy(&fileData.punch.slot[s], rawData + sizeof(header) + s * slotSize, slotSize);
+#if FEATURE_REALTIME_FX
+            if (fileData.punch.slot[s].spare[0] < kLengthsMark && fileData.punch.slot[s].type == insertfx::kLoopr)
+                fileData.punch.slot[s].params[insertfx::kLooprLength] += insertfx::kLooprLengthsAdded;
+#endif
             sanitize(fileData.punch.slot[s]);
         }
         else
@@ -197,6 +204,8 @@ bool write(FileSystem* fileSystem, const char* path)
     fileData.header.version = kVersion;
     fileData.header.slots = kPunchSlots;
     fileData.header.params = kInsertParams;
+    for (strPunchSlot& slot : fileData.punch.slot)
+        slot.spare[0] = kLengthsMark;
 
     auto [isOpen, file] = fileSystem->openFile(path, FileSystem::FileOpenMode::kWriteOpen);
     if (!isOpen)

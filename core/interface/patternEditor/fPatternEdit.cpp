@@ -14,6 +14,7 @@
 #include "VoiceStreamManager.h"
 #include "fx/insertChannels.h"
 
+#include "core/interface.h"
 #include "core/interfaceDefs.h"
 #include "core/interfaceMenuPopup.h"
 #include "core/interfacePopups.h"
@@ -169,6 +170,7 @@ void cPatternEditor::initExternalRamState()
         fillData[i].density[Sequencer::fillStepRandom] = Sequencer::MAX_FILL_DENSITY / 2;
         fillData[i].density[Sequencer::fillStepByStep] = 1;
         fillData[i].density[Sequencer::fillStepEuclidean] = 3;
+        fillData[i].density[Sequencer::fillStepSlices] = 1; // Micro on
         fillData[i].fillStep = Sequencer::fillStepByStep;
     }
     fillData[5].from = 50;
@@ -1534,7 +1536,10 @@ void cPatternEditor::changeActualPatternLength(int16_t value)
 {
     Sequencer::strPattern* pattern = sequencer.getPatternToUI();
 
-    if (pattern->track[0].length + value < 0)
+    if (mtInterface.miniBigStep && value != 0) // CE-CC 1.1.92: +10/-10 step 4, 8, 16, 32, 64, 128 steps
+        pattern->track[0].length =
+          stepPowerOfTwo(pattern->track[0].length + 1, value, 1, Sequencer::MAXSTEP + 1) - 1;
+    else if (pattern->track[0].length + value < 0)
         pattern->track[0].length = 0;
     else if (pattern->track[0].length + value > Sequencer::MAXSTEP)
         pattern->track[0].length = Sequencer::MAXSTEP;
@@ -1858,6 +1863,11 @@ void cPatternEditor::changeFillData(int16_t value, bool rollListOver)
             ptrVal = &fillData[fillIdx].density[fillData[fillIdx].fillStep];
             min = 1;
             max = Sequencer::MAX_FILL_DENSITY;
+            if (fillData[fillIdx].fillStep == Sequencer::fillStepSlices) // CE-CC 1.1.92: Micro off, on
+            {
+                min = 0;
+                max = 1;
+            }
             break;
 
         default: return;
@@ -3728,7 +3738,13 @@ static void functFillApply()
         //--------------------------------------------------------
         // TU
         sendSelection();
-        switch (PTE->editParam)
+        // CE-CC 1.1.92: Slices lays out the instrument's slices, whatever column it was opened on
+        // (nothing happens if the selected instrument isn't a sliced sample)
+        if (fillData->fillStep == Sequencer::fillStepSlices)
+            sequencer.fillSlices(mtProject.values.lastUsedInstrument,
+                                 fillData->density[Sequencer::fillStepSlices] != 0);
+        else
+            switch (PTE->editParam)
         {
             case cPatternEditor::EditNote:
                 if (fillData->type == 2)

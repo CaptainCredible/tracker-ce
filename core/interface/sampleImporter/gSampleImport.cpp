@@ -840,6 +840,8 @@ void cSampleImporter::showImportScreen()
                              controlStyleCenterX | controlStyleCenterY | controlStyleFont2);
     display.setControlStyle2(label[2],
                              controlStyleCenterX | controlStyleCenterY | controlStyleFont2);
+    display.setControlStyle2(label[3],
+                             controlStyleCenterX | controlStyleCenterY | controlStyleFont2);
 
     display.setControlValue(label[0], 0);
     display.setControlValue(label[5], 0);
@@ -847,6 +849,7 @@ void cSampleImporter::showImportScreen()
     display.setControlText(label[0], "Preview");
     display.setControlText(label[1], "Start");
     display.setControlText(label[2], "End");
+    display.setControlText(label[3], "Zoom"); // CE-CC 1.1.92
     display.setControlText(label[4], "Import");
     display.setControlText2(label[4], "Stream");
     display.setControlText(label[5], "Cancel");
@@ -884,6 +887,7 @@ void cSampleImporter::showImportScreen()
     hideImportPreview();
     showImportStartPointValue();
     showImportEndPointValue();
+    showImportZoomValue();
     // showImportPreviewValue();
     mtPopups.hideInfoPopup();
 
@@ -920,6 +924,15 @@ void cSampleImporter::showImportEndPointValue()
     display.setControlShow(label[2]);
     display.refreshControl(label[2]);
     // display.setClearRefreshFlag(label[2]);
+}
+
+// CE-CC 1.1.92
+void cSampleImporter::showImportZoomValue()
+{
+    snprintf(importZoomText, sizeof(importZoomText), "x%d", importZoom);
+    display.setControlText2(label[3], importZoomText);
+    display.setControlShow(label[3]);
+    display.refreshControl(label[3]);
 }
 
 void cSampleImporter::showImportPreviewValue()

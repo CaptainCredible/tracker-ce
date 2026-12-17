@@ -93,8 +93,19 @@ void cInsertsOverview::update()
         const int16_t y = (rowTop(r) + rowTop(r + 1)) / 2;
         if (overview->rowName[r] != nullptr)
         {
-            API_COLOR(r == overview->selRow ? colors[3] : colors[2]);
-            API_CMD_TEXT(gridX + 2, y, font.handle, OPT_CENTERY, overview->rowName[r], 0);
+            const char* name = overview->rowName[r];
+            const bool groupRow = name[0] == 'G' && (name[1] == '1' || name[1] == '2') && name[2] == 0;
+            API_COLOR(r == overview->selRow ? colors[3]
+                      : groupRow           ? colors[kColorGroup1 + (name[1] - '1')]
+                                           : colors[2]);
+            API_CMD_TEXT(gridX + 2, y, font.handle, OPT_CENTERY, name, 0);
+        }
+        // CE-CC 1.1.92: where the row goes, if to a group: its tag, in its colour, right of the name
+        if (overview->group[r] == 1 || overview->group[r] == 2)
+        {
+            static const char* const kTags[] = { "G1", "G2" };
+            API_COLOR(colors[kColorGroup1 + overview->group[r] - 1]);
+            API_CMD_TEXT(gridX + kNameWidth - 3, y, font.handle, OPT_CENTERY | OPT_RIGHTX, kTags[overview->group[r] - 1], 0);
         }
         for (int c = 0; c < cols; c++)
         {

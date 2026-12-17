@@ -22,19 +22,22 @@ struct strInsertsOverview
     uint8_t selRow, selCol;
     int8_t meter; // 0..100 down the strip on the right (gain reduction), -1: none
     uint8_t inLevel[kRows], outLevel[kRows]; // 0..100 of the row's meters
+    uint8_t group[kRows]; // CE-CC 1.1.92: the group bus the row goes to (1 G1, 2 G2), 0 the mix or none
 };
 
 // colors: 0 background, 1 empty slot and empty meter, 2 channel name, 3 selected channel name and
 // slot frame, 4 text on a filled slot, 5.. one per family from 1 (kFamilies - 1 of them), then
 // input meter, output meter, meter near full scale. The rows fill the height; a strip on the right
-// shows meter. The meters take the left kMeterAreaWidth pixels.
+// shows meter. The meters take the left kMeterAreaWidth pixels. CE-CC 1.1.92: then the colours of G1
+// and G2: a row sent to a group has the group's tag after its name, and the group rows' names are in it.
 class cInsertsOverview : public cDisplayControl
 {
   public:
     static constexpr uint8_t kColorMeterIn = 5 + strInsertsOverview::kFamilies - 1;
     static constexpr uint8_t kColorMeterOut = kColorMeterIn + 1;
     static constexpr uint8_t kColorMeterHot = kColorMeterIn + 2;
-    static constexpr uint8_t kColorCount = kColorMeterIn + 3;
+    static constexpr uint8_t kColorGroup1 = kColorMeterIn + 3; // and G2 the next
+    static constexpr uint8_t kColorCount = kColorMeterIn + 5;
     static constexpr int16_t kMeterAreaWidth = 198; // the Channel and Slot columns
 
     cInsertsOverview(strControlProperties* properties = nullptr);

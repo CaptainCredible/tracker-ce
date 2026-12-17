@@ -65,7 +65,7 @@ def parse():
                 rng, dflt = '20 Hz–20k', fmt_hz(hz_of(d))
             elif kind == 'lfoRate':
                 d = int(a[1])
-                rng, dflt = '0.05–20 Hz', fmt_lfo(lfo_hz(d))
+                rng, dflt = '0.05–50 Hz', fmt_lfo(lfo_hz(d))
             else:  # list(label, hi, def, names)
                 hi, d, lst = int(a[1]), int(a[2]), names[a[3]]
                 vals = lst[:hi + 1]
@@ -269,6 +269,7 @@ E = {
   'CH': 'OFF uses FREQ. 1–16 follows the held note on that MIDI channel instead (sequencer MIDI out or MIDI in).',
   'GLIDE': 'With CH: portamento. A new note slides from the last one over this time: 0% jumps, then 5 ms up to 2 s.',
   'POLY': 'With CH: how many held notes ring at once, 1 to 8, each a comb of its own: the track rings at the chord. A let-go note rings out; with none held the last chord stays. Up to 4 Combs can be polyphonic at once (more play one note).',
+  'FEEDBK+': 'Raises the top of FEEDBK from 0.97 toward 0.9995: the ringing goes on for seconds and, near the top, sings by itself. A soft clip inside the loop holds it in. At 0% it is as before.',
  },
  'TwinBand': {
   'L HP MIN': 'Left high pass: lowest point of its sweep.',
@@ -336,13 +337,13 @@ E = {
  },
  'Loopr': {
   'PLAY': 'ON starts a loop: it records from that moment until it has LENGTH and plays it from the start, over and over. OFF lets the sound through again. It is macro A, so a Macro 1 fx plays it from the pattern.',
-  'LENGTH': 'How much it loops, at the song\'s tempo: 1/32 to 2 bars, with triplets (1/24, 1/12, 1/6, 1/3) and dotted (3/16, 3/8, 3/4), 4 s at most. Change it while it plays: shorter repeats the start of the loop, longer records on until it has it.',
+  'LENGTH': 'How much it loops, at the song\'s tempo: 1/128 to 2 bars, with triplets (1/24, 1/12, 1/6, 1/3) and dotted (3/16, 3/8, 3/4), 4 s at most. Change it while it plays: shorter repeats the start of the loop, longer records on until it has it. NOTE: the loop is one period of the note held on CH, so it plays at that note: a tiny loop of the sound, played as an instrument (GLIDE slides between notes; PITCH and FINE still move it).',
   'PITCH': 'Plays the loop higher or lower, ±24 semitones.',
   'FINE': 'Fine pitch in cents. An LFO here bends it smoothly.',
   'GLIDE': 'Pitch changes slide over up to 2 s instead of jumping.',
   'MODE': 'TAPE: faster and higher together, like a tape; played faster than it records, it rolls on what it has (half, a quarter... of LENGTH), in time, until the rest is in. SHIFT: the loop keeps its length and only the pitch moves (grains). Its first time round comes 40 ms late (the grains need a moment); from the second it is in step.',
   'MIX': 'How much loop replaces the sound while it plays. At 100% only the loop is heard.',
-  'CH': 'OFF, or a MIDI channel: a note held there plays the loop, as PLAY does, and sets its pitch, with PITCH on top: MIDI note 60 (C) plays it as recorded, 72 an octave up. Letting go stops it.',
+  'CH': 'OFF, or a MIDI channel: a note held there plays the loop, as PLAY does, and sets its pitch, with PITCH on top: MIDI note 60 (C) plays it as recorded, 72 an octave up. Letting go stops it. With LENGTH NOTE the note sets the loop\'s length instead of its speed.',
   'RETRIG': 'With CH: ON starts the loop from the top at each new note.',
  },
  'Speek': {
@@ -380,6 +381,7 @@ E = {
   'CH': 'OFF uses FREQ. 1–16 follows the held note on that MIDI channel.',
   'GLIDE': 'With CH: portamento. The peaks slide to a new note over this time: 0% jumps, then 5 ms up to 2 s.',
   'POLY': 'With CH: how many held notes at once, 1 to 8. The 32 peaks are shared: each note gets HARMS of them, at most 32 ÷ POLY (4 notes: 8 each), so the CPU stays the same. A let-go note rings out; with none held the last chord stays.',
+  'FEEDBK': 'Sends the output back into the input: each pass sharpens the peaks further than RESO goes, and near the top they ring on by themselves. The level comes down as it rises. At 0% it is as before.',
  },
  'Ring Mod': {
   'SOURCE': 'The carrier: a SINE, TRI or SQUARE at FREQ, or a sidechain bus SC1–SC3 (another channel as the carrier).',

@@ -829,6 +829,8 @@ void cMasterParams::showInsertsScreen()
         overviewColors[cInsertsOverview::kColorMeterIn] = (theme.green >> 1) & 0x7F7F7F; // dimmer
         overviewColors[cInsertsOverview::kColorMeterOut] = theme.green;
         overviewColors[cInsertsOverview::kColorMeterHot] = theme.red;
+        overviewColors[cInsertsOverview::kColorGroup1] = 0x5CC8FF;     // G1
+        overviewColors[cInsertsOverview::kColorGroup1 + 1] = 0xFF78C8; // G2
         // start the meters from silence, not from whatever peaked while the page was closed
         for (int ch = 0; ch < kPickerPositions; ch++)
         {
@@ -1076,6 +1078,7 @@ void cMasterParams::showInsertsValues()
             const int pos = kPickerPositions - 1 - row; // see overviewRowOfPickerPos
             const uint8_t ch = channelAtPickerPos(pos);
             overview.rowName[row] = kRowNames[pos];
+            overview.group[row] = ch < kGroupSources && mtInsertGroupOf[ch] <= kInsertGroups ? mtInsertGroupOf[ch] : 0;
             for (int s = 0; s < strInsertsOverview::kCols; s++)
             {
                 const uint8_t type = slotAt(ch, static_cast<uint8_t>(s)).type;

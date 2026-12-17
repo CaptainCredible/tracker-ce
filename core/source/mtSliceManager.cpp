@@ -1,6 +1,7 @@
 #include "mtSliceManager.h"
 #include "VoiceStreamManager.h"
 #include "mtEffect.h"
+#include "mtConfig.h"
 #include "mtSliceDetector.h"
 #include "string.h"
 #include <algorithm>
@@ -117,13 +118,13 @@ void mtSliceManager::autoSlice(strInstrument* instr)
         uint32_t maxFrames = std::min<uint32_t>(instr->sample.length, (uint32_t)EDIT_BUFF_SIZE);
         voiceStreamManager.readInstrumentFramesBlocking(
           instrIdx, 0, 0, maxFrames, externalRamEffectsBuff);
-        sliceDetector.start(
-          externalRamEffectsBuff, maxFrames, instr->slices, &instr->sliceNumber);
+        sliceDetector.start(externalRamEffectsBuff, maxFrames, instr->slices, &instr->sliceNumber,
+                            mtConfig.common.autoSliceSensitivity);
         return;
     }
 
-    sliceDetector.start(
-      instr->sample.address, instr->sample.length, instr->slices, &instr->sliceNumber);
+    sliceDetector.start(instr->sample.address, instr->sample.length, instr->slices, &instr->sliceNumber,
+                        mtConfig.common.autoSliceSensitivity);
 }
 
 void mtSliceManager::equalSlice(strInstrument* instr, uint8_t n)

@@ -63,13 +63,16 @@ constexpr float kGateLenSteps[] = { 1.0f, 0.25f, 0.5f, 2.0f };        // [length
 const char* const kNoteChannels[] = { "OFF", "1", "2",  "3",  "4",  "5",  "6",  "7",  "8",
                                       "9",   "10", "11", "12", "13", "14", "15", "16" };
 const char* const kShifterTracks[] = { "FAST", "BETTER" };
-// CE-CC 1.1.80: straight, triplet and dotted lengths, in rows (a row is a 1/16)
-const char* const kLooprLengths[] = { "1/32", "1/24", "1/16", "1/12", "1/8", "1/6",   "3/16",
-                                      "1/4",  "1/3",  "3/8",  "1/2",  "3/4", "1 BAR", "2 BARS" };
-constexpr float kLooprRows[] = { 0.5f, 2.0f / 3.0f, 1.0f, 4.0f / 3.0f, 2.0f, 8.0f / 3.0f, 3.0f,
+// CE-CC 1.1.80: straight, triplet and dotted lengths, in rows (a row is a 1/16). 1.1.92: 1/128 and
+// 1/64 before them (InsertsFile v6 and PunchFile v5 move older saves' LENGTH up 2), and NOTE last: the
+// period of the note held on CH, so the loop plays at that pitch.
+const char* const kLooprLengths[] = { "1/128", "1/64", "1/32", "1/24", "1/16", "1/12",  "1/8",    "1/6", "3/16",
+                                      "1/4",   "1/3",  "3/8",  "1/2",  "3/4",  "1 BAR", "2 BARS", "NOTE" };
+constexpr float kLooprRows[] = { 0.125f, 0.25f, 0.5f, 2.0f / 3.0f, 1.0f, 4.0f / 3.0f, 2.0f, 8.0f / 3.0f, 3.0f,
                                  4.0f, 16.0f / 3.0f, 6.0f, 8.0f, 12.0f, 16.0f, 32.0f };
-static_assert(sizeof(kLooprLengths) / sizeof(kLooprLengths[0]) == sizeof(kLooprRows) / sizeof(kLooprRows[0]),
-              "a length each");
+static_assert(sizeof(kLooprLengths) / sizeof(kLooprLengths[0]) == sizeof(kLooprRows) / sizeof(kLooprRows[0]) + 1,
+              "a length each, and NOTE");
+static_assert(kLooprLengthNote == sizeof(kLooprRows) / sizeof(kLooprRows[0]), "NOTE after the timed lengths");
 const char* const kLooprModes[] = { "TAPE", "SHIFT" }; // CE-CC 1.1.82: KEEP renamed SHIFT
 const char* const kSpeechExcites[] = { "TRACK", "BUZZ", "NOISE", "NOTE" };
 const char* const kSpeechRates[] = { "7k", "11k", "22k" };
@@ -198,7 +201,8 @@ const Desc kDescs[kTypeCount] = {
         pct("MIX", 127), list("CH", 16, 0, kNoteChannels), pct("GLIDE", 0) } },
     { "Comb", "COMB", kFamilyEq, kCombParamCount,
       { list("TYPE", 1, 0, kCombTypes), pct("FREQ", 64), pct("FEEDBK", 100), pct("DAMP", 30),
-        pct("MIX", 100), list("CH", 16, 0, kNoteChannels), pct("GLIDE", 0), num("POLY", 1, 8, 1) } },
+        pct("MIX", 100), list("CH", 16, 0, kNoteChannels), pct("GLIDE", 0), num("POLY", 1, 8, 1),
+        pct("FEEDBK+", 0) } },
     // Punch-in only, on trial. Asplode's defaults, with LENGTH for START (0: the shortest loop).
     { "Asplode2", "ASP2", kFamilyMotion, kAsplode2ParamCount,
       { pct("LEVEL", 127), pct("SPREAD", 23), pct("TIME", 51), pct("LENGTH", 0), pct("XFADE", 67),
@@ -249,7 +253,7 @@ const Desc kDescs[kTypeCount] = {
     { "Wilter", "WILT", kFamilyEq, kWaveFilterParamCount,
       { list("TABLE", 5, 0, kWaveTables), pct("SCAN", 0), hz("FREQ", 31), num("HARMS", 4, 32, 16),
         pct("RESO", 64), num("STRETCH", -50, 50, 0), num("LEVEL", -12, 12, 0, "dB"), pct("MIX", 127),
-        list("CH", 16, 0, kNoteChannels), pct("GLIDE", 0), num("POLY", 1, 8, 1) } },
+        list("CH", 16, 0, kNoteChannels), pct("GLIDE", 0), num("POLY", 1, 8, 1), pct("FEEDBK", 0) } },
     // FREQ 54: about 300 Hz
     { "Ring Mod", "RING", kFamilyDrive, kRingParamCount,
       { list("SOURCE", 5, 0, kRingSourceNames), hz("FREQ", 54), pct("SPREAD", 0), num("LEVEL", -12, 12, 0, "dB"),
@@ -259,7 +263,7 @@ const Desc kDescs[kTypeCount] = {
       { num("THRESH", -80, 0, -40, "dB"), num("RANGE", -80, 0, -80, "dB"), pct("ATTACK", 10), pct("HOLD", 25),
         pct("RELEASE", 60), list("SIDECHN", 3, 0, kScInputs) } },
     { "Loopr", "LOOP", kFamilyMotion, kLooprParamCount,
-      { list("PLAY", 1, 0, kOffOn), list("LENGTH", 13, 12, kLooprLengths), num("PITCH", -24, 24, 0, "st"),
+      { list("PLAY", 1, 0, kOffOn), list("LENGTH", 16, 14, kLooprLengths), num("PITCH", -24, 24, 0, "st"),
         num("FINE", -50, 50, 0, "ct"), pct("GLIDE", 0), list("MODE", 1, 0, kLooprModes), pct("MIX", 127),
         list("CH", 16, 0, kNoteChannels), list("RETRIG", 1, 0, kOffOn) } },
 };
@@ -1197,6 +1201,22 @@ void runFilter(State& e, float* l, float* r, uint32_t n)
     }
 }
 
+// CE-CC 1.1.92: FEEDBK+ raises FEEDBK's top from 0.97 toward 0.9995, the repeats ringing on toward a
+// note of their own (the soft clip in the loop holds them): what is left of 1 shrinks evenly in steps of
+// the knob, so the ring time grows evenly (about 0.3 s to 20 s). At 0 it is as before.
+inline float combFeedback(const float* p)
+{
+    const float plus = p[kCombFeedbackPlus] / 127.0f;
+    const float top = plus <= 0.0f ? 0.97f : 1.0f - 0.03f * std::exp2(-5.9f * plus); // 2^-5.9: 1/60
+    return top * p[kCombFeedback] / 127.0f;
+}
+
+// the wet level: down as the peaks grow, but no further than at 0.97, so the ringing stays audible
+inline float combLevel(float fb)
+{
+    return std::sqrt(1.0f - std::fmin(fb, 0.97f));
+}
+
 // CE-CC 1.1.76: a polyphonic Comb (CH set, POLY above 1, a bank from the pool): a comb per voice,
 // voice 1 on the slot's delay line, the others in the bank. The held notes (the newest POLY) keep
 // their voices; a new note takes the free voice nearest to it and slides there over GLIDE. A let-go
@@ -1270,9 +1290,9 @@ void runCombPoly(State& e, float* l, float* r, uint32_t n, int poly)
     b.gain = gain0 + (gainTo - gain0) * 0.3f;
 
     const float sign = p[kCombType] > 0.5f ? -1.0f : 1.0f;
-    const float fb = 0.97f * p[kCombFeedback] / 127.0f;
+    const float fb = combFeedback(p);
     const float damp = 1.0f - std::exp(-kTwoPi * lerpLog(20000.0f, 800.0f, p[kCombDamp]) / kFs);
-    const float level = std::sqrt(1.0f - fb);
+    const float level = combLevel(fb);
     const float mix = p[kCombMix] / 127.0f;
     const uint32_t start = e.writeIdx;
     float* x[2] = { l, r };
@@ -1352,9 +1372,9 @@ void runComb(State& e, float* l, float* r, uint32_t n)
                        ? clampf(e.glideHz, 45.0f, 5000.0f)
                        : 45.0f * std::pow(110.0f, p[kCombFreq] / 127.0f); // 45 Hz .. 5 kHz
     const float d = clampf(kFs / hz, 2.0f, static_cast<float>(kDelayLength) - 2.0f);
-    const float fb = 0.97f * p[kCombFeedback] / 127.0f;
+    const float fb = combFeedback(p);
     const float damp = 1.0f - std::exp(-kTwoPi * lerpLog(20000.0f, 800.0f, p[kCombDamp]) / kFs);
-    const float level = std::sqrt(1.0f - fb); // the peaks grow as 1 / (1 - fb)
+    const float level = combLevel(fb); // the peaks grow as 1 / (1 - fb)
     const float mix = p[kCombMix] / 127.0f;
     const uint32_t start = e.writeIdx;
     for (int c = 0; c < (r ? 2 : 1); c++)
@@ -1830,6 +1850,20 @@ struct WilterVoices
 constexpr int kWilterVoicesAt = 4 * kWaveMaxHarms + 2 * 2 * kWaveMaxHarms;
 static_assert((kWilterVoicesAt + sizeof(WilterVoices) / sizeof(float)) <= 2 * kDelayLength, "in the delay line");
 
+// CE-CC 1.1.92: Wilter's FEEDBK: the peaks' sum (soft clipped) back into their input a sample later,
+// each pass round sharpening them, near the top ringing on by themselves; the wet level comes down as
+// they grow (at 0: none, as before)
+inline float wilterFeedback(const float* p)
+{
+    return 1.0f - std::exp2(-5.64f * p[kWaveFeedback] / 127.0f); // 0 .. 0.98, the ring time growing evenly
+}
+
+// and the wet level, down as the peaks grow (less than their growth: a drum loop comes out about 3 dB louder at the top)
+inline float wilterLevel(float fbk)
+{
+    return std::pow(1.0f - fbk, 0.45f);
+}
+
 void runWilterPoly(State& e, float* l, float* r, uint32_t n, int poly)
 {
     const float* p = e.param;
@@ -1910,7 +1944,8 @@ void runWilterPoly(State& e, float* l, float* r, uint32_t n, int poly)
         w.makeup[v] = wavePeaks(p, c, v * per, per, std::exp2(w.pitch[v]), per);
     }
 
-    const float mix = p[kWaveMix] / 127.0f, level = dbToGain(p[kWaveLevel]);
+    const float fbk = wilterFeedback(p);
+    const float mix = p[kWaveMix] / 127.0f, level = dbToGain(p[kWaveLevel]) * wilterLevel(fbk);
     float* ch[2] = { l, r };
     float peak[kWaveMaxVoices] = {};
     for (int s = 0; s < 2; s++)
@@ -1923,12 +1958,13 @@ void runWilterPoly(State& e, float* l, float* r, uint32_t n, int poly)
         {
             const float t = static_cast<float>(i) / n;
             const float in = x[i];
-            float y = 0.0f;
+            const float back = fbk > 0.0f ? fbk * softTanh(e.fb[s]) : 0.0f;
+            float y = 0.0f, raw = 0.0f;
             for (int v = 0; v < poly; v++)
             {
                 if (!run[v])
                     continue;
-                const float vin = in * (feed0[v] + (w.feed[v] - feed0[v]) * t);
+                const float vin = (in + back) * (feed0[v] + (w.feed[v] - feed0[v]) * t);
                 float yv = 0.0f;
                 for (int q = v * per; q < (v + 1) * per; q++)
                 {
@@ -1941,10 +1977,12 @@ void runWilterPoly(State& e, float* l, float* r, uint32_t n, int poly)
                     zk[1] = -h[0] * vin - h[2] * bp;
                     yv += h[3] * bp;
                 }
+                raw += yv;
                 yv *= w.makeup[v];
                 peak[v] = std::max(peak[v], std::fabs(yv));
                 y += yv;
             }
+            e.fb[s] = raw;
             const float g = (gain0 + (w.gain - gain0) * t) * level * mix;
             x[i] = g * y + (1.0f - mix) * in;
         }
@@ -1986,7 +2024,8 @@ void runWaveFilter(State& e, float* l, float* r, uint32_t n)
         prepareWaveFilter(e);
     }
     const float* c = e.delay;
-    const float mix = e.param[kWaveMix] / 127.0f, gain = e.gain * mix;
+    const float fbk = wilterFeedback(e.param);
+    const float mix = e.param[kWaveMix] / 127.0f, gain = e.gain * mix * wilterLevel(fbk);
     const int harms = static_cast<int>(e.param[kWaveHarms]);
     float* ch[2] = { l, r };
     for (int s = 0; s < 2; s++)
@@ -1995,9 +2034,11 @@ void runWaveFilter(State& e, float* l, float* r, uint32_t n)
         if (x == nullptr)
             continue;
         float* z = e.delay + 4 * kWaveMaxHarms + s * 2 * kWaveMaxHarms;
+        float& back = e.fb[s];
         for (uint32_t i = 0; i < n; i++)
         {
             const float in = x[i];
+            const float u = fbk > 0.0f ? in + fbk * softTanh(back) : in;
             float y = 0.0f;
             for (int k = 0; k < harms; k++)
             {
@@ -2005,11 +2046,12 @@ void runWaveFilter(State& e, float* l, float* r, uint32_t n)
                 if (h[3] <= 0.0f)
                     continue;
                 float* zk = z + 2 * k;
-                const float v = h[0] * in + zk[0];
+                const float v = h[0] * u + zk[0];
                 zk[0] = -h[1] * v + zk[1];
-                zk[1] = -h[0] * in - h[2] * v;
+                zk[1] = -h[0] * u - h[2] * v;
                 y += h[3] * v;
             }
+            back = y;
             x[i] = gain * y + (1.0f - mix) * in;
         }
     }
@@ -2097,6 +2139,7 @@ struct LooprRun
     float duck;       // RETRIG: the loop dips for 2 ms around the jump
     float ramp;       // TAPE: back in time after a roll: faded in
     uint8_t playing, jump, rolling;
+    float span;       // CE-CC 1.1.92: the loop's length to the fraction of a frame (NOTE's period); length its ceiling
 };
 static_assert(sizeof(LooprRun) <= 2 * kDelayLength * sizeof(float), "on the delay line");
 constexpr int kLoopFade = 220;          // 5 ms: the seam's crossfade
@@ -2125,21 +2168,23 @@ inline void loopFrame(const LoopBuffer& b, const LooprRun& s, float at, float& l
     r = (ri + f * (rj - ri)) * (1.0f / 32768.0f);
 }
 
-// The loop at x (0 .. length): its last kLoopFade frames fade into those before its start.
+// The loop at x (0 .. span): its last kLoopFade frames fade into those before its start (1.1.92: a
+// quarter of a shorter loop).
 inline void loopAt(const LoopBuffer& b, const LooprRun& s, float x, float& l, float& r)
 {
-    const float len = static_cast<float>(s.length);
+    const float len = s.span;
     while (x >= len)
         x -= len;
     while (x < 0.0f)
         x += len;
     loopFrame(b, s, static_cast<float>(s.start) + x, l, r);
-    const float into = x - (len - kLoopFade);
+    const float fade = std::fmin(static_cast<float>(kLoopFade), 0.25f * len);
+    const float into = x - (len - fade);
     if (into > 0.0f)
     {
         float l2, r2;
         loopFrame(b, s, static_cast<float>(s.start) + x - len, l2, r2);
-        const float w = into * (1.0f / kLoopFade);
+        const float w = into / fade;
         l += w * (l2 - l);
         r += w * (r2 - r);
     }
@@ -2190,14 +2235,31 @@ void runLoopr(State& e, float* l, float* r, uint32_t n)
     const bool want = p[kLooprPlay] > 0.5f || press != 0;
 
     const float perRow = songclock::rowsPerSample() > 0.0f ? 1.0f / songclock::rowsPerSample() : kFs / 8.0f;
-    const uint32_t wanted = static_cast<uint32_t>(clampf(kLooprRows[static_cast<int>(p[kLooprLength])] * perRow,
-                                                         256.0f, static_cast<float>(kLoopFrames - kLoopFade - 2)));
+    const float most = static_cast<float>(kLoopFrames - kLoopFade - 2);
+    const int lengthCode = static_cast<int>(p[kLooprLength]);
+    const bool byNote = lengthCode >= kLooprLengthNote;
+    float span;
+    if (byNote)
+    {
+        // CE-CC 1.1.92: NOTE: a period of the note held on CH (sliding over GLIDE), the last one's once
+        // let go; a 1/16 until there is one
+        followNote(e, channel);
+        if (e.noteHz > 0.0f)
+            e.glideHz = glideTo(e.glideHz, e.noteHz, glideSeconds(p[kLooprGlide]), n);
+        span = e.glideHz > 0.0f ? clampf(kFs / e.glideHz, 8.0f, most) : clampf(perRow, 256.0f, most);
+    }
+    else
+    {
+        span = static_cast<float>(static_cast<uint32_t>(clampf(kLooprRows[lengthCode] * perRow, 256.0f, most)));
+    }
+    const uint32_t wanted = static_cast<uint32_t>(std::ceil(span));
     if (want && !s.playing)
     {
         // a new loop from now on (the frames before it stay for the seam)
         s.start = s.write;
         s.taken = 0;
         s.length = wanted;
+        s.span = span;
         loopFromTop(s, std::exp2(s.rate), shiftLatency(std::exp2(s.rate)));
         s.duck = 1.0f;
         s.jump = 0;
@@ -2211,14 +2273,15 @@ void runLoopr(State& e, float* l, float* r, uint32_t n)
     {
         if (newNote && p[kLooprRetrig] > 0.5f)
             s.jump = 1;
-        if (wanted != s.length)
+        if (span != s.span)
         {
             // CE-CC 1.1.80: LENGTH moved while it plays: shorter keeps the start (a roll on its first
             // part); longer records on (from where it stopped) until it has it
             s.length = wanted;
+            s.span = span;
             if (s.taken > wanted)
                 s.taken = wanted;
-            const float len = static_cast<float>(wanted);
+            const float len = span;
             s.ideal = std::fmod(s.ideal, len);
             s.pos = std::fmod(s.pos, len);
             s.anchor[0] = std::fmod(s.anchor[0], len);
@@ -2228,7 +2291,7 @@ void runLoopr(State& e, float* l, float* r, uint32_t n)
 
     // the speed: PITCH and FINE, and with CH the held note's distance from MIDI note 60
     float semis = p[kLooprPitch] + p[kLooprFine] / 100.0f;
-    if (channel > 0.5f)
+    if (channel > 0.5f && !byNote) // NOTE: the note sets the length instead
     {
         followNote(e, channel);
         if (e.noteHz > 0.0f)
@@ -2242,7 +2305,7 @@ void runLoopr(State& e, float* l, float* r, uint32_t n)
     const float dSpeed = (speed1 - speed0) / n;
     const bool keep = p[kLooprMode] > 0.5f;
     const float mix = p[kLooprMix] / 127.0f;
-    const float len = static_cast<float>(s.length);
+    const float len = s.span;
     const float fadeStep = 1.0f / kLoopFade, duckStep = 1.0f / 88.0f;
 
     for (uint32_t i = 0; i < n; i++)

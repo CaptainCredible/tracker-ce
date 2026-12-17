@@ -884,3 +884,52 @@ per 40 ms) all start on the full splash and the rainbow grows from zero as the b
   https://captaincredible.com/TrackerCECC/ and its sections; upstream readme follows under "Upstream:".
   Keep it in step with the manual's features list. It links to the page, not a versioned zip, so a release
   needs no README change.
+
+## QoL batch A (1.1.92)
+
+- Loopr LENGTH: 1/128 and 1/64 put before 1/32, NOTE last (`kLooprLengthNote` 16). Saved slots are
+  moved up 2 on load unless the file says it is new: the inserts header's `reserved` byte and a punch
+  slot's `spare[0]` are written 1 (`kLengthsMark`). Older firmware doesn't check either byte, so it
+  still loads 1.1.92 files (its Loopr lengths read 2 longer). No file version bump: a bump would make
+  older firmware refuse the whole inserts file.
+- NOTE: the loop is one period of the note held on CH (`kFs / glideHz`, GLIDE slides it), the last
+  one's after release, 1/16 before any. `LooprRun::span` is the loop length as a float (pitch-exact);
+  `length` its ceiling for the recording count. The seam fade is min(220, span/4). In NOTE the note
+  does not re-pitch the loop; PITCH/FINE still do.
+- Comb FEEDBK+ (param 8, 0 = as before): top feedback 1 - 0.03 * 2^(-5.9 x), 0.97 .. 0.9995; wet level
+  stops dropping past 0.97 (`combLevel`). Impulse ring time 0.33 s -> 2 s (64) -> 5.6 s (100) -> >8 s.
+- Wilter FEEDBK (param 11, 0 = as before): the peaks' raw sum, soft clipped, fed back to their input
+  a sample later (`e.fb[ch]`), 1 - 2^(-5.64 x) (0 .. 0.98); level x (1 - fb)^0.45 (a drum loop comes
+  out ~3 dB louder at the top). Ring 0.21 s -> 1.5 s (64) -> 4.5 s (100) -> >8 s.
+- Mini +10/-10: `mtInterface.miniBigStep` is true while their encoder value is handled;
+  `stepPowerOfTwo` (interface.h) steps pattern length (1..128) and No of Slices (1..48, 48 the top).
+- Inserts grid: `strInsertsOverview::group[row]` draws G1/G2 right of the row name in the group's
+  colour (`kColorGroup1`, +1); the G1/G2 rows' names use the same colours.
+- Native check: a copy of tools/audiosim/render.cpp with its own main (scratch); build with
+  render.py's `build()` (set `render.HERE` to the copy's folder).
+
+## QoL batch B (1.1.93)
+
+- Auto slice (`core/source/mtSliceDetector.cpp`, rewritten): 256-frame hops, level in dB of the sound
+  and of its first difference (treble weighted); onset = rise over the louder of the hops 2 and 3 back,
+  max of the two bands; a hit is >= threshold (9 dB at sensitivity 0 .. 2 dB at 100), a local max of
+  the onset curve, above -55 dBFS, at least minGap (70 .. 30 ms) after the last. The slice start is
+  found on the band that fired: after the quietest 32-frame envelope before the peak, the first frame
+  a quarter of the way up, then 2 ms back to a zero crossing. A slice at 0 only if there was sound
+  before the first hit. Left channel only (as before). 48 hops per update() call. measureBuffer is
+  gone, so initscan reports 0 SDRAM initialiser refs (was 1).
+- Native check: tools-less; a test main reading WAVs + a stub mtStructs.h (MAX_16BIT,
+  MAX_SLICE_NUMBER) compiled with the detector copied next to it. The audiosim drums (34 hits) were all
+  found within 3 ms before the attack; the bass line's 32 notes likewise.
+- Sensitivity: `mtConfig.common.autoSliceSensitivity` (appended, 50 default), on slice page 2 place 3
+  (label[3], encoder/up/down, Delete = 50). Left/Right on that page now go 2 <-> 3 <-> 6.
+- Import crop screen: `drawSampleWaveform(path, lower, upper, from, to)` draws only that part of the
+  file (0..MAX_16BIT); each column seeks its own frame (fixes a stereo drift where columns advanced
+  step-1 frames). `importZoom` 1..32 (button 3 cycles), the view centred on the selected point;
+  `importZoomRedraw` keeps the screen when the redraw ends. Encoder steps are a column of the view.
+  Up = Double, Down = Half (End from Start); Left/Right = Start/End.
+- Fill step "Slices" (`Sequencer::fillStepSlices`, `fillSlices`): the selected instrument's slices from
+  the selection's top at getStepPeriodMs() (44.1 kHz frames); Micro (density 0/1) puts the note on the
+  step before and micromove v with map(v+1,0,100,1,48) ticks (48 a step). Beat Slice: note 24 + i;
+  Slice: note 60 + Slice fx (a free fx slot, else the second). Selection steps emptied first; one
+  step selected = to the pattern end.

@@ -18,6 +18,9 @@ uint16_t waveBytesPerSample;
 uint16_t waveformIndex;
 std::vector<int8_t*>* waveformStepLower;
 std::vector<int8_t*>* waveformStepUpper;
+// CE-CC 1.1.92: the part drawn (zoom), 0..MAX_16BIT of the file, and where it starts and how long it is
+static uint16_t waveformFrom = 0, waveformTo = MAX_16BIT;
+static uint32_t waveformDataStart = 0, waveformFirstFrame = 0, waveformFrames = 0;
 
 uint16_t waveformAudioFormat;
 uint16_t waveformBitsPerSample;
@@ -73,6 +76,11 @@ void cFileManager::drawSampleWaveformInit()
       (fileAvailable <= wavHeader.subchunk2Size) ? fileAvailable : wavHeader.subchunk2Size;
 
     samplesCount = waveformfileSizeLeft / waveBytesPerSample;
+    waveformDataStart = static_cast<uint32_t>(fileSystem->getFileSize(wavfile) - fileAvailable);
+    waveformFirstFrame = static_cast<uint32_t>(static_cast<uint64_t>(samplesCount) * waveformFrom / MAX_16BIT);
+    waveformFrames = static_cast<uint32_t>(static_cast<uint64_t>(samplesCount) * (waveformTo - waveformFrom) / MAX_16BIT);
+    if (waveformFirstFrame + waveformFrames > samplesCount)
+        waveformFrames = samplesCount - waveformFirstFrame;
 
     waveformStepLower->erase(waveformStepLower->begin() +
                                std::min<int>(wavHeader.numChannels, waveformStepLower->size()),
@@ -97,7 +105,7 @@ void cFileManager::drawSampleWaveformInit()
         return;
     }
 
-    waveformStepSamples = samplesCount / 600.0f;
+    waveformStepSamples = waveformFrames / 600.0f;
     if (waveformStepSamples < 1)
     {
         waveformStepSamples = 1;
@@ -115,10 +123,13 @@ void cFileManager::drawSampleWaveformUpdate()
         uint32_t samplein;
         int16_t sampleout;
 
-        while (waveformIndex < 600 &&
-               (waveformStepSamples * waveformIndex) < (waveformfileSizeLeft / waveBytesPerSample))
+        // CE-CC 1.1.92: each column reads its own frame (from the part drawn), so a zoomed-in view
+        // stays in step and stereo files no longer drift
+        while (waveformIndex < 600 && (waveformStepSamples * waveformIndex) < waveformFrames)
         {
             assert(waveformStepLower->size() == waveformStepUpper->size());
+            const uint32_t frame = waveformFirstFrame + static_cast<uint32_t>(waveformStepSamples * waveformIndex);
+            fileSystem->seekFile(waveformDataStart + frame * waveBytesPerSample, wavfile);
             for (int channel = 0; channel < (int)waveformStepLower->size(); channel++)
             {
                 fileSystem->readFile(&samplein, 4, wavfile);
@@ -145,9 +156,15 @@ void cFileManager::drawSampleWaveformUpdate()
             }
 
             waveformIndex++;
-            fileSystem->seekFileCur((uint32_t)waveformStepSamples * waveBytesPerSample -
-                                      waveformStepLower->size() * waveBytesPerSample,
-                                    wavfile);
+        }
+        // columns past the end of a short file: empty
+        for (uint16_t i = waveformIndex; i < 600; i++)
+        {
+            for (int channel = 0; channel < (int)waveformStepLower->size(); channel++)
+            {
+                (*waveformStepUpper)[channel][i] = 0;
+                (*waveformStepLower)[channel][i] = 0;
+            }
         }
     }
 
@@ -197,7 +214,9 @@ void cFileManager::drawSampleWaveformFinish()
 
 bool cFileManager::drawSampleWaveform(const char* filePath,
                                       std::vector<int8_t*>& lower,
-                                      std::vector<int8_t*>& upper)
+                                      std::vector<int8_t*>& upper,
+                                      uint16_t from,
+                                      uint16_t to)
 {
     stopAutosave();
 
@@ -211,6 +230,8 @@ bool cFileManager::drawSampleWaveform(const char* filePath,
     polystrncpy(s_drawWaveformPath, filePath, sizeof(s_drawWaveformPath));
     waveformStepLower = &lower;
     waveformStepUpper = &upper;
+    waveformFrom = from;
+    waveformTo = to > from ? to : MAX_16BIT;
 
     status = fmDrawingSampleWaveform;
     currentOperationStep = 0;

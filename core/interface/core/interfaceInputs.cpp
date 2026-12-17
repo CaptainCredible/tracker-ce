@@ -246,7 +246,9 @@ static void functMiniPlus10(uint8_t state)
 
     if (state == buttonPress || state == buttonHold)
     {
+        mtInterface.miniBigStep = true;
         mtInterface.ip->processPotsInput(interfacePot0, 10, state);
+        mtInterface.miniBigStep = false;
     }
     else if (state == buttonRelease)
     {
@@ -312,7 +314,9 @@ static void functMiniMinus10(uint8_t state)
 
     if (state == buttonPress || state == buttonHold)
     {
+        mtInterface.miniBigStep = true;
         mtInterface.ip->processPotsInput(interfacePot0, -10, state);
+        mtInterface.miniBigStep = false;
     }
     else if (state == buttonRelease)
     {

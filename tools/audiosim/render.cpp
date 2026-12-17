@@ -618,7 +618,7 @@ int main(int argc, char** argv)
                           { 57, 60, 64, 67, 62, 65, 69, 64 }, 2.0f));
     std::printf("shiftertune voice\n");
     writeWav(dir + "/loopr.wav",
-             renderMelody(src["drums"], kLoopr, { { "LENGTH", 7 }, { "CH", 1 }, { "RETRIG", 1 } },
+             renderMelody(src["drums"], kLoopr, { { "LENGTH", 9 }, { "CH", 1 }, { "RETRIG", 1 } },
                           { 0, 0, 0, 0, 0, 0, 0, 0, 60, 60, 67, 72, 63, 63, 55, 48 }, 1.0f, "PLAY", 6.0f));
     std::printf("loopr drums\n");
     writeWav(dir + "/scsend.wav", renderSidechain(src["drums"], src["chords"]));

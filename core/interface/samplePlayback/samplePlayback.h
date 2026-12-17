@@ -83,6 +83,7 @@ class cSamplePlayback : public ModuleBase
     char loopPoint2ValueText[9];
     char playTimeValueText[9];
     char equalSliceNumberText[8];
+    char autoSliceSensitivityText[8];
     void showStartPointValue();
     void showEndPointValue();
     void showLoopPoint1Value();
@@ -90,6 +91,7 @@ class cSamplePlayback : public ModuleBase
     void showSlicesSelectValue();
     void showSlicesAdjustValue();
     void showSlicesEqualNumberValue();
+    void showAutoSliceSensitivityValue();
     void showSlicesPlayThruValue();
     // CE-CC Fades page (one shot, loops, slices): fade in, fade out and, for slices, End
     void showFadeValues();
@@ -124,6 +126,7 @@ class cSamplePlayback : public ModuleBase
     void setAutoSlicePopupFunct();
 
     void modEqualSliceNumber(int16_t val);
+    void modAutoSliceSensitivity(int16_t val);
     void modSlicePlayThru(int16_t val);
     void modFade(bool fadeOut, int16_t val);
     bool slice2ndScreenActive();

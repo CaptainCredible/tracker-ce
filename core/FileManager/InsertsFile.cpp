@@ -47,6 +47,9 @@ struct InsertsFileData
 // 5: 1.1.59b, the slots' bypass and macros A/B with two destinations each (8 bytes more at their
 // end; older slots load with setInsertV5Defaults).
 constexpr uint16_t kVersion = 5;
+// CE-CC 1.1.92b: the header's reserved byte (written 0 before, and not checked, so older firmware still
+// reads the file): kLengthsMark says Loopr's LENGTH has 1/128 and 1/64 before 1/32; without it +2.
+constexpr uint8_t kLengthsMark = 1;
 constexpr int kVersion2Channels = 12;
 constexpr int kVersion3Channels = 13;
 constexpr size_t kVersion1SlotSize = offsetof(strInsertSlot, lfoTo);
@@ -158,6 +161,10 @@ bool read(FileSystem* fileSystem, const char* path)
             continue; // the line in or the groups, in an older file: empty
         setInsertLfoDefaults(slots[i]); // for a version 1 slot
         memcpy(&slots[i], rawData + sizeof(header) + i * slotSize, slotSize);
+#if FEATURE_REALTIME_FX
+        if (header.reserved < kLengthsMark && slots[i].type == insertfx::kLoopr)
+            slots[i].params[insertfx::kLooprLength] += insertfx::kLooprLengthsAdded;
+#endif
     }
     memset(fileData.groupOf, 0, sizeof(fileData.groupOf));
     if (groupBytes > 0)
@@ -172,7 +179,7 @@ void write(FileSystem* fileSystem, const char* path)
     fileData.header.channels = kInsertChannels;
     fileData.header.slots = kInsertSlots;
     fileData.header.params = kInsertParams;
-    fileData.header.reserved = 0;
+    fileData.header.reserved = kLengthsMark;
 
     auto [isOpen, file] = fileSystem->openFile(path, FileSystem::FileOpenMode::kWriteOpen);
     if (isOpen)

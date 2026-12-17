@@ -118,6 +118,10 @@ class Interface
 
     void changeMasterVolume(int value);
 
+    // CE-CC 1.1.92: true while the Mini's +10 or -10 button is being handled (its encoder value is
+    // +-10): lengths and counts that read better in powers of two step to the next one instead
+    bool miniBigStep = false;
+
     Theme* theme();
 
     InputProcessor* ip;
@@ -194,6 +198,26 @@ class Interface
 };
 
 extern Interface mtInterface;
+
+// CE-CC 1.1.92: v's next power of two up (dir > 0) or down, within lo..hi (hi itself even when it
+// isn't one): 4, 8, 16, 32, 64...
+inline int stepPowerOfTwo(int v, int dir, int lo, int hi)
+{
+    int p = 1;
+    if (dir > 0)
+    {
+        while (p <= v)
+            p *= 2;
+    }
+    else
+    {
+        while (p * 2 < v)
+            p *= 2;
+        if (p >= v)
+            p = v; // v is 1 already
+    }
+    return p < lo ? lo : (p > hi ? hi : p);
+}
 
 extern void interfaceEnvents(uint8_t event, void* param1, void* param2, void* param3);
 

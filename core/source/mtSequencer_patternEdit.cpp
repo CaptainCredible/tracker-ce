@@ -298,6 +298,104 @@ bool Sequencer::isStepToFillProp(strPattern::strTrack::strStep* step,
     return false;
 }
 
+bool Sequencer::fillSlices(uint8_t instr, bool withMicromove)
+{
+    strSelection* sel = &selection;
+    if (!isSelectionCorrect(sel) || instr >= kSampleInstrumentsCount)
+        return false;
+    const strInstrument& in = mtProject.instrument[instr];
+    const bool beat = in.playMode == playModeBeatSlice;
+    if (!in.isActive || in.sliceNumber == 0 || in.sample.length == 0 || (!beat && in.playMode != playModeSlice))
+        return false;
+
+    const float stepFrames = getStepPeriodMs() * 44.1f; // a step, in frames of the sample (44.1 kHz)
+    if (stepFrames <= 0.0f)
+        return false;
+    const float len = static_cast<float>(in.sample.length);
+    const float origin = in.slices[0] * len / MAX_16BIT;
+    // one step selected: from there to the pattern's end
+    const int last = sel->firstStep == sel->lastStep ? getPatternLength() - 1 : sel->lastStep;
+
+    for (uint8_t t = sel->firstTrack; t <= sel->lastTrack; t++)
+    {
+        strPattern::strTrack& track = currentPattern->track[t];
+        // empty the selection's steps, and any Slice fx there (it would pick another slice)
+        for (int s = sel->firstStep; s <= last; s++)
+        {
+            strPattern::strTrack::strStep& step = track.step[s];
+            step.note = STEP_NOTE_EMPTY;
+            step.micromove = -1;
+            for (auto& f : step.fx)
+            {
+                if (f.type == fx.FX_TYPE_SAMPLE_SLICE)
+                {
+                    f.type = 0;
+                    f.value = 0;
+                }
+            }
+        }
+        for (uint8_t i = 0; i < in.sliceNumber && i < MAX_SLICE_NUMBER; i++)
+        {
+            const float at = (in.slices[i] * len / MAX_16BIT - origin) / stepFrames; // in steps
+            int stepIdx;
+            int ticks = 0; // of 48 a step
+            if (withMicromove)
+            {
+                stepIdx = static_cast<int>(at);
+                ticks = static_cast<int>(roundf((at - stepIdx) * 48.0f));
+                if (ticks >= 48)
+                {
+                    stepIdx++;
+                    ticks = 0;
+                }
+            }
+            else
+            {
+                stepIdx = static_cast<int>(roundf(at));
+            }
+            const int s = sel->firstStep + stepIdx;
+            if (s > last)
+                break;
+            strPattern::strTrack::strStep& step = track.step[s];
+            if (step.note != STEP_NOTE_EMPTY)
+                continue; // two slices on one step: the first keeps it
+            step.instrument = instr;
+            if (beat)
+            {
+                step.note = static_cast<int8_t>(FIRST_BEAT_SLICE_NOTE + i);
+            }
+            else
+            {
+                step.note = STEP_NOTE_DEFAULT;
+                int slot = -1; // the Slice fx: in a free fx slot, else the second
+                for (int k = kStepFxSlots - 1; k >= 0 && slot < 0; k--)
+                    if (step.fx[k].type == 0)
+                        slot = k;
+                if (slot < 0)
+                    slot = kStepFxSlots - 1;
+                step.fx[slot].type = fx.FX_TYPE_SAMPLE_SLICE;
+                step.fx[slot].value = i;
+            }
+            if (ticks > 0)
+            {
+                // micromove v plays map(v + 1, 0, 100, 1, 48) ticks late: the v nearest
+                int best = 0, bestErr = 1000;
+                for (int v = 0; v <= 100; v++)
+                {
+                    const int err = abs(((v + 1) * 47) / 100 + 1 - ticks);
+                    if (err < bestErr)
+                    {
+                        bestErr = err;
+                        best = v;
+                    }
+                }
+                step.micromove = static_cast<int8_t>(best);
+            }
+        }
+    }
+    return true;
+}
+
 void Sequencer::fillLinearMicromove(int16_t fillStep,
                                     int16_t fromVal,
                                     int16_t toVal,
