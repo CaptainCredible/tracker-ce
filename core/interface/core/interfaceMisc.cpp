@@ -391,6 +391,7 @@ void Interface::commonThingsUpdate()
                 case fmCopyingInstrumentsInWorkspace: text_index = 5; break;
                 case fmDeleteingInstruments: text_index = 6; break;
                 case fmPreviewSampleFromSd: break;
+                case fmDrawingSampleWaveform: break; // CE-CC: zoom redraws, no blank popup
                 case fmLoadingProjectfromWorkspace: text_index = 8; break;
                 case fmLoadingProjectFromProjects: text_index = 9; break;
                 case fmSavingProjectToWorkspace: break;

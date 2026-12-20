@@ -155,10 +155,10 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     <div>
       <h1>Tracker CE-CC for the Tracker Mini</h1>
       <p class="lede">Captain Credible's edition of Polyend's Tracker Community Edition. It adds sub-patterns, triplet grids, insert effects with LFOs and macros on every channel, the line in and two group buses, sidechain buses, punch-in effects you play live or from the pattern, animated effect screens, a smarter song page and direct MIDI control of the synths, and keeps your projects openable on stock CE.</p>
-      <a class="dl" href="downloads/TrackerMini_CE-CC_1.1.96b.zip" download>Download 1.1.96b <small>firmware + System folder, .zip</small></a>
+      <a class="dl" href="downloads/TrackerMini_CE-CC_1.1.98b.zip" download>Download 1.1.98b <small>firmware + System folder, .zip</small></a>
     </div>
     <div class="facts">
-      <div class="fact"><b>1.1.96b</b><span>firmware version</span></div>
+      <div class="fact"><b>1.1.98b</b><span>firmware version</span></div>
       <div class="fact"><b>Mini only</b><span>built for the Tracker Mini</span></div>
       <div class="fact"><b>CE compatible</b><span>projects open on stock CE</span></div>
     </div>
@@ -197,8 +197,8 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   <div>
     <h2>Install and compatibility</h2>
     <ol class="steps">
-      <li><a href="downloads/TrackerMini_CE-CC_1.1.96b.zip" download>Download the zip</a> and unzip it. It holds a <code>Firmware</code> and a <code>System</code> folder.</li>
-      <li>Copy <code>TrackerMini_CE-CC_1.1.96b.ptf</code> to the <code>/Firmware/</code> folder of the Mini's SD card. Keep only one <code>.ptf</code> file there.</li>
+      <li><a href="downloads/TrackerMini_CE-CC_1.1.98b.zip" download>Download the zip</a> and unzip it. It holds a <code>Firmware</code> and a <code>System</code> folder.</li>
+      <li>Copy <code>TrackerMini_CE-CC_1.1.98b.ptf</code> to the <code>/Firmware/</code> folder of the Mini's SD card. Keep only one <code>.ptf</code> file there.</li>
       <li>Copy what is inside the zip's <code>System</code> folder into <code>/System/</code> on the card, replacing files with the same names. Don't replace the whole folder: your own snapshots and files there would go. It holds the synth engines, effects and the help text for the new FX.</li>
       <li>Update the firmware the usual way for Tracker firmware. If a build ever fails to boot, the Tracker's recovery mode can flash a stable <code>.ptf</code> from the card.</li>
     </ol>
@@ -613,9 +613,10 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
       <h3>Auto slice and its Sensitivity</h3>
       <p><b>Auto</b> (second slice page) finds the hits in the sample again, better than before. It looks at the sound in 6 ms steps, at its level and at its treble, so a hi-hat over a held bass or right after a kick is found too. Hits can be as little as 30 to 70 ms apart, and each slice starts just before the attack. <b>Sensitivity</b>, next to No of Slices, sets how much a hit has to stand out: higher finds quieter hits and ghost notes, lower only the strong ones. Change it and press Auto again. Delete sets it back to 50%.</p>
       <h3>Lay the slices out in a pattern</h3>
-      <p>The Fill tool has a new step type, <b>Slices</b>. Select the instrument (a Slice or Beat Slice sample), select the rows on a track, open Fill and set Step to Slices. Each slice becomes a note on the step where it falls in the loop's own grid of 16ths, so the pattern plays the loop's rhythm at the song's tempo, whatever tempo the loop was played at. Select one step only to fill from there to the end of the pattern.</p>
+      <p>The Fill tool has a new step type, <b>Slices</b>. Select the instrument (a Slice or Beat Slice sample), select the rows on a track, open Fill and set Step to Slices. Each slice becomes a note on the step where it falls in the loop's own grid of 16ths (or 32nds or 64ths, see Step), so the pattern plays the loop's rhythm at the song's tempo, whatever tempo the loop was played at. Select one step only to fill from there to the end of the pattern.</p>
       <ul class="plain">
         <li><b>Loop BPM</b> (where From is) is the tempo the loop was played at. It starts at a guess from the sample's length (a whole number of bars between 85 and 170 BPM, as in BPM Repitch); set it if the guess is wrong. A loop at 160 BPM filled into a 100 BPM pattern keeps its 16ths on the pattern's 16ths.</li>
+        <li><b>Step</b> (where To is) is what one pattern step is in the loop: 1/16 (the default), 1/32 or 1/64. Use 1/32 when the loop has 32nd-note hits and the pattern runs at twice the tempo: each 32nd gets its own step, and a 16th note takes two steps, so an empty step follows it.</li>
         <li><b>Micro</b> On keeps the loop's feel: each note goes on its step and is micro-moved the rest of the way, in 48ths of a step, so a hit a third of a step late stays a third of a step late at the new tempo. Off rounds each one to the nearest step.</li>
         <li>On a Beat Slice instrument each note is its slice's own note, as the pads play them. On a Slice instrument each note is C-5 with a Slice fx that picks the slice.</li>
         <li>Steps in the selection that get no slice are emptied. Two slices on one step: the first one stays. Undo puts it all back.</li>
@@ -748,7 +749,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   </div>
 </div></section>
 
-<footer><div class="wrap">Tracker CE-CC 1.1.96b manual. The song screen above is a drawing, with example patterns; the animations are rendered from the firmware's own drawing code.</div></footer>
+<footer><div class="wrap">Tracker CE-CC 1.1.98b manual. The song screen above is a drawing, with example patterns; the animations are rendered from the firmware's own drawing code.</div></footer>
 
 <script>
 {
@@ -963,7 +964,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   const bw = 56, sp = 4, bh = 23, x0 = 5, y0 = 64;
   let out = `<rect width="800" height="480" fill="#0a0a0a"/>`;
   out += `<rect width="800" height="26" fill="#161718"/><text x="12" y="18" fill="#f2f2f2" font-size="15" font-family="Barlow,sans-serif" font-weight="600">Song</text>`;
-  out += `<text x="788" y="18" fill="#9a9da1" font-size="13" text-anchor="end" font-family="Barlow,sans-serif">CE-CC 1.1.96b</text>`;
+  out += `<text x="788" y="18" fill="#9a9da1" font-size="13" text-anchor="end" font-family="Barlow,sans-serif">CE-CC 1.1.98b</text>`;
   for (let t = 0; t < 8; t++) out += `<text x="${x0 + t * (bw + sp) + bw / 2}" y="52" fill="#9a9da1" font-size="13" text-anchor="middle" font-family="Barlow,sans-serif">Track ${t + 1}</text>`;
   playlist.forEach((p, r) => {
     const y = y0 + r * (bh + sp);

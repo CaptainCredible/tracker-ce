@@ -30,6 +30,7 @@ strTrackerPattern cPatternEditor::trackerPattern;
 cPatternEditor::strFill cPatternEditor::fillData[6];
 int16_t cPatternEditor::fillSlicesBpm10 = 1200;
 uint8_t cPatternEditor::fillSlicesBpmInstrument = 255;
+uint8_t cPatternEditor::fillSlicesGrid = 0;
 
 cPatternEditor patternEditor;
 static cPatternEditor* PTE = &patternEditor;
@@ -1833,6 +1834,17 @@ void cPatternEditor::changeFillData(int16_t value, bool rollListOver)
             }
             break;
         case 3: // to
+            if (fillData[fillIdx].fillStep == Sequencer::fillStepSlices) // CE-CC 1.1.98: Step
+            {
+                int g = fillSlicesGrid + value;
+                if (g < 0)
+                    g = 0;
+                else if (g > 2)
+                    g = rollListOver ? 0 : 2;
+                fillSlicesGrid = static_cast<uint8_t>(g);
+                refreshFillTo();
+                return;
+            }
             if (fillData[fillIdx].type == 0)
             {
                 return;
@@ -2026,7 +2038,8 @@ void cPatternEditor::changeFillDataByActionButton(uint8_t place)
     if (place > 5)
         return;
 
-    if (place == fillPlace && (place < 4 || editParam == EditInstr || editParam == EditNote))
+    if (place == fillPlace && (place < 4 || editParam == EditInstr || editParam == EditNote ||
+                               (place == 5 && fillData[getFillDataIdx()].fillStep == Sequencer::fillStepSlices)))
     {
         changeFillData(1, true);
     }
@@ -2039,9 +2052,9 @@ bool cPatternEditor::isFillPlaceValid(uint8_t place)
     // place 1 not available in some step modes
     return !(((editParam == EditInstr || (isMicVolView && editParam >= EditFx1)) && place == 2) ||
              (fillData[fillIdx].fillStep < Sequencer::fillStepRandom && place == 1) ||
-             // CE-CC 1.1.94: Slices uses Micro (1) and Loop BPM (4) only
-             (fillData[fillIdx].fillStep == Sequencer::fillStepSlices && (place == 2 || place == 3 || place == 5)) ||
-             (fillData[fillIdx].type == 0 && place > 4));
+             // CE-CC 1.1.94/1.1.98: Slices uses Micro (1), Loop BPM (4) and Step (5) only
+             (fillData[fillIdx].fillStep == Sequencer::fillStepSlices && (place == 2 || place == 3)) ||
+             (fillData[fillIdx].fillStep != Sequencer::fillStepSlices && fillData[fillIdx].type == 0 && place > 4));
 }
 
 void cPatternEditor::setFillPlace(uint8_t place, int8_t dir)
@@ -3757,7 +3770,7 @@ static void functFillApply()
             PTE->updateFillSlicesBpm();
             sequencer.fillSlices(mtProject.values.lastUsedInstrument,
                                  fillData->density[Sequencer::fillStepSlices] != 0,
-                                 PTE->fillSlicesBpm10 / 10.0f);
+                                 PTE->fillSlicesBpm10 / 10.0f * (1 << PTE->fillSlicesGrid)); // Step: 1/32 = twice the steps
         }
         else
             switch (PTE->editParam)

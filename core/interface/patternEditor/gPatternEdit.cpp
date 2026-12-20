@@ -998,7 +998,23 @@ void cPatternEditor::refreshFillTo()
 
     fillText2[0] = 0;
 
-    if (fillData[fillIdx].type == 0 || fillData[fillIdx].fillStep == Sequencer::fillStepSlices)
+    if (fillData[fillIdx].fillStep == Sequencer::fillStepSlices)
+    {
+        // CE-CC 1.1.98: Step, what one pattern step is of the loop
+        static const char* const kGridNames[3] = { "1/16", "1/32", "1/64" };
+        display.setControlText(label[5], "Step");
+        display.setControlText2(label[5], kGridNames[fillSlicesGrid % 3]);
+        display.setControlValue(label[5], 1);
+        display.refreshControl(label[5]);
+        display.setControlHide(intstrumentsToPopupListControl);
+        display.refreshControl(intstrumentsToPopupListControl);
+        display.setControlShow(val2PopupBar);
+        display.setControlValue(val2PopupBar, fillSlicesGrid * 50);
+        display.refreshControl(val2PopupBar);
+        return;
+    }
+
+    if (fillData[fillIdx].type == 0)
     {
         display.setControlText(label[5], "");
         display.setControlText2(label[5], "");

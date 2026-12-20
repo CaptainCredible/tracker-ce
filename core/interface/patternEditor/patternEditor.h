@@ -346,6 +346,8 @@ class cPatternEditor : public ModuleBase
     // field); set from the sample's length (mtEffectBpm::guessBpm) for each new instrument
     static int16_t fillSlicesBpm10;
     static uint8_t fillSlicesBpmInstrument;
+    // CE-CC 1.1.98: Fill Slices' Step, what one pattern step is of the loop: 0 1/16, 1 1/32, 2 1/64
+    static uint8_t fillSlicesGrid;
     void updateFillSlicesBpm(bool force = false);
     uint8_t getFillDataIdx() const
     {
