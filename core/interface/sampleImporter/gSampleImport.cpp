@@ -5,20 +5,22 @@
 #include "util_string.h"
 #include <string.h>
 
-static const uint16_t framesPlaces[3][4] = {
+static const uint16_t framesPlaces[4][4] = {
     { 0 + 1, 31, (800 / 8) * 3 - 3, 391 },
     { (800 / 8) * 3 + 1, 31, (800 / 8) * 3 - 3, 391 },
     { (800 / 8) * 6 + 1, 31, (800 / 8) * 1 - 3, 391 },
+    { (800 / 8) * 3 + 1, 424, 800 / 8 - 2, 55 }, // CE-CC 1.1.95: the crop screen's Zoom
 };
 
 void cSampleImporter::initDisplayControls()
 {
     strControlProperties prop;
-    frameData.placesCount = 3;
+    frameData.placesCount = 4;
     frameData.startPlace = 0;
     frameData.places[0] = &framesPlaces[0][0];
     frameData.places[1] = &framesPlaces[1][0];
     frameData.places[2] = &framesPlaces[2][0];
+    frameData.places[3] = &framesPlaces[3][0];
     prop.style = 0;
     prop.value = 0;
     prop.data = &frameData;
@@ -929,10 +931,25 @@ void cSampleImporter::showImportEndPointValue()
 // CE-CC 1.1.92
 void cSampleImporter::showImportZoomValue()
 {
-    snprintf(importZoomText, sizeof(importZoomText), "x%d", importZoom);
+    snprintf(importZoomText, sizeof(importZoomText), "%.2f", (double)zoom.zoomValue);
     display.setControlText2(label[3], importZoomText);
     display.setControlShow(label[3]);
     display.refreshControl(label[3]);
+}
+
+// CE-CC 1.1.95: the frame round Zoom while it is selected (Start and End show on the markers)
+void cSampleImporter::showImportPlaceFrame()
+{
+    if (selectedImportPlace == 3)
+    {
+        display.setControlValue(frameControl, 3);
+        display.setControlShow(frameControl);
+    }
+    else
+    {
+        display.setControlHide(frameControl);
+    }
+    display.refreshControl(frameControl);
 }
 
 void cSampleImporter::showImportPreviewValue()

@@ -38,6 +38,9 @@ void setFunctionKey8();
 void resetConfigShowPopup();
 void usbStorageEnter();
 void usbAudioChange();
+#ifdef PLATFORM_IMX
+void usbSpeedChange();
+#endif
 
 // CE-CC punch-in effects (FileManager/PunchFile)
 void punchSaveDefault();

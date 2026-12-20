@@ -1357,6 +1357,9 @@ struct strMtConfig
         // CE-CC 1.1.92: the sample page's Auto slice sensitivity, 0..100 % (configs from before: 50)
         uint8_t autoSliceSensitivity = 50;
 
+        // upstream 1.2 (CE): USB bus speed, 0 High-Speed, 1 Full-Speed (after the CE-CC fields here)
+        uint8_t usbSpeedMode = 0;
+
     } common;
 
     // /\ dodawac nowe wartosci do podstruktur powyżej na końcach każdej ze struktur

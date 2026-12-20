@@ -43,6 +43,12 @@ struct GlobalFileBrowserConfig
 
     std::function<void(const std::string& fullPath)> onPreviewStart;
     std::function<void()> onPreviewStop;
+    // CE-CC: two note previews instead of one. Buttons: Load, Preview, Preview, -, Delete,
+    // New Folder, Cancel, Load. Each Preview alternates between its two notes (kNotePreviewNotes).
+    std::function<void(const std::string& fullPath, uint8_t note)> onNotePreviewStart;
+    std::function<void(uint8_t note)> onNotePreviewStop;
+    // CE-CC: Play starts/stops the pattern (Shift+Play the song) while browsing
+    bool allowTransport = false;
     // CE-CC: show the Preview Vol pane (it always shows for the wav modes)
     bool previewVolumePane = false;
     std::function<void(const std::string& fullPath, bool isSelectable)> onHighlightChange;
@@ -103,6 +109,10 @@ class cGlobalFileBrowser : public ModuleBase
 
     void startFilePreview();
     void stopFilePreview();
+    bool isNotePreviewMode() const { return static_cast<bool>(config.onNotePreviewStart); }
+    void startNotePreview(uint8_t slot, bool advance);
+    void stopNotePreview(uint8_t slot);
+    void restartHeldPreview();
     void updatePreviewVolumeText(bool showDb);
 
     void openNewFolderKeyboard();
@@ -198,6 +208,9 @@ class cGlobalFileBrowser : public ModuleBase
     char pendingEnteredName[64]{};
     std::string pendingSavePath;
     int secondaryListPos = 0;
+    // note previews: which of the two notes each Preview plays next, and the one sounding
+    uint8_t notePreviewAlt[2] = { 0, 0 };
+    int16_t notePreviewSounding[2] = { -1, -1 };
     uint32_t explorerHeaderColors[4]{};
     uint32_t middleHeaderColors[4]{};
 };

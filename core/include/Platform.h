@@ -437,8 +437,10 @@ class Usb
     virtual void setClassState(ClassType type, bool enable) = 0;
     virtual bool getClassState(ClassType type) = 0;
     virtual bool isAttached() = 0;
-    // Channels sent to the host (device -> host audio). Applied on the next enumeration.
-    virtual void setAudioOutChannels(uint8_t channels) { (void)channels; }
+    virtual void setForceFullSpeed(bool /*enable*/) {}
+    virtual bool getForceFullSpeed() const { return false; }
+    virtual void setAudioOutChannels(uint8_t /*channels*/) {}
+    virtual uint8_t getAudioOutChannels() const { return 2; }
 };
 
 #endif /* PLATFORM_H_ */

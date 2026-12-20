@@ -79,6 +79,21 @@ void audioEngine::stopTestSignal()
 {
     testWaveform.amplitude(0.0);
 }
+
+void audioEngine::startTuningTone()
+{
+    // C4 = note 48 in Tracker names (A4 = 440 Hz is note 57). The waveform counts on the
+    // nominal engine rate, as the sample pitch table does, so both agree.
+    testWaveform.begin(WAVEFORM_SINE);
+    testWaveform.frequency(261.6256f);
+    testWaveform.amplitude(0.25f);
+}
+
+void audioEngine::stopTuningTone()
+{
+    testWaveform.amplitude(0.0f);
+    testWaveform.begin(WAVEFORM_SQUARE);
+}
 // blokowanie odswiezana delaya
 void audioEngine::blockDelayRefresh()
 {
@@ -885,7 +900,12 @@ void audioEngine::performanceModeEndAll()
 
 void audioEngine::refreshOutputSourceOutsideTheRecorder()
 {
-    bool isUsbOutputAndInput = mtConfig.common.usbAudioMode == 3 || mtConfig.common.usbAudioMode == 5;
+#ifdef PLATFORM_IMX
+    bool isUsbOutputAndInput =
+      (mtConfig.common.usbAudioMode == 4) || (mtConfig.common.usbAudioMode == 5);
+#else
+    bool isUsbOutputAndInput = mtConfig.common.usbAudioMode == 3;
+#endif
 
     // to handle  usb feedback loop
     if (isUsbOutputAndInput && usb->isAttached() && usbAudio != nullptr && usbAudio->isInputActive())

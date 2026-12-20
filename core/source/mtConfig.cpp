@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include <string.h>
 
 #include "ConfigManager.h"
@@ -164,6 +165,7 @@ void readConfig()
     }
     else // normalny odczyt configu w nowej wersji
     {
+        bool usbAudioModeOldOrder = false;
         uint16_t offsetToRead, sizeToRead, sizeFromEeprom;
 
         uint16_t configMinSize = mtConfig.header.totalSize < sizeof(mtConfig)
@@ -185,6 +187,14 @@ void readConfig()
             // odczyt
             configManager->readData(offsetToRead, eepromStructsPtr[i], sizeToRead);
 
+            // 1.1.95: a common block saved before usbSpeedMode existed numbers the USB audio
+            // modes the old way (2 = 28 out, 3 = in/28 out, 4 = 2 out, 5 = in/2 out)
+            if (eepromStructsPtr[i] == (void*)&mtConfig.common &&
+                sizeFromEeprom <= offsetof(strMtConfig::strCommonValues, usbSpeedMode))
+            {
+                usbAudioModeOldOrder = true;
+            }
+
             // nadanie aktulanej wielkosci podstruktury - to jest przy zapisie
             // memcpy(eepromStructsPtr[i], &eepromStructsSizes[i], 2);
 
@@ -195,6 +205,15 @@ void readConfig()
             {
                 break;
             }
+        }
+
+        if (usbAudioModeOldOrder)
+        {
+            static const uint8_t kOldToNew[6] = { 0, 1, 3, 5, 2, 4 };
+            if (mtConfig.common.usbAudioMode < 6)
+                mtConfig.common.usbAudioMode = kOldToNew[mtConfig.common.usbAudioMode];
+            mtConfig.common.usbSpeedMode = 0;
+            saveConfigAtEnd = true;
         }
 
         // napraw zawartosc
@@ -487,11 +506,23 @@ void checkConfig()
         mtConfig.common.autoSliceSensitivity = kAutoSliceSensitivityDefault;
 
 #ifdef PLATFORM_IMX
-    if (mtConfig.common.usbAudioMode >= 6) // 4, 5 = stereo out variants (Mini only)
+    if (mtConfig.common.usbAudioMode >= 6)
 #else
     if (mtConfig.common.usbAudioMode >= 4)
 #endif
         mtConfig.common.usbAudioMode = 0;
+    if (mtConfig.common.usbSpeedMode >= 2)
+        mtConfig.common.usbSpeedMode = 0;
+#ifdef PLATFORM_IMX
+    // 28 channels need High-Speed
+    if (mtConfig.common.usbSpeedMode == 1)
+    {
+        if (mtConfig.common.usbAudioMode == 3)
+            mtConfig.common.usbAudioMode = 2;
+        else if (mtConfig.common.usbAudioMode == 5)
+            mtConfig.common.usbAudioMode = 4;
+    }
+#endif
 
     // cassette: out of range means a config from before Cassette, so back to the defaults
     if (mtConfig.common.cassetteEnable > 1 || mtConfig.common.cassetteDrive > 100 ||
@@ -651,6 +682,7 @@ void resetConfig()
     mtConfig.common.lineInGate = 0;
     mtConfig.common.lineInSource = 0;
     mtConfig.common.autoSliceSensitivity = kAutoSliceSensitivityDefault;
+    mtConfig.common.usbSpeedMode = 0;
 }
 
 // The LarkOS defaults: off, and when on, a worn but working deck.

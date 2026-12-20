@@ -166,6 +166,14 @@ Ordinary insert types (any channel and the punch-in slots), appended after kFade
 
 ## USB stereo out, mixer mic, note-following filters, Noise Gate (1.1.65-1.1.73)
 
+> **1.1.95 (upstream merge):** our 2-out code was replaced by upstream's. The list is now upstream's
+> order: 0 Off, 1 In, 2 Out 2ch, 3 Out 28ch, 4 In/Out 2ch, 5 In/Out 28ch, plus `usbSpeedMode`
+> (0 High, 1 Full; appended at the END of `common`, after `autoSliceSensitivity`). Channels go
+> through upstream's `UsbImpl::setAudioOutChannels` -> `g_UsbState.audioOutChannels` and
+> `USB_UpdateAudioDescriptorsForState`. `readConfig` remaps a saved common block too short to hold
+> `usbSpeedMode` from the old order (2->3, 3->5, 4->2, 5->4). Kept from ours: the 1.1.71 fixed
+> 44.1 kHz clock (descriptor bmControls 0x05, GET/SET_CUR freq forced). The text below is history.
+
 - **USB audio 2 out**: `usbAudioMode` 4 Output (2 out) and 5 In/Out (2 in, 2 out), Mini only
   (`kUsbAudioList[6]`; mk66 keeps 4). `usbAudioChange` calls `Usb::setAudioOutChannels(2 or 28)` ->
   `setUsbAudioRecChannels` (audio_unified.c): the IN ring's stride and length follow the channel count,

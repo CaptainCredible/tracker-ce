@@ -239,15 +239,19 @@ const char* const slaveClockComp[kExternalClockCompMaxVal + 1] = {
     "-6", "-5", "-4", "-3", "-2", "-1", "0", "1", "2", "3", "4", "5", "6",
 };
 
-// Values are stored in mtConfig.common.usbAudioMode: append only.
 #ifdef PLATFORM_IMX
 const char* const kUsbAudioList[6] = {
     "Off",
     "Input (2 in)",
-    "Output (28 out)",
-    "In/Out (2 in, 28 out)",
     "Output (2 out)",
+    "Output (28 out)",
     "In/Out (2 in, 2 out)",
+    "In/Out (2 in, 28 out)",
+};
+
+const char* const kUsbSpeedList[2] = {
+    "High-Speed",
+    "Full-Speed",
 };
 #else
 const char* const kUsbAudioList[4] = {
@@ -291,6 +295,9 @@ constexpr const char patternInfo[] = "patternInfo";
 constexpr const char noteDisplayModeDesc[] = "noteDisplayMode";
 constexpr const char confirmFileDeleteDesc[] = "confirmFileDelete";
 constexpr const char usbAudioDesc[] = "usbAudio";
+#ifdef PLATFORM_IMX
+constexpr const char usbSpeedDesc[] = "usbSpeed";
+#endif
 constexpr const char padsPrevDesc[] = "padsPrev";
 constexpr const char firmUpdDesc[] = "firmUpd";
 constexpr const char slaveClockCompDesc[] = "slaveClockComp";

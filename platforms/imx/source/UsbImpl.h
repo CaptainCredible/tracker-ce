@@ -17,7 +17,6 @@ class UsbImpl final : public Usb
      * and allow enumeration of a new set of USB functions
      */
     virtual void reset(void) override;
-    virtual void setAudioOutChannels(uint8_t channels) override;
     /**
      * For not critical USB endpoints this method should be called
      * on regular basis to handle them in non IRQ context i.e. storage and serial
@@ -45,6 +44,10 @@ class UsbImpl final : public Usb
      * This method returns true if device is connected to a host and false when not
      */
     virtual bool isAttached() override;
+    virtual void setForceFullSpeed(bool enable) override;
+    virtual bool getForceFullSpeed() const override;
+    virtual void setAudioOutChannels(uint8_t channels) override;
+    virtual uint8_t getAudioOutChannels() const override;
 };
 
 #endif /* USBIMPL_H_ */

@@ -139,22 +139,30 @@ void cSampleImporter::update()
     {
         // CE-CC 1.1.92: the zoomed waveform: the screen stays as it is
         importZoomRedraw = false;
+        importViewStart = importDrawStart;
+        importViewEnd = importDrawEnd;
         refreshSpectrum = 1;
         refreshPoints = 1;
         ip->unblockAllInputs();
         newFileManager.clearStatus();
+        tryImportRedraw(); // the point moved on while this was drawn
+    }
+    else if (importViewPending && managerStatus == fmIdle)
+    {
+        tryImportRedraw();
     }
     else if (managerStatus == fmDrawingSampleWaveformEnd)
     {
         refreshSpectrum = 1;
         refreshPoints = 1;
-        importZoom = 1;
         importViewStart = 0;
         importViewEnd = MAX_16BIT;
+        importViewPending = false;
 
         ip->unblockAllInputs();
 
         importSampleSamplesCount = newFileManager.getImportingSamplesCount();
+        GP.spectrumResetZoom(0, importSampleSamplesCount, &zoom);
 
         // start ekranu importu
         calcImportFreeMem();
@@ -224,6 +232,7 @@ void cSampleImporter::update()
     else if (managerStatus >= fmError)
     {
         importZoomRedraw = false;
+        importViewPending = false;
         ip->unblockAllInputs();
 
         newFileManager.clearStatus();
@@ -631,43 +640,79 @@ int16_t cSampleImporter::viewColumn(uint16_t point) const
                                 (importViewEnd - importViewStart));
 }
 
-// CE-CC 1.1.92: Zoom: 1, 2, 4 .. 32 times, the view centred on the selected point (Start or End)
-void cSampleImporter::setImportZoom(uint8_t z)
+// CE-CC 1.1.95: Zoom as in the sample editor: the encoder sets it (GP.spectrumChangeZoom), the
+// view is centred on zoom.zoomPosition, the point last moved
+void cSampleImporter::changeImportZoom(int16_t value)
 {
-    importZoom = z;
-    const uint32_t width = MAX_16BIT / z;
-    const int32_t centre = selectedImportPlace == 2 ? importEndPoint : importStartPoint;
-    int32_t from = centre - static_cast<int32_t>(width / 2);
-    if (from < 0)
-        from = 0;
-    if (from + static_cast<int32_t>(width) > MAX_16BIT)
-        from = MAX_16BIT - static_cast<int32_t>(width);
-    importViewStart = static_cast<uint16_t>(from);
-    importViewEnd = static_cast<uint16_t>(from + width);
-    if (z == 1)
+    if (zoom.lastChangedPoint == 0)
     {
-        importViewStart = 0;
-        importViewEnd = MAX_16BIT;
+        zoom.zoomPosition = importStartPoint;
+        zoom.lastChangedPoint = 1;
     }
+    GP.spectrumChangeZoom(value, importSampleSamplesCount, &zoom);
     showImportZoomValue();
-    redrawImportWaveform();
+    requestImportView();
 }
 
-void cSampleImporter::redrawImportWaveform()
+// The sample editor's rule: draw again when another point is moved than last time, or the point
+// left the part shown
+void cSampleImporter::followImportPoint(uint8_t which, uint16_t position)
 {
+    const bool redraw = zoom.zoomValue > 1.0f &&
+                        (zoom.lastChangedPoint != which || viewColumn(position) < 0);
+    zoom.zoomPosition = position;
+    zoom.lastChangedPoint = which;
+    if (redraw)
+        requestImportView();
+}
+
+void cSampleImporter::requestImportView()
+{
+    importViewPending = true;
+    tryImportRedraw();
+}
+
+void cSampleImporter::tryImportRedraw()
+{
+    if (!importViewPending || importZoomRedraw)
+        return;
+
+    uint16_t from = 0, to = MAX_16BIT;
+    if (zoom.zoomValue > 1.0f)
+    {
+        const int32_t width = static_cast<int32_t>(MAX_16BIT / zoom.zoomValue);
+        int32_t start = static_cast<int32_t>(zoom.zoomPosition) - width / 2;
+        if (start < 0)
+            start = 0;
+        if (start + width > MAX_16BIT)
+            start = MAX_16BIT - width;
+        from = static_cast<uint16_t>(start);
+        to = static_cast<uint16_t>(start + width);
+    }
+
     char filePath[PATCH_SIZE];
     if (!buildEntryPath(static_cast<uint16_t>(getSelectionStart(listFiles)), filePath, sizeof(filePath)))
-        return;
-    if (newFileManager.drawSampleWaveform(filePath, lowerData, upperData, importViewStart, importViewEnd))
     {
+        importViewPending = false;
+        return;
+    }
+    if (newFileManager.drawSampleWaveform(filePath, lowerData, upperData, from, to))
+    {
+        importViewPending = false;
+        importDrawStart = from;
+        importDrawEnd = to;
         importZoomRedraw = true;
         ip->blockAllInputs();
     }
+    // else: the card is busy; update() tries again
 }
 
 void functImportZoom()
 {
-    SI->setImportZoom(SI->importZoom >= 32 ? 1 : SI->importZoom * 2);
+    SI->selectedImportPlace = 3;
+    SI->points.selected = 0;
+    SI->refreshPoints = 1;
+    SI->showImportPlaceFrame();
 }
 
 // CE-CC 1.1.92: Double and Half (Up, Down): the selection twice or half as long, from Start; then the
@@ -684,8 +729,7 @@ void cSampleImporter::scaleImportLength(bool doubleIt)
     refreshPoints = 1;
     showImportApplyButtonStyle();
     showImportEndPointValue();
-    if (importZoom > 1 && viewColumn(importEndPoint) < 0 && selectedImportPlace == 2)
-        setImportZoom(importZoom);
+    followImportPoint(2, importEndPoint);
 }
 
 static void functImportDouble()
@@ -938,6 +982,7 @@ static void functImportStart()
     SI->selectedImportPlace = 1;
     SI->points.selected = 1;
     SI->refreshPoints = 1;
+    SI->showImportPlaceFrame();
 }
 
 static void functImportEnd()
@@ -945,6 +990,7 @@ static void functImportEnd()
     SI->selectedImportPlace = 2;
     SI->points.selected = 8;
     SI->refreshPoints = 1;
+    SI->showImportPlaceFrame();
 }
 
 static void functImportEncoder(int16_t value)
@@ -954,6 +1000,7 @@ static void functImportEncoder(int16_t value)
         case 0: break;
         case 1: SI->modImportStartPoint(value); break;
         case 2: SI->modImportEndPoint(value); break;
+        case 3: SI->changeImportZoom(value); break; // CE-CC 1.1.95
     }
 }
 
@@ -981,6 +1028,7 @@ void cSampleImporter::modImportStartPoint(int16_t value)
     SI->refreshPoints = 1;
     showImportApplyButtonStyle();
     SI->showImportStartPointValue();
+    SI->followImportPoint(1, SI->importStartPoint); // CE-CC 1.1.95
 }
 
 void cSampleImporter::modImportEndPoint(int16_t value)
@@ -1005,6 +1053,7 @@ void cSampleImporter::modImportEndPoint(int16_t value)
     SI->refreshPoints = 1;
     showImportApplyButtonStyle();
     SI->showImportEndPointValue();
+    SI->followImportPoint(2, SI->importEndPoint); // CE-CC 1.1.95
 }
 
 void cSampleImporter::calcPlayProgressValue()

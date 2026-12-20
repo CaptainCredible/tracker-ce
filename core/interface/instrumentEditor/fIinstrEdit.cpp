@@ -45,6 +45,7 @@ static void functMenu(uint8_t state);
 
 static void functSwitchModule(uint8_t button);
 static void functSwitchMode();
+static void stopTuningTone();
 
 static void functSelectParams(uint8_t button, uint8_t state);
 
@@ -305,6 +306,7 @@ void cInstrumentEditor::start(uint32_t options)
 
 void cInstrumentEditor::stop()
 {
+    stopTuningTone();
     mtPopups.hideInfoPopup();
     keyboardManager.deactivateKeyboard();
     sequencer.stopManualNotes();
@@ -569,9 +571,37 @@ void cInstrumentEditor::changeParamValue(int value, ValueChangeSource source)
 
 //==============================================================================================================
 
+// CE-CC: Shift + Tune toggles a C4 sine to tune a sample against
+static bool tuningToneOn = false;
+
+static void stopTuningTone()
+{
+    if (tuningToneOn)
+    {
+        tuningToneOn = false;
+        engine.stopTuningTone();
+    }
+}
+
 static void functSelectParams(uint8_t button, uint8_t state)
 {
     uint8_t mode_places = button + IE->mode * 10;
+
+    if (IE->mode == mtInstEditModeParams && button == 2 && state == buttonPress &&
+        IE->buttons->isButtonPressed(interfaceButtonShift))
+    {
+        if (tuningToneOn)
+        {
+            stopTuningTone();
+            mtPopups.show(0, "Tune", "C4 reference off");
+        }
+        else
+        {
+            tuningToneOn = true;
+            engine.startTuningTone();
+            mtPopups.show(0, "Tune", "C4 reference on");
+        }
+    }
 
     if (IE->mode == mtInstEditModeEnv)
     {
@@ -1021,6 +1051,7 @@ static void functSwitchModule(uint8_t button)
 
 static void functSwitchMode()
 {
+    stopTuningTone();
     mtPopups.hideInfoPopup();
     sequencer.stopManualNotes();
 

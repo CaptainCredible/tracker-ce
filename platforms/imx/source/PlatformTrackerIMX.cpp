@@ -1,5 +1,6 @@
 #include "Cpu.h"
 #include "DevConsole.h"
+#include "UsbDebugLog.h"
 #include "ExternalSdram.h"
 #include "MIMXRT1051.h"
 #include "TimeControl.h"
@@ -146,11 +147,13 @@ int main(void)
     trackerInstance->init(&platform);
     enableMallocCheck = true;
     DevConsole_Init(&platform);
+    UsbDebugLog_Init(&platform);
 
     while (1)
     {
         usb->update();
         DevConsole_Update();
+        UsbDebugLog_Update();
 #ifdef BLINK_LED_ENABLED
         if (timeControl.millis() > timeCounterMs + kLedTestBlinkTimeMs)
         {

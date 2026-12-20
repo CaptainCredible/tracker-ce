@@ -358,14 +358,18 @@ static void functSynthLoad()
         ensurePatchLoadedForPath(fullPath);
     };
 
-    cfg.onPreviewStart = [syntPartIdx, ensurePatchLoadedForPath](const std::string& fullPath)
+    // Preview 1 alternates C3/C4, Preview 2 C5/C6 (the browser picks the note)
+    cfg.onNotePreviewStart = [syntPartIdx, ensurePatchLoadedForPath](const std::string& fullPath,
+                                                                     uint8_t note)
     {
         if (ensurePatchLoadedForPath(fullPath))
         {
-            IE->getSynth()->triggerTestNote(
-              syntPartIdx, cInstrumentEditor::kSynthPreviewNote2, true);
+            IE->getSynth()->triggerTestNote(syntPartIdx, note, true);
         }
     };
+    cfg.onNotePreviewStop = [syntPartIdx](uint8_t note)
+    { IE->getSynth()->triggerTestNote(syntPartIdx, note, false); };
+    cfg.allowTransport = true;
 
     cfg.onPreviewStop = [syntPartIdx]()
     {

@@ -152,8 +152,6 @@ extern "C"
     void beginUsbAudioFill();
     void finishUsbAudioFill();
     void fillUsbAudioChannelData(void* data, int count, int channel);
-    void setUsbAudioRecChannels(uint8_t channels);
-    uint8_t getUsbAudioRecChannels(void);
     bool isUsbAudioOutputActive();
     bool isUsbAudioInputActive();
     void USB_DeviceAudioRecorderStatusReset();

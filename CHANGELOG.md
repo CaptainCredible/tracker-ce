@@ -4,6 +4,14 @@ All notable changes to the **Polyend Tracker Community Edition (CE)** firmware a
 
 ---
 
+## [1.1.1] - 2026-12-15
+
+### Fixed
+
+* **USB Audio Input on iPadOS / macOS (Original Tracker)**: Fixed an issue where incoming USB audio could stay silent on iPads and other Apple devices (e.g. when routing audio from AUM into the Tracker).
+
+---
+
 ## [1.1.0] - 2026-12-15
 
 > **⚠️ Important -> Unified `/System/` SD Card Layout:**

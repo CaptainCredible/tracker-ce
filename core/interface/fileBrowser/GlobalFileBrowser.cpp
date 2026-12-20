@@ -367,6 +367,29 @@ static void gfbPadChange(uint8_t pad, uint8_t state, int16_t velo)
     globalFileBrowser.handlePadInput(pad, state, velo);
 }
 
+static void gfbPlay()
+{
+    if (!globalFileBrowser.config.allowTransport)
+    {
+        return;
+    }
+    if (sequencer.getSeqState() == Sequencer::SEQ_STATE_STOP)
+    {
+        if (globalFileBrowser.buttons->isButtonPressed(interfaceButtonShift))
+        {
+            sequencer.playSong();
+        }
+        else
+        {
+            sequencer.playPattern();
+        }
+    }
+    else
+    {
+        sequencer.stop();
+    }
+}
+
 static void gfbScreenButton(uint8_t button, uint8_t state)
 {
     if (globalFileBrowser.dialogState != cGlobalFileBrowser::DialogState::kBrowse)
@@ -1368,35 +1391,61 @@ void cGlobalFileBrowser::refreshBrowserScreen()
         display.setControlColors(label[0], display.getTheme().inactiveLabelsColors);
     }
 
-    display.setControlText(label[1], "Delete");
+    const bool noteMode = isNotePreviewMode();
+    const uint8_t deleteIdx = noteMode ? 4 : 1;
+    const uint8_t newFolderIdx = noteMode ? 5 : 3;
+    const uint8_t cancelIdx = noteMode ? 6 : 5;
+
+    display.setControlText(label[deleteIdx], "Delete");
     if (!canShowDeleteForCurrentItem())
     {
-        display.setControlColors(label[1], display.getTheme().inactiveLabelsColors);
+        display.setControlColors(label[deleteIdx], display.getTheme().inactiveLabelsColors);
+    }
+
+    if (noteMode)
+    {
+        const bool notePreviewAvailable =
+          (focusedPane == FocusPane::kExplorer) && isSelectableItemSelected();
+        display.setControlText(label[1], "Preview");
+        display.setControlText(label[2], "Preview");
+        if (!notePreviewAvailable)
+        {
+            display.setControlColors(label[1], display.getTheme().inactiveLabelsColors);
+            display.setControlColors(label[2], display.getTheme().inactiveLabelsColors);
+        }
+        display.setControlColors(label[3], display.getTheme().inactiveLabelsColors);
     }
 
     bool previewAvailable = ((focusedPane == FocusPane::kExplorer) && isSelectableItemSelected() &&
                              (volPane || static_cast<bool>(config.onPreviewStart))) ||
                             ((focusedPane == FocusPane::kSecondaryList) && secondaryList.length > 0 &&
                              static_cast<bool>(config.onSecondaryPreviewStart));
-    display.setControlText(label[2], "Preview");
-    if (!previewAvailable)
+    if (!noteMode)
     {
-        display.setControlColors(label[2], display.getTheme().inactiveLabelsColors);
+        display.setControlText(label[2], "Preview");
+        if (!previewAvailable)
+        {
+            display.setControlColors(label[2], display.getTheme().inactiveLabelsColors);
+        }
+        display.setControlColors(label[4], display.getTheme().inactiveLabelsColors);
     }
 
     if (focusedPane == FocusPane::kExplorer)
     {
-        display.setControlText(label[3], "New Folder");
+        display.setControlText(label[newFolderIdx], "New Folder");
     }
     else
     {
-        display.setControlColors(label[3], display.getTheme().inactiveLabelsColors);
+        display.setControlColors(label[newFolderIdx], display.getTheme().inactiveLabelsColors);
     }
 
-    display.setControlColors(label[4], display.getTheme().inactiveLabelsColors);
-    display.setControlText(label[5], "Cancel");
+    display.setControlText(label[cancelIdx], "Cancel");
 
-    if (volPane)
+    if (noteMode)
+    {
+        // button 6 is Cancel here, so no Preview Vol pane button
+    }
+    else if (volPane)
     {
         display.setControlColors(label[6], display.getTheme().activeLabelsColors);
         display.setControlText(label[6], "Preview Vol");
@@ -1474,6 +1523,7 @@ void cGlobalFileBrowser::setMainFunctions()
     ip->setButtonObj(interfaceButtonPattern, buttonPress, gfbSwitchModule);
     ip->setButtonObj(interfaceButtonGame, buttonPress, gfbSwitchModule);
     ip->setButtonObj(interfaceButtonMiniMenu, gfbMenu);
+    ip->setButtonObj(interfaceButtonPlay, buttonPress, gfbPlay);
 
     ip->setPadsGlobal(gfbPadChange);
 }
@@ -1505,10 +1555,7 @@ void cGlobalFileBrowser::handleLeftRight(int dir)
                 saveCurrentContext();
                 notifyHighlightChanged();
                 refreshBrowserScreen();
-                if (buttons->isButtonPressed(interfaceButton2))
-                {
-                    startFilePreview();
-                }
+                restartHeldPreview();
             }
         }
     }
@@ -1566,10 +1613,7 @@ void cGlobalFileBrowser::handleEncoderOrArrows(int16_t delta, bool isEncoder)
             stopFilePreview();
             secondaryListPos = newPos;
             refreshBrowserScreen();
-            if (buttons->isButtonPressed(interfaceButton2))
-            {
-                startFilePreview();
-            }
+            restartHeldPreview();
         }
         return;
     }
@@ -1591,10 +1635,7 @@ void cGlobalFileBrowser::handleEncoderOrArrows(int16_t delta, bool isEncoder)
         saveCurrentContext();
         notifyHighlightChanged();
         refreshBrowserScreen();
-        if (buttons->isButtonPressed(interfaceButton2))
-        {
-            startFilePreview();
-        }
+        restartHeldPreview();
     }
 }
 
@@ -1628,6 +1669,27 @@ void cGlobalFileBrowser::handleEnterOrInsert()
 
 void cGlobalFileBrowser::handleActionButtonPress(uint8_t button)
 {
+    if (isNotePreviewMode())
+    {
+        switch (button)
+        {
+            case interfaceButton0: handleEnterOrInsert(); break;
+            case interfaceButton1: startNotePreview(0, true); break;
+            case interfaceButton2: startNotePreview(1, true); break;
+            case interfaceButton4: handleDeleteRequest(); break;
+            case interfaceButton5:
+                if (focusedPane == FocusPane::kExplorer)
+                {
+                    openNewFolderKeyboard();
+                }
+                break;
+            case interfaceButton6: cancelBrowser(); break;
+            case interfaceButton7: confirmLoadSelectedItem(); break;
+            default: break;
+        }
+        return;
+    }
+
     switch (button)
     {
         case interfaceButton0:
@@ -1672,6 +1734,19 @@ void cGlobalFileBrowser::handleActionButtonPress(uint8_t button)
 
 void cGlobalFileBrowser::handleActionButtonRelease(uint8_t button)
 {
+    if (isNotePreviewMode())
+    {
+        if (button == interfaceButton1)
+        {
+            stopNotePreview(0);
+        }
+        else if (button == interfaceButton2)
+        {
+            stopNotePreview(1);
+        }
+        return;
+    }
+
     switch (button)
     {
         case interfaceButton2:
@@ -1736,8 +1811,72 @@ void cGlobalFileBrowser::startFilePreview()
     }
 }
 
+// Preview 1 alternates C3/C4, Preview 2 C5/C6 (Tracker note names: 48 = C4)
+static constexpr uint8_t kNotePreviewNotes[2][2] = { { 36, 48 }, { 60, 72 } };
+
+void cGlobalFileBrowser::startNotePreview(uint8_t slot, bool advance)
+{
+    if (slot > 1 || focusedPane != FocusPane::kExplorer || !isSelectableItemSelected())
+    {
+        return;
+    }
+    std::string fullPath = getSelectedFullPath();
+    if (fullPath.empty())
+    {
+        return;
+    }
+    stopNotePreview(slot);
+    uint8_t alt = notePreviewAlt[slot];
+    if (!advance)
+    {
+        alt ^= 1; // a held Preview replays the note it was playing
+    }
+    else
+    {
+        notePreviewAlt[slot] ^= 1;
+    }
+    const uint8_t note = kNotePreviewNotes[slot][alt & 1];
+    notePreviewSounding[slot] = note;
+    config.onNotePreviewStart(fullPath, note);
+}
+
+void cGlobalFileBrowser::stopNotePreview(uint8_t slot)
+{
+    if (slot > 1 || notePreviewSounding[slot] < 0)
+    {
+        return;
+    }
+    if (config.onNotePreviewStop)
+    {
+        config.onNotePreviewStop(static_cast<uint8_t>(notePreviewSounding[slot]));
+    }
+    notePreviewSounding[slot] = -1;
+}
+
+void cGlobalFileBrowser::restartHeldPreview()
+{
+    if (isNotePreviewMode())
+    {
+        if (buttons->isButtonPressed(interfaceButton1))
+        {
+            startNotePreview(0, false);
+        }
+        if (buttons->isButtonPressed(interfaceButton2))
+        {
+            startNotePreview(1, false);
+        }
+        return;
+    }
+    if (buttons->isButtonPressed(interfaceButton2))
+    {
+        startFilePreview();
+    }
+}
+
 void cGlobalFileBrowser::stopFilePreview()
 {
+    stopNotePreview(0);
+    stopNotePreview(1);
     if (config.onPreviewStop)
     {
         config.onPreviewStop();

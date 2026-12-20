@@ -232,15 +232,21 @@ class cSampleImporter : public ModuleBase
     uint16_t importStartPoint;
     uint16_t importEndPoint = MAX_16BIT;
 
-    // CE-CC 1.1.92: the crop screen's zoom (1, 2, 4 .. 32) and the part of the file shown, 0..MAX_16BIT
-    uint8_t importZoom = 1;
+    // CE-CC 1.1.95: the crop screen zooms as the sample editor does (`zoom`: Zoom selected, the
+    // encoder sets it; the view centres on the point last moved and follows it off the edge).
+    // importViewStart/End: the part of the file drawn, 0..MAX_16BIT
     uint16_t importViewStart = 0;
     uint16_t importViewEnd = MAX_16BIT;
+    uint16_t importDrawStart = 0, importDrawEnd = MAX_16BIT; // the part being drawn
     bool importZoomRedraw = false; // the waveform being drawn again for the zoom: keep the screen
-    char importZoomText[8];
-    void setImportZoom(uint8_t zoom);
-    void redrawImportWaveform();
+    bool importViewPending = false; // a redraw is wanted (the card was busy)
+    char importZoomText[12];
+    void changeImportZoom(int16_t value);
+    void followImportPoint(uint8_t which, uint16_t position);
+    void requestImportView();
+    void tryImportRedraw();
     void showImportZoomValue();
+    void showImportPlaceFrame();
     void scaleImportLength(bool doubleIt);
     int16_t viewColumn(uint16_t point) const; // 0..600 on the screen, -1 outside the view
 

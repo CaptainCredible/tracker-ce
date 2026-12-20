@@ -155,10 +155,10 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     <div>
       <h1>Tracker CE-CC for the Tracker Mini</h1>
       <p class="lede">Captain Credible's edition of Polyend's Tracker Community Edition. It adds sub-patterns, triplet grids, insert effects with LFOs and macros on every channel, the line in and two group buses, sidechain buses, punch-in effects you play live or from the pattern, animated effect screens, a smarter song page and direct MIDI control of the synths, and keeps your projects openable on stock CE.</p>
-      <a class="dl" href="downloads/TrackerMini_CE-CC_1.1.94b.zip" download>Download 1.1.94b <small>firmware + System folder, .zip</small></a>
+      <a class="dl" href="downloads/TrackerMini_CE-CC_1.1.96b.zip" download>Download 1.1.96b <small>firmware + System folder, .zip</small></a>
     </div>
     <div class="facts">
-      <div class="fact"><b>1.1.94b</b><span>firmware version</span></div>
+      <div class="fact"><b>1.1.96b</b><span>firmware version</span></div>
       <div class="fact"><b>Mini only</b><span>built for the Tracker Mini</span></div>
       <div class="fact"><b>CE compatible</b><span>projects open on stock CE</span></div>
     </div>
@@ -197,8 +197,8 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   <div>
     <h2>Install and compatibility</h2>
     <ol class="steps">
-      <li><a href="downloads/TrackerMini_CE-CC_1.1.94b.zip" download>Download the zip</a> and unzip it. It holds a <code>Firmware</code> and a <code>System</code> folder.</li>
-      <li>Copy <code>TrackerMini_CE-CC_1.1.94b.ptf</code> to the <code>/Firmware/</code> folder of the Mini's SD card. Keep only one <code>.ptf</code> file there.</li>
+      <li><a href="downloads/TrackerMini_CE-CC_1.1.96b.zip" download>Download the zip</a> and unzip it. It holds a <code>Firmware</code> and a <code>System</code> folder.</li>
+      <li>Copy <code>TrackerMini_CE-CC_1.1.96b.ptf</code> to the <code>/Firmware/</code> folder of the Mini's SD card. Keep only one <code>.ptf</code> file there.</li>
       <li>Copy what is inside the zip's <code>System</code> folder into <code>/System/</code> on the card, replacing files with the same names. Don't replace the whole folder: your own snapshots and files there would go. It holds the synth engines, effects and the help text for the new FX.</li>
       <li>Update the firmware the usual way for Tracker firmware. If a build ever fails to boot, the Tracker's recovery mode can flash a stable <code>.ptf</code> from the card.</li>
     </ol>
@@ -537,7 +537,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     <h3>Line in or mic</h3>
     <p>Global Mixer 3/3 has a <b>Source</b> column next to Line In: press its button to switch between <b>Line in</b> and the built-in <b>Mic</b>. The column shows a minijack above a microphone, with a box round the one in use. The Line In column is then named Mic, with the same volume, mute, solo, sends and inserts. The mic's level is the sample recorder's Mic low gain (saved with the project), so raise that first. Mind the feedback with a speaker nearby. The sample recorder still picks its own source while it's open.</p>
     <h3>Audio over USB</h3>
-    <p><b>Config → USB → Audio</b> adds <b>Output (2 out)</b> and <b>In/Out (2 in, 2 out)</b> to the 28-channel modes: just the master, as a plain stereo device, which is lighter on the Mini and simpler for phones and tablets. A phone may not power the Mini well enough for steady audio: if a recording has short gaps, put a powered USB hub between them.</p>
+    <p><b>Config → USB → Audio</b> offers <b>Output (2 out)</b> and <b>In/Out (2 in, 2 out)</b> next to the 28-channel modes: just the master, as a plain stereo device, which is lighter on the Mini and simpler for phones and tablets. <b>Config → USB → Speed</b> picks <b>High-Speed</b> (computers, iPads, needed for 28 channels) or <b>Full-Speed</b> (for small USB hosts that only handle MIDI or stereo audio; choosing it moves a 28-channel mode to its 2-channel version). A phone may not power the Mini well enough for steady audio: if a recording has short gaps, put a powered USB hub between them.</p>
   </div>
   <div>
     <figure class="shot" style="margin-top:0"><img src="img/pages/perform-linein.png" alt="The perform screen with the title Performance FX + LINE IN" onerror="this.closest('figure').remove()"><figcaption>The perform screen with the line in armed.</figcaption></figure>
@@ -706,7 +706,9 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   <div>
     <h3 style="margin-top:0">Also in CE-CC</h3>
     <ul class="plain">
-      <li>Sample import, the screen where you set Start and End before importing: <b>Zoom</b> (the empty fourth button) zooms in ×2, ×4 up to ×32 around the selected point and back out to ×1, and Start and End move in finer steps when zoomed. <b>Up</b> doubles the selection from Start and <b>Down</b> halves it, so half of a two-bar loop is one press. <b>Left</b> and <b>Right</b> pick Start or End.</li>
+      <li>Sample import, the screen where you set Start and End before importing: <b>Zoom</b> (the empty fourth button) works as in the sample editor. Select it and turn the encoder to zoom in around the point you moved last; when a point leaves the view, the view centres on it again. Start and End move in finer steps when zoomed. <b>Up</b> doubles the selection from Start and <b>Down</b> halves it, so half of a two-bar loop is one press. <b>Left</b> and <b>Right</b> pick Start or End.</li>
+      <li>Loading a synth patch: the buttons are <b>Load</b>, <b>Preview</b>, <b>Preview</b>, –, <b>Delete</b>, <b>New Folder</b>, <b>Cancel</b>, <b>Load</b>. The first Preview plays C3 and C4 in turn, the second C5 and C6. <b>Play</b> starts and stops the pattern (Shift+Play the song), so you can try patches against it.</li>
+      <li>On a sample instrument's parameters page, <b>Shift + Tune</b> turns a C4 sine on or off, to tune the sample against. Play C4 on the pads and turn Tune and Fine until they match. Leaving the page turns it off.</li>
       <li>The <b>+10</b> and <b>−10</b> buttons step a pattern's length through 1, 2, 4, 8, 16, 32, 64 and 128 steps, and the No of Slices through 1, 2, 4, 8, 16, 32 and 48. The ±1 buttons still go one at a time.</li>
       <li>Polyend's logo at power-on, then a Captain Credible splash on the loading screen.</li>
       <li>For builders: <code>make sdcard</code> assembles a ready-to-copy card in <code>build/sd-card/</code>, and <code>tools/png_to_l8.py</code> turns a PNG into a boot logo. <code>tools/animsim</code> is a Mac simulator for the effect animations.</li>
@@ -746,7 +748,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   </div>
 </div></section>
 
-<footer><div class="wrap">Tracker CE-CC 1.1.94b manual. The song screen above is a drawing, with example patterns; the animations are rendered from the firmware's own drawing code.</div></footer>
+<footer><div class="wrap">Tracker CE-CC 1.1.96b manual. The song screen above is a drawing, with example patterns; the animations are rendered from the firmware's own drawing code.</div></footer>
 
 <script>
 {
@@ -961,7 +963,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   const bw = 56, sp = 4, bh = 23, x0 = 5, y0 = 64;
   let out = `<rect width="800" height="480" fill="#0a0a0a"/>`;
   out += `<rect width="800" height="26" fill="#161718"/><text x="12" y="18" fill="#f2f2f2" font-size="15" font-family="Barlow,sans-serif" font-weight="600">Song</text>`;
-  out += `<text x="788" y="18" fill="#9a9da1" font-size="13" text-anchor="end" font-family="Barlow,sans-serif">CE-CC 1.1.94b</text>`;
+  out += `<text x="788" y="18" fill="#9a9da1" font-size="13" text-anchor="end" font-family="Barlow,sans-serif">CE-CC 1.1.96b</text>`;
   for (let t = 0; t < 8; t++) out += `<text x="${x0 + t * (bw + sp) + bw / 2}" y="52" fill="#9a9da1" font-size="13" text-anchor="middle" font-family="Barlow,sans-serif">Track ${t + 1}</text>`;
   playlist.forEach((p, r) => {
     const y = y0 + r * (bh + sp);
