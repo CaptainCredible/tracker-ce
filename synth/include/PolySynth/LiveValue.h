@@ -20,4 +20,25 @@ struct LiveValue
     float value;
     float phase;
 };
+
+/** CE-CC: an editor page's drawing from a plugin, laid out as psyn's PsynEditorPage. */
+struct EditorPage
+{
+    uint8_t widget; // 0 auto, 1 envelope, 2 filter, 3 LFO, 4 wave, 5 custom
+    uint8_t option;
+    uint8_t flags; // 1: a straight-line envelope
+    uint8_t reserved;
+    int16_t bind[6];
+    char title[12];
+};
+
+/** CE-CC: a plugin's drawing command, laid out as psyn's PsynDrawCmd. */
+struct DrawCmd
+{
+    uint8_t op; // 1 line, 2 rect, 3 frame, 4 point, 5 strip, 6 to
+    uint8_t color;
+    uint8_t width;
+    uint8_t reserved;
+    int16_t x0, y0, x1, y1;
+};
 } // namespace polysynth

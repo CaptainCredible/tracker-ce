@@ -372,6 +372,129 @@ class PluckVoice : public sdk::CustomSynthVoice<PluckVoice, PluckParamId>
         return n;
     }
 
+    // CE-CC: the editor's pages (PSYN_FLAG_HAS_EDITOR_PAGES): flat sections String, Tone, Amp, Pitch
+    static bool editorPage(int section, EditorPage& page)
+    {
+        auto title = [&](const char* t) { std::strncpy(page.title, t, sizeof(page.title) - 1); };
+        switch (section)
+        {
+            case 0: page.widget = 5; title("String"); return true;
+            case 1: page.widget = 5; title("Body"); return true;
+            case 3:
+                page.widget = 3; // LFO
+                page.bind[0] = *PluckParamId::kVibRate;
+                page.bind[1] = *PluckParamId::kVibDepth;
+                page.option = 0; // sine
+                title("Vibrato");
+                return true;
+            default: return false;
+        }
+    }
+
+    // CE-CC: the custom pages. String: the string between its bridges as it rings now, and where
+    // it is plucked. Body: the body's resonances over frequency, and the note against them.
+    int drawEditor(int section, int selectedParam, int w, int h, std::span<DrawCmd> out) override
+    {
+        int n = 0;
+        auto put = [&](uint8_t op, uint8_t color, uint8_t width, int x0, int y0, int x1 = 0, int y1 = 0)
+        {
+            if (n < static_cast<int>(out.size()))
+            {
+                out[n++] = DrawCmd{ .op = op, .color = color, .width = width, .reserved = 0,
+                                    .x0 = static_cast<int16_t>(x0), .y0 = static_cast<int16_t>(y0),
+                                    .x1 = static_cast<int16_t>(x1), .y1 = static_cast<int16_t>(y1) };
+            }
+        };
+        constexpr uint8_t kLine = 1, kRect = 2, kPoint = 4, kStrip = 5, kTo = 6;
+        constexpr uint8_t kDrawing = 0, kGrid = 1, kSelected = 2, kMod = 3, kDim = 4;
+        const auto sel = [&](PluckParamId id, uint8_t otherwise) { return selectedParam == *id ? kSelected : otherwise; };
+
+        if (section == 0)
+        {
+            const int left = 16, right = w - 16, mid = h / 2;
+            put(kLine, kGrid, 16, left, mid, right, mid);
+            put(kLine, kGrid, 48, left, mid - 40, left, mid + 40);
+            put(kLine, kGrid, 48, right, mid - 40, right, mid + 40);
+            // the string's shape: one trip round the loop, laid along the string, held at the ends
+            const String& s = strings[0];
+            const float period = std::max(4.0f, s.delay);
+            constexpr int kPoints = 56;
+            for (int i = 0; i < kPoints; ++i)
+            {
+                const float u = static_cast<float>(i) / (kPoints - 1);
+                const float v = s.read(std::max(3.0f, period * (1.0f - u))) * std::sin(3.1415927f * u);
+                const int y = mid - static_cast<int>(std::clamp(v, -1.0f, 1.0f) * (h * 0.42f));
+                put(i == 0 ? kStrip : kTo, sel(PluckParamId::kDecay, kDrawing), 32, left + static_cast<int>(u * (right - left)), y);
+            }
+            // where it is plucked, drawn as what plucks it
+            const int px = left + static_cast<int>(std::clamp(position, 0.0f, 1.0f) * (right - left));
+            const uint8_t c = selectedParam == *PluckParamId::kPosition || selectedParam == *PluckParamId::kExciter
+                                ? kSelected
+                                : (active ? kMod : kDim);
+            put(kLine, kDim, 16, px, 24, px, h - 24);
+            switch (exciter)
+            {
+                case Exciter::kSoft: put(kPoint, c, 0, px, mid - 22, 10); break;
+                case Exciter::kMallet: put(kRect, c, 0, px - 9, mid - 34, px + 9, mid - 16); break;
+                case Exciter::kBow: put(kLine, c, 64, px - 40, mid - 20, px + 40, mid - 20); break;
+                default: put(kPoint, c, 0, px, mid - 20, 6); break;
+            }
+            return n;
+        }
+        if (section == 1)
+        {
+            // frequency, 40 Hz to 2.5 kHz on a log scale
+            const int left = 8, right = w - 8, top = 24, bottom = h - 24;
+            const float lo = std::log2(40.0f), hi = std::log2(2500.0f);
+            const auto xOf = [&](float f)
+            { return left + static_cast<int>((std::log2(std::max(f, 1.0f)) - lo) / (hi - lo) * (right - left)); };
+            for (float f : { 100.0f, 1000.0f })
+            {
+                put(kLine, kGrid, 16, xOf(f), top, xOf(f), bottom);
+            }
+            put(kLine, kGrid, 16, left, bottom, right, bottom);
+            // the three resonances (setBody), each a band pass with its own Q, at their mix
+            const float f0 = 80.0f * std::exp2(bodySize * 2.0f);
+            const float fr[3] = { f0, f0 * 2.27f, f0 * 5.13f };
+            const float q[3] = { 3.0f, 3.5f, 4.0f };
+            const float mix[3] = { 1.0f, 0.7f, 0.45f };
+            constexpr int kPoints = 64;
+            const uint8_t c = sel(PluckParamId::kBodySize, sel(PluckParamId::kBody, kDrawing));
+            for (int i = 0; i < kPoints; ++i)
+            {
+                const float u = static_cast<float>(i) / (kPoints - 1);
+                const float f = std::exp2(lo + u * (hi - lo));
+                float mag = 0.0f;
+                for (int k = 0; k < 3; ++k)
+                {
+                    const float d = q[k] * (f / fr[k] - fr[k] / f);
+                    mag += mix[k] / std::sqrt(1.0f + d * d);
+                }
+                const float y = std::clamp(mag * bodyAmt * 0.8f, 0.0f, 1.0f);
+                put(i == 0 ? kStrip : kTo, c, 32, left + static_cast<int>(u * (right - left)),
+                    bottom - static_cast<int>(y * (bottom - top)));
+            }
+            for (int k = 0; k < 3; ++k)
+            {
+                put(kPoint, kDim, 0, xOf(fr[k]), bottom, 3);
+            }
+            // the note now, and the doubled string's
+            if (active)
+            {
+                const float note = currentNote + tuneSemi + fineCents * 0.01f + pitchBendSemitones;
+                const float f = 440.0f * std::exp2((note - 69.0f) / 12.0f);
+                put(kLine, kMod, 24, xOf(f), top, xOf(f), bottom);
+                if (doubleAmt > 0.0f)
+                {
+                    const float f2 = f * std::exp2(detuneCents / 1200.0f);
+                    put(kLine, sel(PluckParamId::kDetune, kMod), 16, xOf(f2), top + 40, xOf(f2), bottom);
+                }
+            }
+            return n;
+        }
+        return -1;
+    }
+
     // CE-CC: the editor's help line for each setting
     static const char* paramHelp(int id)
     {

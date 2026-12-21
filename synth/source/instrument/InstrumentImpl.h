@@ -57,6 +57,7 @@ class InstrumentImpl final
     bool renderGraph(std::span<float> points) override;
     bool getNoteActivity(uint32_t& noteOns, bool& held, uint8_t& lastNote) const override;
     int getLiveValues(std::span<LiveValue> out) override;
+    int drawEditor(int section, int selectedParam, int w, int h, std::span<DrawCmd> out) override;
 
     void assignPatch(std::shared_ptr<Patch> patch) override;
     void connect(MidiSource& midiSource) override;

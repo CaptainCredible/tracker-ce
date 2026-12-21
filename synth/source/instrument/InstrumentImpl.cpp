@@ -76,6 +76,14 @@ int InstrumentImpl::getLiveValues(std::span<LiveValue> out)
     return pick->voice->getLiveValues(out);
 }
 
+int InstrumentImpl::drawEditor(int section, int selectedParam, int w, int h, std::span<DrawCmd> out)
+{
+    Voice* pick = lastStartedVoice();
+    if (pick == nullptr)
+        return -1;
+    return pick->voice->drawEditor(section, selectedParam, w, h, out);
+}
+
 // CE-CC: the editor's modulation display
 bool InstrumentImpl::getNoteActivity(uint32_t& noteOns, bool& held, uint8_t& lastNote) const
 {

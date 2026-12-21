@@ -577,6 +577,7 @@ class cInstrumentEditor : public ModuleBase
     void synthVisualInsert();
     void synthVisualTick();
     bool synthVisualTakeWave();
+    bool synthVisualTakeDrawing(); // CE-CC 1.1.111
     uint32_t visualTickMs = 0;
     int16_t visualCenterNote = -1; // the note the centre button is holding (a drum page's own)
     void synthPatchSaveAs(); // the classic editor's Save As

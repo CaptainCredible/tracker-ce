@@ -1,5 +1,7 @@
 #include "PsynLoader.h"
 
+#include <cstddef>
+
 #include "PolySynth/Core.h"
 #include "PolySynth/Patch.h"
 #include "PolySynth/config.h"
@@ -191,7 +193,6 @@ struct PluginRecord
     bool supportsIdleSleep = false;
     bool hasVoiceTickIdle = false;
     bool hasRandomizePatch = false;
-    bool hasLiveState = false; // CE-CC: voice_get_live, param_help
     bool metadataPrimedOnce = false;
     bool hasContentHash = false;
     int index = -1;
@@ -203,10 +204,36 @@ struct PluginRecord
     uint8_t* imageBase = nullptr;
     size_t imageSize = 0;
     const PsynPluginApi* pluginApi = nullptr;
+    const PsynCeccApi* cecc = nullptr; // CE-CC: the plugin's own table (PsynCeccApi), while loaded
     int activeVoices = 0;
     uint32_t lastUsedTick = 0;
     uint32_t contentHash = 0;
 };
+
+// CE-CC: the plugin's PsynCeccApi table, found by the header's tagged words (reserved[6] the
+// magic, reserved[7] its offset) and its own magic; nullptr when it has none
+const PsynCeccApi* findCeccApi(const PsynHeader& hdr, const uint8_t* imageBase, size_t loadedSize)
+{
+    const uint32_t tag = hdr.reserved[PSYN_CECC_HEADER_MAGIC_WORD];
+    const uint32_t offset = hdr.reserved[PSYN_CECC_HEADER_OFFSET_WORD];
+    if (tag != PSYN_CECC_MAGIC || offset == 0 || (offset & 3u) != 0 || offset + 8u > loadedSize)
+    {
+        return nullptr;
+    }
+    const auto* table = reinterpret_cast<const PsynCeccApi*>(imageBase + offset);
+    if (table->magic != PSYN_CECC_MAGIC || table->version < 1 || table->size < 8 || offset + table->size > loadedSize)
+    {
+        return nullptr;
+    }
+    return table;
+}
+
+// a PsynCeccApi function, or nullptr when the plugin's table is older than it (or there is none)
+#define PSYN_CECC_FN(rec, field)                                                                         \
+    (((rec) != nullptr && (rec)->pluginApi != nullptr && (rec)->cecc != nullptr &&                       \
+      offsetof(PsynCeccApi, field) + sizeof((rec)->cecc->field) <= (rec)->cecc->size)                   \
+       ? (rec)->cecc->field                                                                              \
+       : nullptr)
 
 bool isKnownStockIdleSleepSynth(const char* codeName)
 {
@@ -415,6 +442,7 @@ void unloadPluginImage(PluginRecord& rec)
         rec.imageBase = nullptr;
         rec.imageSize = 0;
         rec.pluginApi = nullptr;
+        rec.cecc = nullptr;
     }
     rec.hasContentHash = false;
     rec.contentHash = 0;
@@ -1355,6 +1383,7 @@ const PsynPluginApi* ensurePluginLoaded(PluginRecord& rec)
         rec.imageBase = imageBase;
         rec.imageSize = totalMemSize;
         rec.pluginApi = api;
+        rec.cecc = findCeccApi(rec.header, imageBase, loadedSize);
         rec.contentHash = payloadHash;
         rec.hasContentHash = true;
 
@@ -1604,14 +1633,30 @@ class PsynVoiceWrapper : public InstrumentVoice
     {
         static_assert(sizeof(LiveValue) == sizeof(PsynLiveValue), "LiveValue must match PsynLiveValue");
         const auto* rec = pluginRecord();
-        const PsynPluginApi* api = getActiveApi();
-        if (rec == nullptr || !rec->hasLiveState || api == nullptr || api->voice_get_live == nullptr)
+        const auto fn = getActiveApi() != nullptr ? PSYN_CECC_FN(rec, voice_get_live) : nullptr;
+        if (fn == nullptr)
         {
             return -1;
         }
         ScopedPluginContext pluginScope(pluginRecord());
-        const int n = api->voice_get_live(pluginVoice_, reinterpret_cast<PsynLiveValue*>(out.data()),
+        const int n = fn(pluginVoice_, reinterpret_cast<PsynLiveValue*>(out.data()),
                                           static_cast<int>(out.size()));
+        return std::clamp(n, 0, static_cast<int>(out.size()));
+    }
+
+    // CE-CC: a custom editor drawing (PSYN_FLAG_HAS_EDITOR_PAGES)
+    int drawEditor(int section, int selectedParam, int w, int h, std::span<DrawCmd> out) override
+    {
+        static_assert(sizeof(DrawCmd) == sizeof(PsynDrawCmd), "DrawCmd must match PsynDrawCmd");
+        const auto* rec = pluginRecord();
+        const auto fn = getActiveApi() != nullptr ? PSYN_CECC_FN(rec, voice_draw) : nullptr;
+        if (fn == nullptr)
+        {
+            return -1;
+        }
+        ScopedPluginContext pluginScope(pluginRecord());
+        const int n = fn(pluginVoice_, section, selectedParam, w, h,
+                                      reinterpret_cast<PsynDrawCmd*>(out.data()), static_cast<int>(out.size()));
         return std::clamp(n, 0, static_cast<int>(out.size()));
     }
 
@@ -2005,7 +2050,6 @@ void applyHeaderFields(PluginRecord& rec, const PsynHeader& hdr)
                             isKnownStockIdleSleepSynth(hdr.code_name);
     rec.hasVoiceTickIdle = ((hdr.flags & PSYN_FLAG_HAS_VOICE_TICK_IDLE) != 0);
     rec.hasRandomizePatch = ((hdr.flags & PSYN_FLAG_HAS_RANDOMIZE_PATCH) != 0);
-    rec.hasLiveState = ((hdr.flags & PSYN_FLAG_HAS_LIVE_STATE) != 0);
     rec.header = hdr;
     rec.pluginParamCount = -1;
     rec.voiceSleepParamId = -1;
@@ -2168,7 +2212,6 @@ void PsynLoader::scanAndRegister(FileSystem& synthsFs,
                                 isKnownStockIdleSleepSynth(hdr.code_name);
         rec.hasVoiceTickIdle = ((hdr.flags & PSYN_FLAG_HAS_VOICE_TICK_IDLE) != 0);
         rec.hasRandomizePatch = ((hdr.flags & PSYN_FLAG_HAS_RANDOMIZE_PATCH) != 0);
-        rec.hasLiveState = ((hdr.flags & PSYN_FLAG_HAS_LIVE_STATE) != 0);
         rec.index = pluginIdx;
         rec.typeId = assignedId;
         std::strncpy(rec.filename, fname.c_str(), sizeof(rec.filename) - 1);
@@ -2420,16 +2463,48 @@ const char* PsynLoader::paramHelp(int typeId, int paramId)
         auto& rec = s_plugins[i];
         if (rec.valid && rec.typeId == typeId)
         {
-            const PsynPluginApi* api = rec.pluginApi;
-            if (!rec.hasLiveState || api == nullptr || api->param_help == nullptr)
+            const auto fn = PSYN_CECC_FN(&rec, param_help);
+            if (fn == nullptr)
             {
                 return nullptr;
             }
             ScopedPluginContext pluginScope(&rec);
-            return api->param_help(paramId);
+            return fn(paramId);
         }
     }
     return nullptr;
+}
+
+// CE-CC: a page's drawing from the plugin; false to let the editor pick
+bool PsynLoader::editorPage(int typeId, int section, EditorPage& out)
+{
+    static_assert(sizeof(EditorPage) == sizeof(PsynEditorPage), "EditorPage must match PsynEditorPage");
+    for (size_t i = 0; i < s_pluginCount; ++i)
+    {
+        auto& rec = s_plugins[i];
+        if (rec.valid && rec.typeId == typeId)
+        {
+            const auto fn = PSYN_CECC_FN(&rec, editor_page);
+            if (fn == nullptr)
+            {
+                return false;
+            }
+            PsynEditorPage page{};
+            for (auto& b : page.bind)
+            {
+                b = -1;
+            }
+            ScopedPluginContext pluginScope(&rec);
+            if (fn(section, &page) == 0)
+            {
+                return false;
+            }
+            page.title[sizeof(page.title) - 1] = '\0';
+            std::memcpy(&out, &page, sizeof(out));
+            return true;
+        }
+    }
+    return false;
 }
 
 bool PsynLoader::randomizePatch(int typeId, Patch& patch, uint32_t seed)

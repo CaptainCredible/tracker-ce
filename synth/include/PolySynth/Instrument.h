@@ -52,6 +52,11 @@ class Instrument : public PImpl<InstrumentImpl>
      * the engine does not tell (a plugin without PSYN_FLAG_HAS_LIVE_STATE).
      */
     virtual int getLiveValues(std::span<LiveValue> /*out*/) { return -1; }
+    /** CE-CC: the last started voice's custom editor drawing; -1 when it does not draw. */
+    virtual int drawEditor(int /*section*/, int /*selectedParam*/, int /*w*/, int /*h*/, std::span<DrawCmd> /*out*/)
+    {
+        return -1;
+    }
 
     virtual ~Instrument() = default;
 };

@@ -985,7 +985,7 @@ class PluginAdapter
         }
     }
 
-    // CE-CC: live state (PSYN_FLAG_HAS_LIVE_STATE). A voice class that overrides getLiveValues
+    // CE-CC: live state (PsynCeccApi). A voice class that overrides getLiveValues
     // reports it; one with a static paramHelp(int) gives the help lines.
     static_assert(sizeof(polysynth::InstrumentVoice::LiveValue) == sizeof(PsynLiveValue),
                   "LiveValue must match PsynLiveValue");
@@ -1019,6 +1019,73 @@ class PluginAdapter
         }
     }
 
+    // CE-CC: editor pages (PsynCeccApi). A voice class with a static
+    // editorPage(int section, polysynth::EditorPage&) returning bool gives the pages; one that
+    // overrides drawEditor draws the custom ones.
+    static_assert(sizeof(polysynth::EditorPage) == sizeof(PsynEditorPage), "EditorPage must match PsynEditorPage");
+    static_assert(sizeof(polysynth::DrawCmd) == sizeof(PsynDrawCmd), "DrawCmd must match PsynDrawCmd");
+
+    static constexpr bool kHasEditorPage = requires(int section, polysynth::EditorPage& page) {
+        { VoiceClass::editorPage(section, page) } -> std::convertible_to<bool>;
+    };
+
+    static int editorPage(int section, PsynEditorPage* out)
+    {
+        if constexpr (kHasEditorPage)
+        {
+            if (out == nullptr)
+            {
+                return 0;
+            }
+            polysynth::EditorPage page{};
+            for (auto& b : page.bind)
+            {
+                b = -1;
+            }
+            if (!VoiceClass::editorPage(section, page))
+            {
+                return 0;
+            }
+            std::memcpy(out, &page, sizeof(page));
+            return 1;
+        }
+        else
+        {
+            (void)section;
+            (void)out;
+            return 0;
+        }
+    }
+
+    static int voiceDraw(void* v, int section, int selectedParam, int w, int h, PsynDrawCmd* out, int max)
+    {
+        if (out == nullptr || max <= 0)
+        {
+            return 0;
+        }
+        auto* holder = static_cast<VoiceHolder<VoiceClass>*>(v);
+        const int n = holder->voice.drawEditor(
+          section, selectedParam, w, h,
+          std::span<polysynth::DrawCmd>(reinterpret_cast<polysynth::DrawCmd*>(out), static_cast<size_t>(max)));
+        return n < 0 ? 0 : (n > max ? max : n);
+    }
+
+    // CE-CC: the table psyn_builder.py points the header at (see PsynCeccApi)
+    static constexpr bool kOverridesLive =
+      !std::is_same_v<decltype(&VoiceClass::getLiveValues), decltype(&polysynth::InstrumentVoice::getLiveValues)>;
+    static constexpr bool kOverridesDraw =
+      !std::is_same_v<decltype(&VoiceClass::drawEditor), decltype(&polysynth::InstrumentVoice::drawEditor)>;
+
+    static constexpr PsynCeccApi kCeccApi = {
+        .magic = PSYN_CECC_MAGIC,
+        .version = PSYN_CECC_VERSION,
+        .size = sizeof(PsynCeccApi),
+        .voice_get_live = kOverridesLive ? &voiceGetLive : nullptr,
+        .param_help = kHasParamHelp ? &paramHelp : nullptr,
+        .editor_page = kHasEditorPage ? &editorPage : nullptr,
+        .voice_draw = kOverridesDraw ? &voiceDraw : nullptr,
+    };
+
     static const PsynPluginApi* getApi()
     {
         static constexpr bool kOverridesPostProcess =
@@ -1028,10 +1095,6 @@ class PluginAdapter
         static constexpr bool kOverridesTickIdle =
           !std::is_same_v<decltype(&VoiceClass::tickIdle),
                           decltype(&polysynth::InstrumentVoice::tickIdle)>;
-
-        static constexpr bool kOverridesLive =
-          !std::is_same_v<decltype(&VoiceClass::getLiveValues),
-                          decltype(&polysynth::InstrumentVoice::getLiveValues)>;
 
         static const PsynPluginApi kApi = {
             .create_metadata = &createMetadata,
@@ -1053,8 +1116,6 @@ class PluginAdapter
             .voice_reset = &voiceReset,
             .voice_tick_idle = kOverridesTickIdle ? &voiceTickIdle : nullptr,
             .randomize_patch = kHasRandomizePatch ? &randomizePatch : nullptr,
-            .voice_get_live = kOverridesLive ? &voiceGetLive : nullptr,
-            .param_help = kHasParamHelp ? &paramHelp : nullptr,
         };
         return &kApi;
     }
@@ -1065,9 +1126,13 @@ class PluginAdapter
 
 } // namespace psyn_bridge
 
-#define PSYN_REGISTER_CPP_VOICE(VoiceClass)                                \
-    extern "C" const PsynPluginApi* psyn_plugin_entry(const PsynHostApi* host) \
-    {                                                                      \
-        psyn_bridge::g_host = host;                                        \
-        return psyn_bridge::PluginAdapter<VoiceClass>::getApi();           \
+#define PSYN_REGISTER_CPP_VOICE(VoiceClass)                                            \
+    extern "C" const PsynCeccApi psyn_cecc_api;                                        \
+    extern "C" const PsynCeccApi psyn_cecc_api = psyn_bridge::PluginAdapter<VoiceClass>::kCeccApi; \
+    extern "C" const PsynPluginApi* psyn_plugin_entry(const PsynHostApi* host)         \
+    {                                                                                  \
+        /* CE-CC: keep psyn_cecc_api in the image (the header points at it) */         \
+        __asm__ volatile("" : : "r"(&psyn_cecc_api));                                  \
+        psyn_bridge::g_host = host;                                                    \
+        return psyn_bridge::PluginAdapter<VoiceClass>::getApi();                       \
     }

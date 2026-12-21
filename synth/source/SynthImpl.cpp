@@ -338,4 +338,9 @@ const char* SynthImpl::paramHelp(int instrumentTypeId, int paramId)
 {
     return PsynLoader::paramHelp(instrumentTypeId, paramId);
 }
+
+bool SynthImpl::editorPage(int instrumentTypeId, int section, EditorPage& out)
+{
+    return PsynLoader::editorPage(instrumentTypeId, section, out);
+}
 }

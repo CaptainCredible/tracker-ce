@@ -25,7 +25,22 @@ struct strSynthVisual
         kWidgetFilter,
         kWidgetLfo,
         kWidgetWave,
+        kWidgetCustom, // CE-CC 1.1.111: the plugin draws it (psyn voice_draw)
     };
+
+    // CE-CC 1.1.111: a plugin's drawing command, as psyn's PsynDrawCmd (op 1 line, 2 rect,
+    // 3 frame, 4 point, 5 strip, 6 to), in pixels inside the drawing's box
+    struct DrawCmd
+    {
+        uint8_t op;
+        uint8_t color;
+        uint8_t width;
+        uint8_t reserved;
+        int16_t x0, y0, x1, y1;
+    };
+    static constexpr int kDrawMax = 160;
+    static constexpr int16_t kDrawW = 376; // the drawing's box
+    static constexpr int16_t kDrawH = 306;
 
     // which part of an envelope a row sets (envPart)
     enum EnvPart : uint8_t
@@ -134,6 +149,10 @@ struct strSynthVisual
     uint32_t lfoCycleBase; // the LFO's cycle the drawing starts with (a random LFO's values follow it)
     float filterMod01;  // -1 none; else the cutoff now
 
+    // CE-CC 1.1.111: a custom drawing (the editor's buffer, in external RAM)
+    const DrawCmd* draw;
+    uint16_t drawCount;
+
     // the timing readout (Config > General > Synth editor debug)
     bool showDebug;
     char debug[64];
@@ -168,6 +187,7 @@ class cSynthVisual : public cDisplayControl
     void drawFilter(int16_t x, int16_t y, int16_t w, int16_t h);
     void drawLfo(int16_t x, int16_t y, int16_t w, int16_t h);
     void drawWave(int16_t x, int16_t y, int16_t w, int16_t h);
+    void drawCustom(int16_t x, int16_t y, int16_t w, int16_t h);
     void drawBars(int16_t x, int16_t y, int16_t w, int16_t h);
 };
 

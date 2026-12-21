@@ -18,6 +18,7 @@ import sys
 
 PSYN_MAGIC = 0x4E595350  # "PSYN"
 PSYN_API_VERSION = 1
+PSYN_CECC_MAGIC = 0x43434543  # "CECC": CE-CC extension table (PsynCeccApi)
 
 SHT_PROGBITS = 1
 SHT_SYMTAB = 2
@@ -72,7 +73,6 @@ def parse_elf_and_pack(
     supports_idle_sleep: int = 0,
     has_voice_tick_idle: int = 0,
     has_randomize_patch: int = 0,
-    has_live_state: int = 0,
 ) -> None:
     with open(elf_path, "rb") as f:
         elf = f.read()
@@ -196,6 +196,7 @@ def parse_elf_and_pack(
     symbols = []
     num_syms = symtab_sec["size"] // 16
     entry_offset = None
+    cecc_offset = 0  # CE-CC: psyn_cecc_api, the PsynCeccApi table (0: none)
     for i in range(num_syms):
         soff = symtab_sec["offset"] + i * 16
         st_name, st_value, st_size, st_info, st_other, st_shndx = struct.unpack_from(
@@ -214,6 +215,8 @@ def parse_elf_and_pack(
         )
         if name == "psyn_plugin_entry":
             entry_offset = st_value | 1  # Ensure Thumb bit is set
+        elif name == "psyn_cecc_api" and st_shndx != 0:
+            cecc_offset = st_value
 
     if entry_offset is None:
         raise RuntimeError("psyn_plugin_entry symbol not found in ELF")
@@ -282,8 +285,10 @@ def parse_elf_and_pack(
         | (0x0002 if supports_idle_sleep else 0)
         | (0x0004 if has_voice_tick_idle else 0)
         | (0x0008 if has_randomize_patch else 0)
-        | (0x0010 if has_live_state else 0)
     )
+    if cecc_offset and (cecc_offset % 4 != 0 or cecc_offset + 8 > len(image)):
+        raise RuntimeError(f"psyn_cecc_api at {hex(cecc_offset)} is not in the loaded image")
+
     header = struct.pack(
         "<IHHHH8s24s16sBBBBIIIIIIII8I",
         PSYN_MAGIC,
@@ -306,7 +311,10 @@ def parse_elf_and_pack(
         init_array_offset,
         init_array_count,
         len(reloc_entries),
-        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0,
+        # CE-CC: reserved[6], reserved[7] point at the PsynCeccApi table, tagged "CECC"
+        PSYN_CECC_MAGIC if cecc_offset else 0,
+        cecc_offset,
     )
     assert len(header) == 128
 
@@ -357,12 +365,6 @@ def main() -> None:
         default=0,
         help="1 if PsynPluginApi appends randomize_patch",
     )
-    parser.add_argument(
-        "--has-live-state",
-        type=int,
-        default=0,
-        help="1 if PsynPluginApi appends voice_get_live and param_help (CE-CC)",
-    )
     args = parser.parse_args()
 
     patch_folder = args.patch_folder if args.patch_folder else args.code_name
@@ -382,7 +384,6 @@ def main() -> None:
         supports_idle_sleep=args.supports_idle_sleep,
         has_voice_tick_idle=args.has_voice_tick_idle,
         has_randomize_patch=args.has_randomize_patch,
-        has_live_state=args.has_live_state,
     )
 
 

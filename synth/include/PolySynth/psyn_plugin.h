@@ -25,7 +25,6 @@ extern "C" {
 #define PSYN_FLAG_SUPPORTS_IDLE_SLEEP 0x0002u /* Set in PsynHeader::flags if engine supports Voice Sleep */
 #define PSYN_FLAG_HAS_VOICE_TICK_IDLE 0x0004u /* Set in PsynHeader::flags if PsynPluginApi appends voice_tick_idle */
 #define PSYN_FLAG_HAS_RANDOMIZE_PATCH 0x0008u /* Set in PsynHeader::flags if PsynPluginApi appends randomize_patch */
-#define PSYN_FLAG_HAS_LIVE_STATE 0x0010u      /* CE-CC: PsynPluginApi appends voice_get_live and param_help */
 
 /**
  * Binary header at byte offset 0 of every .psyn file on SD card (/Synths/<NAME>.psyn).
@@ -95,7 +94,7 @@ typedef struct PsynVoiceContext
 } PsynVoiceContext;
 
 /**
- * CE-CC: what a voice is doing now, for an editor to draw (voice_get_live).
+ * CE-CC: what a voice is doing now, for an editor to draw (PsynCeccApi::voice_get_live).
  *
  *   PSYN_LIVE_PARAM  param_id's value now, after its modulation, in the parameter's own units
  *                    (the units of its minValue / maxValue). stage and phase unused.
@@ -125,6 +124,79 @@ typedef struct PsynLiveValue
     float value;
     float phase;
 } PsynLiveValue;
+
+/**
+ * CE-CC: an editor page's drawing (PsynCeccApi::editor_page). A page is one of the plugin's flat layout
+ * sections (layoutFlat), by its index. The settings the drawing shows, by role:
+ *
+ *   PSYN_WIDGET_ENVELOPE  bind: attack, hold, decay, sustain, release (-1 for a part it lacks)
+ *   PSYN_WIDGET_FILTER    bind: cutoff, resonance, type (an enum: lp / hp / bp / notch by name);
+ *                         option: the type when there is no type setting (0 lp, 1 hp, 2 bp, 3 notch)
+ *   PSYN_WIDGET_LFO       bind: rate, depth, shape (an enum: sine / tri / saw / square / random by name);
+ *                         option: the shape when there is no shape setting (0 sine, 1 triangle,
+ *                         2 saw up, 3 square, 4 random, 5 saw down)
+ *   PSYN_WIDGET_WAVE      the voice's voice_render_graph, or the sound itself
+ *   PSYN_WIDGET_CUSTOM    the plugin draws it (voice_draw)
+ *
+ * title names the drawing (up to 11 characters), or "" for the widget's own name.
+ */
+#define PSYN_WIDGET_AUTO 0u /* the editor picks, from the names (as without editor_page) */
+#define PSYN_WIDGET_ENVELOPE 1u
+#define PSYN_WIDGET_FILTER 2u
+#define PSYN_WIDGET_LFO 3u
+#define PSYN_WIDGET_WAVE 4u
+#define PSYN_WIDGET_CUSTOM 5u
+
+#define PSYN_PAGE_LINEAR_ENVELOPE 0x01u /* flags: the envelope is drawn with straight lines */
+
+typedef struct PsynEditorPage
+{
+    uint8_t widget; /* PSYN_WIDGET_* */
+    uint8_t option;
+    uint8_t flags; /* PSYN_PAGE_* */
+    uint8_t reserved;
+    int16_t bind[6]; /* parameter ids by role, -1 none */
+    char title[12];
+} PsynEditorPage;
+
+/**
+ * CE-CC: one drawing command (PsynCeccApi::voice_draw). Coordinates are pixels in the drawing's box,
+ * 0,0 top left; anything outside is cut off.
+ *
+ *   PSYN_DRAW_LINE   x0,y0 to x1,y1
+ *   PSYN_DRAW_RECT   a filled box, corners x0,y0 and x1,y1
+ *   PSYN_DRAW_FRAME  a box's outline
+ *   PSYN_DRAW_POINT  a round dot at x0,y0, x1 its radius in pixels
+ *   PSYN_DRAW_STRIP  starts a line through points at x0,y0; each PSYN_DRAW_TO after it adds a
+ *                    point (x0,y0). Its colour and width are the STRIP's.
+ *
+ * width is the line width in 1/16 pixel (16 = 1 pixel; 0 means 16). color is a PSYN_COLOR_*:
+ * the editor's own colours, so a drawing follows the theme.
+ */
+#define PSYN_DRAW_LINE 1u
+#define PSYN_DRAW_RECT 2u
+#define PSYN_DRAW_FRAME 3u
+#define PSYN_DRAW_POINT 4u
+#define PSYN_DRAW_STRIP 5u
+#define PSYN_DRAW_TO 6u
+
+#define PSYN_COLOR_DRAWING 0u    /* the drawing's line */
+#define PSYN_COLOR_GRID 1u       /* grid and guides */
+#define PSYN_COLOR_SELECTED 2u   /* the selected setting's part */
+#define PSYN_COLOR_MODULATION 3u /* what moves now */
+#define PSYN_COLOR_DIM 4u        /* quiet detail */
+#define PSYN_COLOR_TEXT 5u
+#define PSYN_COLOR_CHANGED 6u /* gold */
+#define PSYN_COLOR_MACRO 7u
+
+typedef struct PsynDrawCmd
+{
+    uint8_t op;    /* PSYN_DRAW_* */
+    uint8_t color; /* PSYN_COLOR_* */
+    uint8_t width;
+    uint8_t reserved;
+    int16_t x0, y0, x1, y1;
+} PsynDrawCmd;
 
 typedef struct PsynSampleData
 {
@@ -297,18 +369,51 @@ typedef struct PsynPluginApi
      * musical tuning, audibility, and user macro assignments. */
     void (*randomize_patch)(void* host_patch, uint32_t seed);
 
-    /* CE-CC optional extension (only present when PSYN_FLAG_HAS_LIVE_STATE is set in PsynHeader::flags):
-     *
-     * voice_get_live writes up to max PsynLiveValue entries about what the voice is doing now and
-     * returns how many. The host calls it from its UI thread, about 25 times a second, while the
-     * voice may be rendering: it must only read the voice's state, never change it. Either entry
-     * may be NULL.
-     *
-     * param_help returns one line of help for a parameter (at most about 60 characters), or NULL
-     * for none. The text must stay valid while the plugin is loaded (a string literal). */
+} PsynPluginApi;
+
+/**
+ * CE-CC extensions, kept apart from PsynPluginApi so they never meet the extensions Polyend adds
+ * there (which are found by PsynHeader::flags bits and their place at the end of that table).
+ *
+ * A plugin that has them defines a global PsynCeccApi named psyn_cecc_api (the C++ bridge does
+ * it in PSYN_REGISTER_CPP_VOICE) and keeps it referenced from psyn_plugin_entry, so the linker
+ * keeps it. psyn_builder.py finds the symbol and writes, in the header,
+ *
+ *   reserved[6] = PSYN_CECC_MAGIC
+ *   reserved[7] = the table's offset from the image base
+ *
+ * Firmware that doesn't know these leaves them alone (they are reserved, and ignored). CE-CC
+ * firmware uses the table only when both magics match; its fields past `size` are taken as NULL,
+ * so later versions add fields at the end and raise size.
+ *
+ *   voice_get_live  up to max PsynLiveValue entries about what the voice is doing now; returns
+ *                   how many. Called from the UI thread about 25 times a second while the voice
+ *                   may be rendering: read only.
+ *   param_help      one line of help for a parameter (about 60 characters at most) or NULL; the
+ *                   text must stay valid while the plugin is loaded (a string literal).
+ *   editor_page     fills in the drawing of flat section `section` and returns 1, or returns 0 to
+ *                   let the editor pick.
+ *   voice_draw      draws a PSYN_WIDGET_CUSTOM page into a w x h pixel box: up to max commands,
+ *                   returning how many; selected_param is the setting the cursor is on (-1 none).
+ *                   UI thread, on the voice that started last (or the first): read only.
+ *
+ * Any of them may be NULL.
+ */
+#define PSYN_CECC_MAGIC 0x43434543u /* "CECC" in little-endian */
+#define PSYN_CECC_VERSION 1u
+#define PSYN_CECC_HEADER_MAGIC_WORD 6 /* PsynHeader::reserved[6] */
+#define PSYN_CECC_HEADER_OFFSET_WORD 7 /* PsynHeader::reserved[7] */
+
+typedef struct PsynCeccApi
+{
+    uint32_t magic;   /* PSYN_CECC_MAGIC */
+    uint16_t version; /* PSYN_CECC_VERSION */
+    uint16_t size;    /* sizeof(PsynCeccApi) the plugin was built with */
     int (*voice_get_live)(void* voice, PsynLiveValue* out, int max);
     const char* (*param_help)(int param_id);
-} PsynPluginApi;
+    int (*editor_page)(int section, PsynEditorPage* out);
+    int (*voice_draw)(void* voice, int section, int selected_param, int w, int h, PsynDrawCmd* out, int max);
+} PsynCeccApi;
 
 typedef const PsynPluginApi* (*PsynEntryFn)(const PsynHostApi* host);
 

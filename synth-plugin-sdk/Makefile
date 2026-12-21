@@ -57,7 +57,6 @@ HAS_SAMPLE_SLOTS ?= 0
 SUPPORTS_IDLE_SLEEP ?= 1
 HAS_VOICE_TICK_IDLE ?= 1
 HAS_RANDOMIZE_PATCH ?= 1
-HAS_LIVE_STATE ?= 1
 
 $(BUILD_DIR)/CHIP.psyn: $(BUILD_DIR)/CHIP.elf $(SDK_DIR)/tools/psyn_builder.py
 	$(PYTHON) $(SDK_DIR)/tools/psyn_builder.py \
@@ -75,8 +74,7 @@ $(BUILD_DIR)/CHIP.psyn: $(BUILD_DIR)/CHIP.elf $(SDK_DIR)/tools/psyn_builder.py
 		--has-sample-slots $(HAS_SAMPLE_SLOTS) \
 		--supports-idle-sleep $(SUPPORTS_IDLE_SLEEP) \
 		--has-voice-tick-idle $(HAS_VOICE_TICK_IDLE) \
-		--has-randomize-patch $(HAS_RANDOMIZE_PATCH) \
-		--has-live-state $(HAS_LIVE_STATE)
+		--has-randomize-patch $(HAS_RANDOMIZE_PATCH)
 
 $(BUILD_DIR)/OXIDE.psyn: $(BUILD_DIR)/OXIDE.elf $(SDK_DIR)/tools/psyn_builder.py
 	$(PYTHON) $(SDK_DIR)/tools/psyn_builder.py \
@@ -94,8 +92,7 @@ $(BUILD_DIR)/OXIDE.psyn: $(BUILD_DIR)/OXIDE.elf $(SDK_DIR)/tools/psyn_builder.py
 		--has-sample-slots 1 \
 		--supports-idle-sleep 1 \
 		--has-voice-tick-idle 1 \
-		--has-randomize-patch 1 \
-		--has-live-state 1
+		--has-randomize-patch 1
 
 $(BUILD_DIR)/PLUCK.psyn: $(BUILD_DIR)/PLUCK.elf $(SDK_DIR)/tools/psyn_builder.py
 	$(PYTHON) $(SDK_DIR)/tools/psyn_builder.py \
@@ -113,8 +110,7 @@ $(BUILD_DIR)/PLUCK.psyn: $(BUILD_DIR)/PLUCK.elf $(SDK_DIR)/tools/psyn_builder.py
 		--has-sample-slots 0 \
 		--supports-idle-sleep 1 \
 		--has-voice-tick-idle 1 \
-		--has-randomize-patch 1 \
-		--has-live-state 1
+		--has-randomize-patch 1
 
 clean:
 	rm -rf $(BUILD_DIR)

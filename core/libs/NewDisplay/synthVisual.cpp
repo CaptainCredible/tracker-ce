@@ -4,6 +4,7 @@
 #include "display.h"
 #include "synthVisualControl.h"
 
+#include <algorithm>
 #include <math.h>
 #include <string.h>
 
@@ -257,6 +258,7 @@ void cSynthVisual::drawWidget(int16_t x, int16_t y, int16_t w, int16_t h)
         case strSynthVisual::kWidgetFilter: drawFilter(x, y, w, h); break;
         case strSynthVisual::kWidgetLfo: drawLfo(x, y, w, h); break;
         case strSynthVisual::kWidgetWave: drawWave(x, y, w, h); break;
+        case strSynthVisual::kWidgetCustom: drawCustom(x, y, w, h); break;
         default: drawBars(x, y, w, h); break;
     }
 
@@ -386,6 +388,67 @@ void cSynthVisual::drawEnvelope(int16_t x, int16_t y, int16_t w, int16_t h)
         API_BEGIN(FTPOINTS);
         API_VERTEX2F(dx, dy);
         API_END();
+    }
+}
+
+// CE-CC 1.1.111: a plugin's own drawing (psyn voice_draw), in the editor's colours
+void cSynthVisual::drawCustom(int16_t x, int16_t y, int16_t w, int16_t h)
+{
+    static_assert(strSynthVisual::kDrawW == kWidgetW && strSynthVisual::kDrawH == kWidgetH, "the plugin's box");
+    // PSYN_COLOR_*: drawing, grid, selected, modulation, dim, text, changed, macro
+    static constexpr uint8_t kColorOf[8] = { 7, 8, 4, 10, 1, 0, 5, 9 };
+    const auto px = [&](int16_t v) { return static_cast<int16_t>(x + std::clamp<int>(v, -32, w + 32)); };
+    const auto py = [&](int16_t v) { return static_cast<int16_t>(y + std::clamp<int>(v, -32, h + 32)); };
+    const int count = visual->draw == nullptr ? 0 : std::min<int>(visual->drawCount, strSynthVisual::kDrawMax);
+    for (int i = 0; i < count; i++)
+    {
+        const auto& c = visual->draw[i];
+        API_COLOR(colors[kColorOf[c.color & 7]]);
+        const uint16_t width = c.width == 0 ? 16 : c.width;
+        switch (c.op)
+        {
+            case 1: // line
+                API_LINE_WIDTH(width);
+                line(px(c.x0), py(c.y0), px(c.x1), py(c.y1));
+                break;
+            case 2: // filled box
+                API_LINE_WIDTH(16);
+                API_BEGIN(RECTS);
+                API_VERTEX2F(px(c.x0), py(c.y0));
+                API_VERTEX2F(px(c.x1), py(c.y1));
+                API_END();
+                break;
+            case 3: // frame
+                API_LINE_WIDTH(width);
+                API_BEGIN(LINE_STRIP);
+                API_VERTEX2F(px(c.x0), py(c.y0));
+                API_VERTEX2F(px(c.x1), py(c.y0));
+                API_VERTEX2F(px(c.x1), py(c.y1));
+                API_VERTEX2F(px(c.x0), py(c.y1));
+                API_VERTEX2F(px(c.x0), py(c.y0));
+                API_END();
+                break;
+            case 4: // dot
+                API_POINT_SIZE(static_cast<uint16_t>(std::clamp<int>(c.x1, 1, 32) * 16));
+                API_BEGIN(FTPOINTS);
+                API_VERTEX2F(px(c.x0), py(c.y0));
+                API_END();
+                break;
+            case 5: // a line through points: this one and the TOs after it
+            {
+                API_LINE_WIDTH(width);
+                API_BEGIN(LINE_STRIP);
+                API_VERTEX2F(px(c.x0), py(c.y0));
+                while (i + 1 < count && visual->draw[i + 1].op == 6)
+                {
+                    i++;
+                    API_VERTEX2F(px(visual->draw[i].x0), py(visual->draw[i].y0));
+                }
+                API_END();
+                break;
+            }
+            default: break; // a TO on its own, or a later op: nothing
+        }
     }
 }
 

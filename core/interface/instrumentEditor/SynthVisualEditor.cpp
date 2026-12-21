@@ -119,6 +119,8 @@ struct SynthVisualMod
     bool activityKnown = false;
     uint8_t lastNote = 60; // for the scope's period
     uint32_t lastMs = 0;
+    uint32_t drawMs = 0;   // CE-CC 1.1.111: the plugin's custom drawing, last asked for
+    uint32_t drawHash = 0; // and what it drew
     bool animated = false; // the last frame moved something
 
     // the timing readout
@@ -368,10 +370,31 @@ bool has(const char* text, const char* word)
     return strstr(text, word) != nullptr;
 }
 
+uint8_t lfoShapeOfText(const char* t)
+{
+    return has(t, "tri") ? 1
+           : (has(t, "saw") || has(t, "ramp") || has(t, "up")) ? (has(t, "down") ? 5 : 2)
+           : (has(t, "sq") || has(t, "pul")) ? 3
+           : (has(t, "rnd") || has(t, "rand") || has(t, "s&h") || has(t, "s+h") || has(t, "noise")) ? 4
+                                                                                                    : 0;
+}
+
 bool startsWith(const char* text, const char* word)
 {
     return strncmp(text, word, strlen(word)) == 0;
 }
+
+// CE-CC 1.1.111: the plugin's own drawing of a page (psyn editor_page); false: the editor picks
+bool pluginPage(int section, polysynth::EditorPage& ep)
+{
+    ep = {};
+    for (auto& b : ep.bind)
+        b = -1;
+    return VE->getSynth()->getEditorPage(partIdx(), section, ep) && ep.widget != 0;
+}
+
+// an LFO's shape from its shape setting's text: 0 sine, 1 triangle, 2 saw up, 3 square, 4 random, 5 saw down
+uint8_t lfoShapeOfText(const char* t);
 
 uint8_t envPartOf(const char* name)
 {
@@ -880,7 +903,33 @@ void buildMod(SynthVisualMod& m, const polysynth::Patch& patch)
         if (ratio >= 0 && (rate < 0 || syncOn(patch, meta, sync)))
             rate = ratio;
 
-        if ((parts >= 2 || (has(secName, "env") && parts >= 1)) && m.envs < SynthVisualMod::kEnvs)
+        // CE-CC 1.1.111: a plugin's page says which settings its envelope or LFO is
+        const int params = static_cast<int>(meta.params.size());
+        const auto bound = [&](int id) { return id >= 0 && id < params ? id : -1; };
+        polysynth::EditorPage ep;
+        const bool page = pluginPage(sec, ep);
+        bool pageEnv = false, pageLfo = false;
+        if (page && ep.widget == 1)
+        {
+            parts = 0;
+            for (int role = 0; role < 5; role++)
+            {
+                partId[1 + role] = static_cast<int16_t>(bound(ep.bind[role]));
+                if (partId[1 + role] >= 0 && role != 1)
+                    parts++;
+            }
+            pageEnv = true;
+        }
+        else if (page && ep.widget == 3 && bound(ep.bind[0]) >= 0)
+        {
+            rate = ep.bind[0];
+            depth = bound(ep.bind[1]);
+            shape = bound(ep.bind[2]);
+            pageLfo = true;
+        }
+
+        if ((pageEnv || ((!page || ep.widget != 3) && (parts >= 2 || (has(secName, "env") && parts >= 1)))) &&
+            m.envs < SynthVisualMod::kEnvs)
         {
             auto& e = m.env[m.envs++];
             e = {};
@@ -912,6 +961,7 @@ void buildMod(SynthVisualMod& m, const polysynth::Patch& patch)
                 e.sustain = partId[strSynthVisual::kEnvDecay] >= 0 ? -1.0f : 1.0f; // -1: no sustain, it ends
             }
             e.stage = -1;
+            e.linear = pageEnv && (ep.flags & 1) != 0;
             for (int o = 0; o < oldEnvs; o++)
             {
                 if (oldEnv[o].section == sec)
@@ -927,7 +977,8 @@ void buildMod(SynthVisualMod& m, const polysynth::Patch& patch)
                 }
             }
         }
-        if ((has(secName, "lfo") || has(secName, "vib") || rateNamedLfo) && rate >= 0 && m.lfos < SynthVisualMod::kLfos)
+        if ((pageLfo || ((!page || ep.widget == 3) && (has(secName, "lfo") || has(secName, "vib") || rateNamedLfo))) &&
+            rate >= 0 && m.lfos < SynthVisualMod::kLfos)
         {
             auto& l = m.lfo[m.lfos++];
             l = {};
@@ -942,11 +993,7 @@ void buildMod(SynthVisualMod& m, const polysynth::Patch& patch)
             text[0] = 0;
             if (shape >= 0)
                 lowerText(patch, meta, shape, text, sizeof(text));
-            l.shape = has(text, "tri") ? 1
-                      : (has(text, "saw") || has(text, "ramp") || has(text, "up")) ? (has(text, "down") ? 5 : 2)
-                      : (has(text, "sq") || has(text, "pul")) ? 3
-                      : (has(text, "rnd") || has(text, "rand") || has(text, "s&h") || has(text, "s+h") || has(text, "noise")) ? 4
-                                                                                                                       : 0;
+            l.shape = shape < 0 && pageLfo ? static_cast<uint8_t>(std::min<int>(ep.option, 5)) : lfoShapeOfText(text);
             text[0] = 0;
             if (retrig >= 0)
                 lowerText(patch, meta, retrig, text, sizeof(text));
@@ -1824,6 +1871,91 @@ void cInstrumentEditor::refreshSynthVisual()
     int cutoff = -1;
     v.widget = strSynthVisual::kWidgetBars;
     polystrncpy(v.widgetName, "Settings", sizeof(v.widgetName));
+
+    // CE-CC 1.1.111: the plugin's own page, when it gives one
+    polysynth::EditorPage ep;
+    if (sections > 0 && pluginPage(visualPage, ep))
+    {
+        const int params = static_cast<int>(meta.params.size());
+        const auto bound = [&](int id) { return id >= 0 && id < params ? id : -1; };
+        switch (ep.widget)
+        {
+            case 1:
+                v.widget = strSynthVisual::kWidgetEnvelope;
+                polystrncpy(v.widgetName, "Envelope", sizeof(v.widgetName));
+                for (int part = 0; part < 6; part++)
+                    v.env[part] = -1.0f;
+                for (int r = 0; r < kRows; r++)
+                    v.envPartOfRow[r] = strSynthVisual::kEnvNone;
+                for (int role = 0; role < 5; role++)
+                {
+                    const int id = bound(ep.bind[role]);
+                    if (id < 0)
+                        continue;
+                    v.env[1 + role] = mapped(id);
+                    for (int r = 0; r < kRows; r++)
+                        if (mod.rowParam[r] == id)
+                            v.envPartOfRow[r] = static_cast<uint8_t>(1 + role);
+                }
+                break;
+            case 2:
+            {
+                cutoff = bound(ep.bind[0]);
+                if (cutoff < 0)
+                    break;
+                v.widget = strSynthVisual::kWidgetFilter;
+                polystrncpy(v.widgetName, "Filter", sizeof(v.widgetName));
+                v.filterCutoff01 = mapped(cutoff);
+                v.filterRes01 = mapped(bound(ep.bind[1]));
+                const int ftype = bound(ep.bind[2]);
+                char t[kMaxSynthListStringLen];
+                text(ftype, t, sizeof(t));
+                v.filterType = ftype < 0 ? static_cast<uint8_t>(std::min<int>(ep.option, 3))
+                               : (has(t, "hp") || has(t, "high")) ? 1
+                               : (has(t, "bp") || has(t, "band")) ? 2
+                               : has(t, "notch")                  ? 3
+                                                                  : 0;
+                break;
+            }
+            case 3:
+            {
+                const int rate = bound(ep.bind[0]);
+                if (rate < 0)
+                    break;
+                v.widget = strSynthVisual::kWidgetLfo;
+                polystrncpy(v.widgetName, "LFO", sizeof(v.widgetName));
+                v.lfoRate01 = mapped(rate);
+                const int depth = bound(ep.bind[1]);
+                v.lfoDepth01 = depth >= 0 ? mapped(depth) : 1.0f;
+                const int shape = bound(ep.bind[2]);
+                char t[kMaxSynthListStringLen];
+                text(shape, t, sizeof(t));
+                v.lfoShape = shape < 0 ? static_cast<uint8_t>(std::min<int>(ep.option, 5)) : lfoShapeOfText(t);
+                break;
+            }
+            case 4:
+                v.widget = strSynthVisual::kWidgetWave;
+                polystrncpy(v.widgetName, "Waveform", sizeof(v.widgetName));
+                if (visualState->wavePage != visualPage)
+                    memset(v.wave, 0, sizeof(v.wave));
+                synthVisualTakeWave();
+                break;
+            case 5:
+                v.widget = strSynthVisual::kWidgetCustom;
+                polystrncpy(v.widgetName, "Drawing", sizeof(v.widgetName));
+                visualState->mod.drawHash = 0;
+                synthVisualTakeDrawing();
+                break;
+            default: break;
+        }
+        if (v.widget != strSynthVisual::kWidgetBars && ep.title[0] != 0)
+        {
+            char title[sizeof(ep.title) + 1] = {};
+            memcpy(title, ep.title, sizeof(ep.title));
+            polystrncpy(v.widgetName, title, sizeof(v.widgetName));
+        }
+    }
+
     for (int pass = 0; pass < 2 && v.widget == strSynthVisual::kWidgetBars; pass++)
     {
         const int from = pass == 0 ? firstItem : 0;
@@ -1898,11 +2030,7 @@ void cInstrumentEditor::refreshSynthVisual()
             v.lfoDepth01 = depth >= 0 ? mapped(depth) : 1.0f;
             char t[kMaxSynthListStringLen];
             text(shape, t, sizeof(t));
-            v.lfoShape = has(t, "tri") ? 1
-                         : (has(t, "saw") || has(t, "ramp") || has(t, "up")) ? (has(t, "down") ? 5 : 2)
-                         : (has(t, "sq") || has(t, "pul")) ? 3
-                         : (has(t, "rnd") || has(t, "rand") || has(t, "s&h") || has(t, "s+h") || has(t, "noise")) ? 4
-                         : 0;
+            v.lfoShape = lfoShapeOfText(t);
         }
         else if (pass == 1)
         {
@@ -2006,6 +2134,33 @@ static bool takeScope(int note, int8_t* wave)
     return true;
 }
 
+// CE-CC 1.1.111: the plugin draws a custom page into this (plain data, out of the fast RAM);
+// true when the drawing changed
+__NOINIT(EXTERNAL_RAM) static strSynthVisual::DrawCmd visualDrawBuf[strSynthVisual::kDrawMax];
+
+bool cInstrumentEditor::synthVisualTakeDrawing()
+{
+    if (visualData == nullptr || visualState == nullptr)
+        return false;
+    static_assert(sizeof(strSynthVisual::DrawCmd) == sizeof(polysynth::DrawCmd), "DrawCmd must match");
+    strSynthVisual& v = *visualData;
+    auto& m = visualState->mod;
+    const int selected = visualRow < kRows ? m.rowParam[visualRow] : -1;
+    const int n = getSynth()->drawEditor(partIdx(), visualPage, selected, strSynthVisual::kDrawW, strSynthVisual::kDrawH,
+                                         reinterpret_cast<polysynth::DrawCmd*>(visualDrawBuf), strSynthVisual::kDrawMax);
+    v.draw = visualDrawBuf;
+    v.drawCount = static_cast<uint16_t>(std::clamp(n, 0, static_cast<int>(strSynthVisual::kDrawMax)));
+    // FNV-1a over what it drew: redraw the screen only when it changed
+    uint32_t h = 2166136261u;
+    const auto* bytes = reinterpret_cast<const uint8_t*>(v.draw);
+    for (size_t i = 0; i < v.drawCount * sizeof(strSynthVisual::DrawCmd); i++)
+        h = (h ^ bytes[i]) * 16777619u;
+    h ^= v.drawCount;
+    const bool changed = h != m.drawHash;
+    m.drawHash = h;
+    return changed;
+}
+
 bool cInstrumentEditor::synthVisualTakeWave()
 {
     if (visualData == nullptr || visualState == nullptr)
@@ -2076,6 +2231,13 @@ void cInstrumentEditor::synthVisualTick()
     {
         visualTickMs = now;
         if (synthVisualTakeWave())
+            refresh = true;
+    }
+
+    if (v.widget == strSynthVisual::kWidgetCustom && now - m.drawMs >= 40)
+    {
+        m.drawMs = now;
+        if (synthVisualTakeDrawing())
             refresh = true;
     }
 

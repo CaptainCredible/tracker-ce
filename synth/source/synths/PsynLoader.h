@@ -74,6 +74,9 @@ class PsynLoader
 
     /** CE-CC: a parameter's help line from the plugin (PSYN_FLAG_HAS_LIVE_STATE), or nullptr. */
     static const char* paramHelp(int typeId, int paramId);
+
+    /** CE-CC: a page's drawing from the plugin (PSYN_FLAG_HAS_EDITOR_PAGES); false: the editor picks. */
+    static bool editorPage(int typeId, int section, EditorPage& out);
 };
 
 } // namespace polysynth

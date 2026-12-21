@@ -9,6 +9,7 @@
 
 #include "PolyUtil/misc.h"
 
+#include "PolySynth/LiveValue.h"
 #include "PolySynth/Musicology.h"
 #include "PolySynth/Sequencer.h"
 
@@ -120,6 +121,9 @@ class Synth
 
     /** CE-CC: a parameter's help line from a plugin, or nullptr. */
     virtual const char* paramHelp(int /*instrumentTypeId*/, int /*paramId*/) { return nullptr; }
+
+    /** CE-CC: a page's drawing from a plugin; false to let the editor pick. */
+    virtual bool editorPage(int /*instrumentTypeId*/, int /*section*/, EditorPage& /*out*/) { return false; }
 
 #ifdef __cpp_lib_span // workaround c++17 in PlatformImx
     /**

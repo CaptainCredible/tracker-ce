@@ -67,6 +67,14 @@ class InstrumentVoice
     /** How many it wrote, or -1 when the voice does not tell. */
     virtual int getLiveValues(std::span<LiveValue> /*out*/) { return -1; }
 
+    // CE-CC: a custom editor drawing for flat section `section` in a w x h pixel box; how many
+    // commands it wrote, or -1 when the voice does not draw. UI thread: read only.
+    using DrawCmd = polysynth::DrawCmd;
+    virtual int drawEditor(int /*section*/, int /*selectedParam*/, int /*w*/, int /*h*/, std::span<DrawCmd> /*out*/)
+    {
+        return -1;
+    }
+
     /**
      * Does the voice produce sound of any note, including after releasing it.
      */

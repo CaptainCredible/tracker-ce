@@ -32,6 +32,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <cstdint>
 
 namespace polysynth
@@ -849,6 +850,80 @@ class OxideSynthVoice : public sdk::CustomSynthVoice<OxideSynthVoice, OxideParam
         put(OxideParamId::kFilterCutoff, 0, 0, on ? liveCutoffHz : filterCutoffHz, 0.0f);
         put(OxideParamId::kDriftLfo, 2, 0, fastSine(driftPhase), driftPhase);
         put(OxideParamId::kFlutterRate, 2, 0, fastSine(flutterPhase), flutterPhase);
+        return n;
+    }
+
+    // CE-CC: the editor's pages (PSYN_FLAG_HAS_EDITOR_PAGES). Flat sections: Tape Oscillator,
+    // Shaper & Crush, Sallen-Key Filter, Amp Envelope, Filter Envelope, Voice.
+    static bool editorPage(int section, EditorPage& page)
+    {
+        auto title = [&](const char* t) { std::strncpy(page.title, t, sizeof(page.title) - 1); };
+        switch (section)
+        {
+            case 1: page.widget = 5; title("Drive"); return true;
+            case 2:
+                page.widget = 2; // filter: cutoff, resonance, low pass
+                page.bind[0] = *OxideParamId::kFilterCutoff;
+                page.bind[1] = *OxideParamId::kFilterResonance;
+                return true;
+            case 3:
+            case 4:
+            {
+                const bool amp = section == 3;
+                page.widget = 1; // envelope: attack, hold, decay, sustain, release
+                page.bind[0] = amp ? *OxideParamId::kAmpAttack : *OxideParamId::kFilterAttack;
+                page.bind[2] = amp ? *OxideParamId::kAmpDecay : *OxideParamId::kFilterDecay;
+                page.bind[3] = amp ? *OxideParamId::kAmpSustain : *OxideParamId::kFilterSustain;
+                page.bind[4] = amp ? *OxideParamId::kAmpRelease : *OxideParamId::kFilterRelease;
+                return true;
+            }
+            default: return false;
+        }
+    }
+
+    // CE-CC: the Drive page: the preamp's curve, input across, output up, at the drive the last
+    // note had (Preamp Gain plus Vel -> Drive), over the curve with no velocity, dimmed.
+    int drawEditor(int section, int selectedParam, int w, int h, std::span<DrawCmd> out) override
+    {
+        if (section != 1)
+        {
+            return -1;
+        }
+        int n = 0;
+        auto put = [&](uint8_t op, uint8_t color, uint8_t width, int x0, int y0, int x1 = 0, int y1 = 0)
+        {
+            if (n < static_cast<int>(out.size()))
+            {
+                out[n++] = DrawCmd{ .op = op, .color = color, .width = width, .reserved = 0,
+                                    .x0 = static_cast<int16_t>(x0), .y0 = static_cast<int16_t>(y0),
+                                    .x1 = static_cast<int16_t>(x1), .y1 = static_cast<int16_t>(y1) };
+            }
+        };
+        constexpr uint8_t kLine = 1, kStrip = 5, kTo = 6;
+        constexpr uint8_t kDrawing = 0, kGrid = 1, kSelected = 2, kMod = 3, kDim = 4;
+        const int cx = w / 2, cy = h / 2, rx = w / 2 - 16, ry = h / 2 - 20;
+        put(kLine, kGrid, 16, cx - rx, cy, cx + rx, cy);
+        put(kLine, kGrid, 16, cx, cy - ry, cx, cy + ry);
+        put(kLine, kGrid, 16, cx - rx, cy + ry, cx + rx, cy - ry); // clean: out = in
+        const auto curve = [&](float driveDb, uint8_t color, uint8_t width)
+        {
+            const float gain = fastPow2(driveDb * (1.0f / 6.0206f));
+            const float makeup = 1.0f / (1.0f + 0.18f * (gain - 1.0f));
+            constexpr int kPoints = 48;
+            for (int i = 0; i < kPoints; ++i)
+            {
+                const float x = -1.0f + 2.0f * static_cast<float>(i) / (kPoints - 1);
+                const float y = std::clamp(asymmetricPreampClip(x * gain) * makeup, -1.2f, 1.2f);
+                put(i == 0 ? kStrip : kTo, color, width, cx + static_cast<int>(x * rx), cy - static_cast<int>(y * ry));
+            }
+        };
+        const bool velSel = selectedParam == *OxideParamId::kVelToDrive;
+        const float withVel = preampGainDb + velToDrive * noteVelocity * 12.0f;
+        if (velToDrive > 0.001f)
+        {
+            curve(preampGainDb, kDim, 16);
+        }
+        curve(withVel, selectedParam == *OxideParamId::kPreampGain ? kSelected : (velSel ? kMod : kDrawing), 32);
         return n;
     }
 

@@ -105,6 +105,9 @@ class Synth
     int getLiveValues(int part, polysynth::LiveValue* out, int max);
     // CE-CC: a parameter's help line from the part's plugin, or nullptr
     const char* getParamHelp(int part, int paramId);
+    // CE-CC: a page's drawing from the part's plugin (false: the editor picks), and a custom one
+    bool getEditorPage(int part, int section, polysynth::EditorPage& out);
+    int drawEditor(int part, int section, int selectedParam, int w, int h, polysynth::DrawCmd* out, int max);
 
     void triggerTestNote(int part, int note, bool noteOn);
 

@@ -915,6 +915,22 @@ const char* Synth::getParamHelp(int part, int paramId)
     return synth->paramHelp(*parts[part].instrumentTypeId, paramId);
 }
 
+bool Synth::getEditorPage(int part, int section, polysynth::EditorPage& out)
+{
+    if (part < 0 || part >= kSynthParts || !synth || !parts[part].patch)
+        return false;
+    return synth->editorPage(*parts[part].instrumentTypeId, section, out);
+}
+
+int Synth::drawEditor(int part, int section, int selectedParam, int w, int h, polysynth::DrawCmd* out, int max)
+{
+    if (part < 0 || part >= static_cast<int>(parts.size()) ||
+        parts[part].instrument == nullptr || out == nullptr || max <= 0)
+        return -1;
+    return parts[part].instrument->drawEditor(section, selectedParam, w, h,
+                                              std::span<polysynth::DrawCmd>(out, static_cast<size_t>(max)));
+}
+
 std::string Synth::getPatchName(int part)
 {
     return parts[part].patchName;
