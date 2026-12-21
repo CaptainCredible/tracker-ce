@@ -2040,6 +2040,43 @@ bool readValidatedPsynHeader(FileSystem& synthsFs, const char* filename, PsynHea
     return true;
 }
 
+// CE-CC 1.1.116: the type ids the plugins on the card ask for. A plugin that asks for none gets
+// the next free id from 100 up, in filename order; without this a new plugin sorting before one
+// already numbered that way took its id, and projects using it opened the new one instead.
+constexpr int kMaxRequestedIds = 32;
+uint16_t s_requestedIds[kMaxRequestedIds];
+int s_requestedCount = 0;
+
+void collectRequestedIds(FileSystem& synthsFs, const std::vector<std::string>& filenames, bool isWaveDevice)
+{
+    s_requestedCount = 0;
+    for (const auto& fname : filenames)
+    {
+        PsynHeader hdr{};
+        if (!readValidatedPsynHeader(synthsFs, fname.c_str(), hdr))
+        {
+            continue;
+        }
+        const int id = isWaveDevice ? static_cast<int>(hdr.type_id_wave) : static_cast<int>(hdr.type_id_play_tracker);
+        if (id > 0 && s_requestedCount < kMaxRequestedIds)
+        {
+            s_requestedIds[s_requestedCount++] = static_cast<uint16_t>(id);
+        }
+    }
+}
+
+bool isRequestedId(int id)
+{
+    for (int i = 0; i < s_requestedCount; ++i)
+    {
+        if (s_requestedIds[i] == id)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 void applyHeaderFields(PluginRecord& rec, const PsynHeader& hdr)
 {
     rec.hasSampleSlots = ((hdr.flags & PSYN_FLAG_HAS_SAMPLE_SLOTS) != 0) ||
@@ -2143,6 +2180,7 @@ void PsynLoader::scanAndRegister(FileSystem& synthsFs,
         }
     }
     std::ranges::sort(filenames);
+    collectRequestedIds(synthsFs, filenames, isWaveDevice);
 
     s_plugins.clear();
     s_pluginCount = 0;
@@ -2188,7 +2226,10 @@ void PsynLoader::scanAndRegister(FileSystem& synthsFs,
 
         if (assignedId <= 0 || alreadyUsedByPlugin)
         {
-            while (registry.getInstrumentType(nextDynamicId) != nullptr && nextDynamicId < 999)
+            // CE-CC 1.1.116: nor an id another plugin on the card asks for, so adding a plugin
+            // never moves one a project already uses
+            while ((registry.getInstrumentType(nextDynamicId) != nullptr || isRequestedId(nextDynamicId)) &&
+                   nextDynamicId < 999)
             {
                 ++nextDynamicId;
             }
@@ -2283,6 +2324,7 @@ PsynLoader::RescanResult PsynLoader::rescan(FileSystem& synthsFs,
         }
     }
     std::ranges::sort(filenames);
+    collectRequestedIds(synthsFs, filenames, isWaveDevice);
 
     const bool hadNoPluginsBefore = (s_pluginCount == 0);
     bool replacedFallbackId1 = false;
@@ -2348,7 +2390,10 @@ PsynLoader::RescanResult PsynLoader::rescan(FileSystem& synthsFs,
 
         if (assignedId <= 0 || alreadyUsedByPlugin)
         {
-            while (registry.getInstrumentType(nextDynamicId) != nullptr && nextDynamicId < 999)
+            // CE-CC 1.1.116: nor an id another plugin on the card asks for, so adding a plugin
+            // never moves one a project already uses
+            while ((registry.getInstrumentType(nextDynamicId) != nullptr || isRequestedId(nextDynamicId)) &&
+                   nextDynamicId < 999)
             {
                 ++nextDynamicId;
             }

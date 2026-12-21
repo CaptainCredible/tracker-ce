@@ -423,6 +423,40 @@ bool pluginPage(int section, polysynth::EditorPage& ep)
     return VE->getSynth()->getEditorPage(partIdx(), section, ep) && ep.widget != 0;
 }
 
+// CE-CC 1.1.118: the key a page's screen goes to the plugin with: section + 256 * screen when
+// the plugin draws that screen on its own (MORPH's Env: the filter envelope, then the amp one),
+// else the section
+int pageKey(int section, int screen)
+{
+    polysynth::EditorPage ep;
+    if (screen > 0 && pluginPage(section + 256 * screen, ep))
+        return section + 256 * screen;
+    return section;
+}
+
+// CE-CC 1.1.118: a page holding only one setting that reshapes the pages (an enum that
+// invalidates the layout, as MORPH's Edit A/B) is a switch: its button flips the setting
+int switchParam(const VisualMeta& meta, int section)
+{
+    Item items[kMaxItems];
+    const int n = sectionItems(meta, section, items, kMaxItems);
+    if (n != 1 || items[0].slot)
+        return -1;
+    const auto& p = meta.params[items[0].id];
+    return p.isEnum && p.invalidatesOtherMetadata ? items[0].id : -1;
+}
+
+int firstSwitch(const VisualMeta& meta)
+{
+    for (int sec = 0; sec < sectionCount(meta); sec++)
+    {
+        const int id = switchParam(meta, sec);
+        if (id >= 0)
+            return id;
+    }
+    return -1;
+}
+
 // an LFO's shape from its shape setting's text: 0 sine, 1 triangle, 2 saw up, 3 square, 4 random, 5 saw down
 uint8_t lfoShapeOfText(const char* t);
 
@@ -891,9 +925,17 @@ void buildMod(SynthVisualMod& m, const polysynth::Patch& patch)
     Item items[kMaxItems];
     char name[kModText], secName[kModText], text[kModText];
 
-    // the envelopes and LFOs first: routes name them
+    // the envelopes and LFOs first: routes name them (CE-CC 1.1.118: and a plugin's own
+    // envelope or LFO on a later screen of a page, keyed section + 256 * screen)
     for (int sec = 0; sec < sections; sec++)
+    for (int scr = 0, scrs = screensOf(meta, sec); scr < scrs; scr++)
     {
+        const int key = scr == 0 ? sec : sec + 256 * scr;
+        {
+            polysynth::EditorPage probe;
+            if (scr > 0 && !pluginPage(key, probe))
+                continue;
+        }
         lower(meta.layoutFlat.sections[sec].name.c_str(), secName, sizeof(secName));
         const int count = sectionItems(meta, sec, items, kMaxItems);
         int16_t partId[6] = { -1, -1, -1, -1, -1, -1 };
@@ -937,7 +979,7 @@ void buildMod(SynthVisualMod& m, const polysynth::Patch& patch)
         const int params = static_cast<int>(meta.params.size());
         const auto bound = [&](int id) { return id >= 0 && id < params ? id : -1; };
         polysynth::EditorPage ep;
-        const bool page = pluginPage(sec, ep);
+        const bool page = pluginPage(key, ep);
         bool pageEnv = false, pageLfo = false;
         if (page && ep.widget == 1)
         {
@@ -963,7 +1005,7 @@ void buildMod(SynthVisualMod& m, const polysynth::Patch& patch)
         {
             auto& e = m.env[m.envs++];
             e = {};
-            e.section = sec;
+            e.section = key;
             polystrncpy(e.name, secName, sizeof(e.name));
             e.drum = drumOfName(meta.layoutFlat.sections[sec].name.c_str());
             memcpy(e.partId, partId, sizeof(partId));
@@ -994,7 +1036,7 @@ void buildMod(SynthVisualMod& m, const polysynth::Patch& patch)
             e.linear = pageEnv && (ep.flags & 1) != 0;
             for (int o = 0; o < oldEnvs; o++)
             {
-                if (oldEnv[o].section == sec)
+                if (oldEnv[o].section == key)
                 {
                     e.stage = oldEnv[o].stage;
                     e.t = oldEnv[o].t;
@@ -1012,7 +1054,7 @@ void buildMod(SynthVisualMod& m, const polysynth::Patch& patch)
         {
             auto& l = m.lfo[m.lfos++];
             l = {};
-            l.section = sec;
+            l.section = key;
             polystrncpy(l.name, secName, sizeof(l.name));
             l.rateId = static_cast<int16_t>(rate);
             l.depthId = static_cast<int16_t>(depth);
@@ -1030,7 +1072,7 @@ void buildMod(SynthVisualMod& m, const polysynth::Patch& patch)
             l.retrigger = retrig >= 0 && !has(text, "free") && !has(text, "off");
             for (int o = 0; o < oldLfos; o++)
             {
-                if (oldLfo[o].section == sec)
+                if (oldLfo[o].section == key)
                 {
                     l.phase = oldLfo[o].phase;
                     l.cycle = oldLfo[o].cycle;
@@ -1564,6 +1606,7 @@ static void functVisualLeft();
 static void functVisualRight();
 static void functVisualDelete();
 static void functVisualInsert();
+static void functVisualCopy(uint8_t state);
 static void functVisualMiniMiddle(uint8_t state);
 static void functVisualShift(uint8_t state);
 static void functVisualPads(uint8_t pad, uint8_t state, int16_t velo);
@@ -1730,6 +1773,7 @@ void cInstrumentEditor::setSynthVisualScreenFunct()
 
     ip->setButtonObj(interfaceButtonDelete, buttonPress, functVisualDelete);
     ip->setButtonObj(interfaceButtonInsert, buttonPress, functVisualInsert);
+    ip->setButtonObj(interfaceButtonCopy, functVisualCopy);
 
     ip->setButtonObj(interfaceButtonMiniMiddle, functVisualMiniMiddle);
     ip->setButtonObj(interfaceButtonShift, functVisualShift);
@@ -1807,6 +1851,17 @@ void cInstrumentEditor::refreshSynthVisualLabels()
             display.setControlText(label[i], "");
             display.setControlColors(label[i], t.inactiveButtonLabelsColors);
         }
+        else if (const int sw = switchParam(meta, section); sw >= 0)
+        {
+            // CE-CC 1.1.118: a switch: its name and what it is set to
+            __NOINIT(EXTERNAL_RAM) static char s_switchValue[8][24];
+            const auto& p = meta.params[sw];
+            polystrncpy(s_pageLabels[i], p.displayName.c_str(), sizeof(s_pageLabels[i]));
+            formatValue(patchRef(), p, paramValue(patchRef(), p, sw), s_switchValue[i], sizeof(s_switchValue[i]));
+            display.setControlText(label[i], s_pageLabels[i]);
+            display.setControlText2(label[i], s_switchValue[i]);
+            display.setControlColors(label[i], t.activeButtonLabelsColors);
+        }
         else
         {
             const auto& sec = meta.layoutFlat.sections[section];
@@ -1849,6 +1904,8 @@ void cInstrumentEditor::refreshSynthVisual()
     const int sections = sectionCount(meta);
     if (visualPage >= sections)
         visualPage = 0;
+    if (switchParam(meta, visualPage) >= 0 && sections > 1) // a switch is no page
+        visualPage = static_cast<uint8_t>((visualPage + 1) % sections);
 
     PageItems pg;
     buildPage(meta, visualPage, pg);
@@ -1941,7 +1998,7 @@ void cInstrumentEditor::refreshSynthVisual()
 
     // CE-CC 1.1.111: the plugin's own page, when it gives one
     polysynth::EditorPage ep;
-    if (sections > 0 && pluginPage(visualPage, ep))
+    if (sections > 0 && pluginPage(pageKey(visualPage, visualScreen), ep))
     {
         const int params = static_cast<int>(meta.params.size());
         const auto bound = [&](int id) { return id >= 0 && id < params ? id : -1; };
@@ -2112,11 +2169,12 @@ void cInstrumentEditor::refreshSynthVisual()
 
     // the live modulation of the page
     mod.pageEnv = mod.pageLfo = -1;
+    const int pkey = pageKey(visualPage, visualScreen);
     for (int i = 0; i < mod.envs; i++)
-        if (mod.env[i].section == visualPage)
+        if (mod.env[i].section == pkey)
             mod.pageEnv = i;
     for (int i = 0; i < mod.lfos; i++)
-        if (mod.lfo[i].section == visualPage)
+        if (mod.lfo[i].section == pkey)
             mod.pageLfo = i;
     mod.pageCutoff = v.widget == strSynthVisual::kWidgetFilter ? cutoff : -1;
     applyLive(mod, patch); // the model was built again: the engine's last report over it
@@ -2218,7 +2276,7 @@ bool cInstrumentEditor::synthVisualTakeDrawing()
     strSynthVisual& v = *visualData;
     auto& m = visualState->mod;
     const int selected = visualRow < kRows ? m.rowParam[visualRow] : -1;
-    const int n = getSynth()->drawEditor(partIdx(), visualPage, selected, strSynthVisual::kDrawW, strSynthVisual::kDrawH,
+    const int n = getSynth()->drawEditor(partIdx(), pageKey(visualPage, visualScreen), selected, strSynthVisual::kDrawW, strSynthVisual::kDrawH,
                                          reinterpret_cast<polysynth::DrawCmd*>(visualDrawBuf), strSynthVisual::kDrawMax);
     v.draw = visualDrawBuf;
     v.drawCount = static_cast<uint16_t>(std::clamp(n, 0, static_cast<int>(strSynthVisual::kDrawMax)));
@@ -2452,6 +2510,8 @@ void cInstrumentEditor::synthVisualChangePage(int dir)
     if (sections == 0)
         return;
     visualPage = static_cast<uint8_t>((visualPage + dir + sections) % sections);
+    if (switchParam(patchRef().getMetadata(), visualPage) >= 0 && sections > 1) // CE-CC 1.1.118
+        visualPage = static_cast<uint8_t>((visualPage + dir + sections) % sections);
     visualScreen = 0;
     visualRow = 0;
     refreshSynthVisualLabels();
@@ -2490,6 +2550,25 @@ void cInstrumentEditor::synthVisualPageButton(uint8_t button)
         section = first + button;
         if (section >= sections)
             return;
+    }
+
+    if (const int sw = switchParam(meta, section); sw >= 0)
+    {
+        // CE-CC 1.1.118: a switch flips (the layout is built again: meta is not used after)
+        const auto& p = meta.params[sw];
+        const int lo = static_cast<int>(p.minValue), hi = static_cast<int>(p.maxValue);
+        int next = static_cast<int>(std::lround(paramValue(patchRef(), p, sw))) + 1;
+        if (next > hi)
+            next = lo;
+        setParam(patchRef(), sw, static_cast<float>(next));
+        getSynth()->setPatchDirty(partIdx());
+        visualRow = 0;
+        if (visualState)
+            visualState->lastParam = -1;
+        refreshSynthVisualLabels();
+        refreshSynthVisual();
+        display.synchronizeRefresh();
+        return;
     }
 
     if (section == visualPage)
@@ -2897,6 +2976,14 @@ static void functVisualDelete()
         VE->synthVisualDefault();
 }
 
+// CE-CC 1.1.118: Copy copies the set shown (A or B: the switch's), Shift + Copy pastes it
+static void functVisualCopy(uint8_t state)
+{
+    if (state != buttonPress || VE->keyboardManager.getState())
+        return;
+    VE->synthVisualCopyPaste(VE->buttons->isButtonPressed(interfaceButtonShift));
+}
+
 static void functVisualInsert()
 {
     VE->synthVisualInsert();
@@ -2979,6 +3066,114 @@ static void functVisualInitCancel()
     mtPopups.hideInfoPopup();
     VE->showSynthPatchEditorScreen();
     VE->setSynthPatchEditorScreenFunct();
+}
+
+//==============================================================================================
+// CE-CC 1.1.118: copy and paste a set. A synth that keeps its sound twice (MORPH's A and B)
+// names the settings "Cutoff A", "Cutoff B" and has a switch for the set shown; Copy keeps the
+// shown set's values, Shift + Copy writes them into the set shown, setting by name. The
+// clipboard outlives the editor, so a set can go to another part with the same synth.
+
+namespace
+{
+struct SetClipboard
+{
+    static constexpr uint32_t kMagic = 0x53455443; // "SETC"
+    static constexpr int kMax = 96;
+    uint32_t magic;
+    int32_t typeId;
+    uint8_t count;
+    char set[8];
+    int16_t id[kMax];
+    float value[kMax];
+};
+__NOINIT(EXTERNAL_RAM) SetClipboard s_setClip;
+
+// a name's set suffix (" A"): true and the base's length when it ends so
+bool endsWithSet(const std::string& name, const char* set, size_t& baseLen)
+{
+    const size_t sl = strlen(set);
+    if (sl == 0 || name.size() < sl + 2 || name[name.size() - sl - 1] != ' ' ||
+        name.compare(name.size() - sl, sl, set) != 0)
+        return false;
+    baseLen = name.size() - sl - 1;
+    return true;
+}
+} // namespace
+
+void cInstrumentEditor::synthVisualCopyPaste(bool paste)
+{
+    if (visualMacroMode || !onSynth())
+        return;
+    auto& patch = patchRef();
+    const auto& meta = patch.getMetadata();
+    const int sw = firstSwitch(meta);
+    if (sw < 0)
+    {
+        mtPopups.show(0, "Copy", "This synth has no A and B to copy");
+        return;
+    }
+    char set[8];
+    formatValue(patch, meta.params[sw], paramValue(patch, meta.params[sw], sw), set, sizeof(set));
+    const int params = static_cast<int>(meta.params.size());
+    __NOINIT(EXTERNAL_RAM) static char s_msg[40];
+
+    if (!paste)
+    {
+        s_setClip.count = 0;
+        for (int id = 0; id < params && s_setClip.count < SetClipboard::kMax; id++)
+        {
+            size_t baseLen = 0;
+            if (!endsWithSet(meta.params[id].displayName, set, baseLen))
+                continue;
+            s_setClip.id[s_setClip.count] = static_cast<int16_t>(id);
+            s_setClip.value[s_setClip.count] = paramValue(patch, meta.params[id], id);
+            s_setClip.count++;
+        }
+        s_setClip.magic = SetClipboard::kMagic;
+        s_setClip.typeId = meta.instrumentTypeId;
+        polystrncpy(s_setClip.set, set, sizeof(s_setClip.set));
+        snprintf(s_msg, sizeof(s_msg), "%s copied", set);
+        mtPopups.show(0, s_msg);
+        return;
+    }
+
+    if (s_setClip.magic != SetClipboard::kMagic || s_setClip.count == 0 || s_setClip.typeId != meta.instrumentTypeId)
+    {
+        mtPopups.show(0, "Paste", "Copy a set of this synth first");
+        return;
+    }
+    // each copied setting into the one of the same name in the set shown
+    int done = 0;
+    DISABLE_AUDIO_INTERRUPTS();
+    patch.startBatchUpdate();
+    for (int i = 0; i < s_setClip.count; i++)
+    {
+        const int from = s_setClip.id[i];
+        size_t baseLen = 0;
+        if (from < 0 || from >= params || !endsWithSet(meta.params[from].displayName, s_setClip.set, baseLen))
+            continue;
+        const std::string target = meta.params[from].displayName.substr(0, baseLen) + " " + set;
+        for (int id = 0; id < params; id++)
+        {
+            if (meta.params[id].displayName == target)
+            {
+                patch.setParamValue(id, s_setClip.value[i], polysynth::Patch::ParamChangeSource::kKnob);
+                done++;
+                break;
+            }
+        }
+    }
+    patch.finishBatchUpdate();
+    ENABLE_AUDIO_INTERRUPTS();
+    getSynth()->setPatchDirty(partIdx());
+    if (strcmp(s_setClip.set, set) == 0)
+        snprintf(s_msg, sizeof(s_msg), "%s pasted back", set);
+    else
+        snprintf(s_msg, sizeof(s_msg), "%s pasted into %s", s_setClip.set, set);
+    mtPopups.show(0, done > 0 ? s_msg : "Nothing to paste");
+    refreshSynthVisual();
+    display.synchronizeRefresh();
 }
 
 //==============================================================================================

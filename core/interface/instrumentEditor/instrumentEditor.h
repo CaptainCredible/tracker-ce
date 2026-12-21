@@ -578,6 +578,7 @@ class cInstrumentEditor : public ModuleBase
     void synthVisualPageRandom();
     void synthVisualToggleLock();            // CE-CC 1.1.113
     void synthVisualRandomizeKeepingLocks(); // CE-CC 1.1.113
+    void synthVisualCopyPaste(bool paste);   // CE-CC 1.1.118: a synth's A / B set
     // CE-CC 1.1.114: the macros page (Shift + Macros)
     void refreshSynthVisualMacros();
     bool synthVisualMacroDrawing();

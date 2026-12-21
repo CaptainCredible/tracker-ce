@@ -38,7 +38,7 @@ LDFLAGS       := -nostartfiles --specs=nano.specs \
                  -Wl,--wrap=malloc -Wl,--wrap=free -Wl,--wrap=calloc \
                  -Wl,--wrap=_malloc_r -Wl,--wrap=_free_r -Wl,--wrap=_calloc_r
 
-all: $(BUILD_DIR)/CHIP.psyn $(BUILD_DIR)/OXIDE.psyn $(BUILD_DIR)/PLUCK.psyn
+all: $(BUILD_DIR)/CHIP.psyn $(BUILD_DIR)/OXIDE.psyn $(BUILD_DIR)/PLUCK.psyn $(BUILD_DIR)/MORPH.psyn
 
 $(BUILD_DIR)/CHIP.elf: $(SDK_DIR)/engines/chip.cpp $(SDK_DIR)/include/psyn/psyn_plugin.h $(SDK_DIR)/include/psyn/psyn_cpp_bridge.h $(SDK_DIR)/tools/psyn.ld
 	@mkdir -p $(BUILD_DIR)
@@ -50,6 +50,11 @@ $(BUILD_DIR)/OXIDE.elf: $(SDK_DIR)/engines/oxide.cpp $(SDK_DIR)/include/psyn/psy
 
 # CE-CC: PLUCK, a plucked string (Karplus-Strong)
 $(BUILD_DIR)/PLUCK.elf: $(SDK_DIR)/engines/pluck.cpp $(SDK_DIR)/include/psyn/psyn_plugin.h $(SDK_DIR)/include/psyn/psyn_cpp_bridge.h $(SDK_DIR)/tools/psyn.ld
+	@mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $< $(LDFLAGS) -o $@
+
+# CE-CC: MORPH, an A/B morphing poly synth
+$(BUILD_DIR)/MORPH.elf: $(SDK_DIR)/engines/morph.cpp $(SDK_DIR)/include/psyn/psyn_plugin.h $(SDK_DIR)/include/psyn/psyn_cpp_bridge.h $(SDK_DIR)/tools/psyn.ld
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $< $(LDFLAGS) -o $@
 
@@ -83,8 +88,8 @@ $(BUILD_DIR)/OXIDE.psyn: $(BUILD_DIR)/OXIDE.elf $(SDK_DIR)/tools/psyn_builder.py
 		--code-name "OXIDE" \
 		--display-name "Oxide" \
 		--patch-folder "OXIDE" \
-		--type-id-wave 0 \
-		--type-id-play-tracker 0 \
+		--type-id-wave 100 \
+		--type-id-play-tracker 100 \
 		--default-voices 4 \
 		--max-voices 8 \
 		--output-channels 2 \
@@ -101,8 +106,26 @@ $(BUILD_DIR)/PLUCK.psyn: $(BUILD_DIR)/PLUCK.elf $(SDK_DIR)/tools/psyn_builder.py
 		--code-name "PLUCK" \
 		--display-name "Pluck String" \
 		--patch-folder "PLUCK" \
-		--type-id-wave 0 \
-		--type-id-play-tracker 0 \
+		--type-id-wave 101 \
+		--type-id-play-tracker 101 \
+		--default-voices 6 \
+		--max-voices 8 \
+		--output-channels 2 \
+		--renders-aux 0 \
+		--has-sample-slots 0 \
+		--supports-idle-sleep 1 \
+		--has-voice-tick-idle 1 \
+		--has-randomize-patch 1
+
+$(BUILD_DIR)/MORPH.psyn: $(BUILD_DIR)/MORPH.elf $(SDK_DIR)/tools/psyn_builder.py
+	$(PYTHON) $(SDK_DIR)/tools/psyn_builder.py \
+		--elf $< \
+		--out $@ \
+		--code-name "MORPH" \
+		--display-name "Morph Poly" \
+		--patch-folder "MORPH" \
+		--type-id-wave 102 \
+		--type-id-play-tracker 102 \
 		--default-voices 6 \
 		--max-voices 8 \
 		--output-channels 2 \

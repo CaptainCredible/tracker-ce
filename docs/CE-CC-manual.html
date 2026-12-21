@@ -155,10 +155,10 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     <div>
       <h1>Tracker CE-CC for the Tracker Mini</h1>
       <p class="lede">Captain Credible's edition of Polyend's Tracker Community Edition. It adds sub-patterns, triplet grids, insert effects with LFOs and macros on every channel, the line in and two group buses, sidechain buses, punch-in effects you play live or from the pattern, animated effect screens, a smarter song page and direct MIDI control of the synths, and keeps your projects openable on stock CE.</p>
-      <a class="dl" href="downloads/TrackerMini_CE-CC_1.1.115b.zip" download>Download 1.1.115b <small>firmware + System folder, .zip</small></a>
+      <a class="dl" href="downloads/TrackerMini_CE-CC_1.1.118b.zip" download>Download 1.1.118b <small>firmware + System folder, .zip</small></a>
     </div>
     <div class="facts">
-      <div class="fact"><b>1.1.115b</b><span>firmware version</span></div>
+      <div class="fact"><b>1.1.116b</b><span>firmware version</span></div>
       <div class="fact"><b>Mini only</b><span>built for the Tracker Mini</span></div>
       <div class="fact"><b>CE compatible</b><span>projects open on stock CE</span></div>
     </div>
@@ -198,8 +198,8 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   <div>
     <h2>Install and compatibility</h2>
     <ol class="steps">
-      <li><a href="downloads/TrackerMini_CE-CC_1.1.115b.zip" download>Download the zip</a> and unzip it. It holds a <code>Firmware</code> and a <code>System</code> folder.</li>
-      <li>Copy <code>TrackerMini_CE-CC_1.1.115b.ptf</code> to the <code>/Firmware/</code> folder of the Mini's SD card. Keep only one <code>.ptf</code> file there.</li>
+      <li><a href="downloads/TrackerMini_CE-CC_1.1.118b.zip" download>Download the zip</a> and unzip it. It holds a <code>Firmware</code> and a <code>System</code> folder.</li>
+      <li>Copy <code>TrackerMini_CE-CC_1.1.116b.ptf</code> to the <code>/Firmware/</code> folder of the Mini's SD card. Keep only one <code>.ptf</code> file there.</li>
       <li>Copy what is inside the zip's <code>System</code> folder into <code>/System/</code> on the card, replacing files with the same names. Don't replace the whole folder: your own snapshots and files there would go. It holds the synth engines, effects and the help text for the new FX.</li>
       <li>Update the firmware the usual way for Tracker firmware. If a build ever fails to boot, the Tracker's recovery mode can flash a stable <code>.ptf</code> from the card.</li>
     </ol>
@@ -693,8 +693,8 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
       <li>A setting that an envelope or LFO moves gets a green strip above its bar, showing how far it can go, and a green line where it is now. That includes a mod matrix's routes, like PHZ's Src, Dest and Amt: route LFO 1 to Osc1 Pitch and Tune 1's bar moves with it.</li>
       <li>A page with more than one screen draws what the screen's settings are: ACD's Mod page shows its LFO on the LFO screen.</li>
       <li>The editor works this out from the patch's settings, so it's a picture of the sound, not a measurement. It follows the last note played, and a route with a source it can't place (velocity, note, a mod wheel) shows nothing.</li>
-      <li><b>CHIP, OXIDE and PLUCK</b> tell the editor what they're doing (new in 1.1.115b), so on these the marks are the synth's own values, not a guess: the envelopes' levels, the cutoff as the envelope and drift move it, CHIP's pulse width as the PWM sweeps, PLUCK's Bright after velocity and its pitch as it glides and wobbles. A setting moved by something the editor can't see, like velocity, shows too. These three also give their own help line for each setting. Other synths work as before.</li>
-      <li>A synth can also choose its pages' drawings and draw its own (new in 1.1.115b). <b>PLUCK</b>: the String page shows the string ringing between its bridges, with what plucks it (pick, finger, mallet or bow) at the Position; the Tone page shows the body's resonances over frequency, with the note playing (and the doubled string) against them; the Pitch page shows the vibrato as an LFO. <b>OXIDE</b>: the Shaper page shows the drive curve, brighter at the drive the last note had with Vel &gt; Drive, the curve without velocity dimmed.</li>
+      <li><b>CHIP, OXIDE and PLUCK</b> tell the editor what they're doing (new in 1.1.110b), so on these the marks are the synth's own values, not a guess: the envelopes' levels, the cutoff as the envelope and drift move it, CHIP's pulse width as the PWM sweeps, PLUCK's Bright after velocity and its pitch as it glides and wobbles. A setting moved by something the editor can't see, like velocity, shows too. These three also give their own help line for each setting. Other synths work as before.</li>
+      <li>A synth can also choose its pages' drawings and draw its own (new in 1.1.112b). <b>PLUCK</b>: the String page shows the string ringing between its bridges, with what plucks it (pick, finger, mallet or bow) at the Position; the Tone page shows the body's resonances over frequency, with the note playing (and the doubled string) against them; the Pitch page shows the vibrato as an LFO. <b>OXIDE</b>: the Shaper page shows the drive curve, brighter at the drive the last note had with Vel &gt; Drive, the curve without velocity dimmed.</li>
     </ul>
   </div>
   <div>
@@ -737,6 +737,27 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     </ul>
     <p>Pluck String is a synth plugin, <b>PLUCK.psyn</b> in <b>System/Synths</b>. It works on any firmware that loads synth plugins (Tracker+ and Tracker Mini).</p>
     <figure class="shot"><img src="img/pages/pluck.png" alt="Pluck String in the synth patch editor, String page: Exciter, Bright, Position, Decay, Damping, Stretch" loading="lazy" onerror="this.closest('figure').remove()"><figcaption>Pluck String's String page.</figcaption></figure>
+  </div>
+</div></section>
+<section id="morph"><div class="wrap cols">
+  <div>
+    <h2>Morph Poly synth</h2>
+    <p><b>Morph Poly</b> (MORPH, new in 1.1.116b) is a two-oscillator poly synth whose sound is held twice, as <b>A</b> and <b>B</b>, and played anywhere between the two. Every sound setting has an A and a B: the oscillators, the mix, the filter, both envelopes and the LFOs. <b>Morph</b> sets where the sound sits between them. Settings blend smoothly: oscillator shape slides from triangle to saw to square to a narrow pulse, the filter from low pass to band pass to high pass, and times and frequencies blend on a log scale.</p>
+    <ul class="plain">
+      <li>The leftmost button, <b>Edit</b>, flips the pages between set A and set B (new in 1.1.118b). <kbd>Copy</kbd> copies the set shown ("A copied"); <kbd>Shift</kbd> + <kbd>Copy</kbd> pastes it into the set shown, so Copy on A, Edit to B, Shift + Copy makes B the same as A. The copied set also pastes into another part playing Morph Poly.</li>
+      <li><b>Morph</b> page: <b>Morph</b> (macro 1 by default), <b>Vel &gt; Morph</b> (harder notes move towards B, or A when negative) and <b>LFO2 &gt; Morph</b> (LFO 2 moves each voice between A and B on its own).</li>
+      <li>The drawing shows Morph's setting, the voice playing now as a dot, the blended wave and the blended filter curve.</li>
+    </ul>
+  </div>
+  <div>
+    <h3 style="margin-top:0">The A and B pages</h3>
+    <ul class="plain">
+      <li><b>Osc:</b> Osc1 Shape, Osc2 Shape, Osc2 Pitch and Osc2 Detune. <b>Mix:</b> Osc Mix, Sub (a square an octave below oscillator 1), Noise, Drive and Level.</li>
+      <li><b>Filter:</b> Cutoff, Resonance, Filter Type, Env Amount (up or down) and Key Track. <b>Env</b>: the filter envelope, and pressed again the amp envelope (attack, decay, sustain, release).</li>
+      <li><b>LFO:</b> LFO 1's rate and depth to pitch and cutoff, LFO 2's rate and depth to both oscillators' shapes. Each voice has its own LFOs. Their waves (sine, triangle, square, saw, random, meander) and <b>LFO Sync</b> (free, or restart with each note) are on the <b>Global</b> page, with Tune, Fine, Glide and Volume.</li>
+      <li>While a note plays, the green marks on the A or B page show each setting as blended now.</li>
+    </ul>
+    <p>Morph Poly is a synth plugin, <b>MORPH.psyn</b> in <b>System/Synths</b>. It works on any firmware that loads synth plugins (Tracker+ and Tracker Mini).</p>
   </div>
 </div></section>
 
@@ -794,7 +815,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   </div>
 </div></section>
 
-<footer><div class="wrap">Tracker CE-CC 1.1.115b manual. The song screen above is a drawing, with example patterns; the animations are rendered from the firmware's own drawing code.</div></footer>
+<footer><div class="wrap">Tracker CE-CC 1.1.116b manual. The song screen above is a drawing, with example patterns; the animations are rendered from the firmware's own drawing code.</div></footer>
 
 <script>
 {
@@ -1009,7 +1030,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   const bw = 56, sp = 4, bh = 23, x0 = 5, y0 = 64;
   let out = `<rect width="800" height="480" fill="#0a0a0a"/>`;
   out += `<rect width="800" height="26" fill="#161718"/><text x="12" y="18" fill="#f2f2f2" font-size="15" font-family="Barlow,sans-serif" font-weight="600">Song</text>`;
-  out += `<text x="788" y="18" fill="#9a9da1" font-size="13" text-anchor="end" font-family="Barlow,sans-serif">CE-CC 1.1.115b</text>`;
+  out += `<text x="788" y="18" fill="#9a9da1" font-size="13" text-anchor="end" font-family="Barlow,sans-serif">CE-CC 1.1.116b</text>`;
   for (let t = 0; t < 8; t++) out += `<text x="${x0 + t * (bw + sp) + bw / 2}" y="52" fill="#9a9da1" font-size="13" text-anchor="middle" font-family="Barlow,sans-serif">Track ${t + 1}</text>`;
   playlist.forEach((p, r) => {
     const y = y0 + r * (bh + sp);
