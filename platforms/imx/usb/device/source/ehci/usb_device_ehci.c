@@ -17,6 +17,7 @@
 #include "usb_device_ehci.h"
 #include "composite.h"
 #include "UsbDebugLog.h"
+#include <string.h> /* CE-CC: memset */
 extern usb_composite_state_t g_UsbState;
 #if (defined(USB_DEVICE_CONFIG_LOW_POWER_MODE) && (USB_DEVICE_CONFIG_LOW_POWER_MODE > 0U))
 #include "usb_phy.h"
@@ -71,8 +72,11 @@ static usb_status_t USB_DeviceEhciTransfer(usb_device_ehci_state_struct_t* ehciS
  ******************************************************************************/
 
 /* Apply for QH buffer, 2048-byte alignment */
+/* CE-CC 1.1.106: first in DTCM (.uninit_RESERVED at 0x20000000, already on a 2048 boundary), so the
+   main .bss block no longer has to start on one (that skipped up to 2 KB). DTCM is uncached, as the
+   controller needs. That slot is not zeroed at boot: USB_DeviceEhciInit clears it. */
 USB_RAM_ADDRESS_ALIGNMENT(2048)
-USB_CONTROLLER_DATA static uint8_t
+__attribute__((section(".bss.$RESERVED.usbqh"))) static uint8_t
   qh_buffer[(USB_DEVICE_CONFIG_EHCI - 1) * 2048 +
             2 * USB_DEVICE_CONFIG_ENDPOINTS * 2 * sizeof(usb_device_ehci_qh_struct_t)];
 
@@ -1405,6 +1409,7 @@ usb_status_t USB_DeviceEhciInit(uint8_t controllerId,
     ehciState->dtd = s_UsbDeviceEhciDtd[intanceIndex];
     temp = (void*)&qh_buffer[intanceIndex * 2048U];
     ehciState->qh = (usb_device_ehci_qh_struct_t*)temp;
+    (void)memset(qh_buffer, 0, sizeof(qh_buffer)); /* CE-CC: as the zeroed .bss it used to be in */
 
     ehciState->controllerId = controllerId;
 

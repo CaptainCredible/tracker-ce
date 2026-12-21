@@ -159,6 +159,7 @@ typedef enum enControlId
     controlIdInsertsOverview,
     controlIdAnimView, // CE-CC
     controlIdSourceIcons, // CE-CC: the mixer's line in / mic switch
+    controlIdSynthVisual, // CE-CC: the visual synth patch editor
 
     /*
      *

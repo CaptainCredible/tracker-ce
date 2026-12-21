@@ -43,6 +43,37 @@ InstrumentImpl::~InstrumentImpl()
     }
 }
 
+// CE-CC: the editor's waveform drawing
+bool InstrumentImpl::renderGraph(std::span<float> points)
+{
+    // the voice that started last among those still sounding, else the first
+    Voice* pick = nullptr;
+    for (auto& v : voices)
+    {
+        if (v.voice && v.voice->isActive() && (pick == nullptr || v.ticksSinceNoteOn < pick->ticksSinceNoteOn))
+            pick = &v;
+    }
+    if (pick == nullptr)
+    {
+        if (voices.empty() || !voices[0].voice)
+            return false;
+        pick = &voices[0];
+    }
+    pick->voice->renderGraph(points);
+    return true;
+}
+
+// CE-CC: the editor's modulation display
+bool InstrumentImpl::getNoteActivity(uint32_t& noteOns, bool& held, uint8_t& lastNote) const
+{
+    noteOns = noteOnCount;
+    lastNote = lastNoteOn;
+    held = false;
+    for (const auto& v : voices)
+        held = held || !v.noteSourceIds.empty();
+    return true;
+}
+
 int InstrumentImpl::getVoiceCount() const
 {
     return static_cast<int>(voices.size());
@@ -566,6 +597,8 @@ void InstrumentImpl::handleNoteOn(const MidiEvent& event, int sourceId)
     }
     noteSourceIds.push_back(sourceId);
     voice.ticksSinceNoteOn = 0;
+    noteOnCount++;
+    lastNoteOn = event.data.note.note;
 
     for (auto& voice : voices)
     {

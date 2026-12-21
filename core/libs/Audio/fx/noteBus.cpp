@@ -1,5 +1,7 @@
 #include "noteBus.h"
 
+#include <cr_section_macros.h>
+
 #include <cmath>
 
 namespace notebus
@@ -15,7 +17,8 @@ struct Held
     volatile uint8_t note;
     volatile uint32_t order;
 };
-Held held[kChannels][kHeldMax];
+// CE-CC 1.1.106: in the on-chip RAM (zeroed at boot like DTCM, cached), to leave DTCM room
+__BSS(SRAM_OC) Held held[kChannels][kHeldMax];
 volatile uint32_t pressCount;
 
 float hzOf(int note)

@@ -943,3 +943,37 @@ per 40 ms) all start on the full splash and the rainbow grows from zero as the b
   step (a hit within 1.5/48 before a step snaps onto it: micromove only delays) and micromove v with map(v+1,0,100,1,48) ticks (48 a step). Beat Slice: note 24 + i;
   Slice: note 60 + Slice fx (a free fx slot, else the second). Selection steps emptied first; one
   step selected = to the pattern end.
+
+## Visual synth editor, stage 1 (1.1.99)
+
+- `core/interface/instrumentEditor/SynthVisualEditor.cpp` + `core/libs/NewDisplay/synthVisual.cpp`
+  (`cSynthVisual`, one control for the whole screen, created last in `gInstrEdit.cpp`).
+- Same mode as the classic editor (`mtInstEditModeSynthPatchEdit`); `visualPatchEdit` routes
+  `showSynthPatchEditorScreen` / `setSynthPatchEditorScreenFunct`. Set at Edit Patch from
+  `mtConfig.common.synthEditorClassic` (appended to common; 0 = visual).
+- Pages = `layoutFlat` sections, 4 settings a screen; drawing picked by section/param names
+  (envelope, filter, LFO, `voice_render_graph` waveform, else bars). Waveform route:
+  `Instrument::renderGraph` (new virtual, last) -> `InstrumentImpl` -> `Synth::renderGraph`.
+- State (`SynthVisualState`: saved-patch baseline, undo ring, compare stash) is heap, freed in
+  `cleanPatchEditorResources` (so a file browser trip resets it); it is tied to the synth part.
+- Shift+Macros opens the classic editor on the first macro (`visualMacrosOpen`); its Back returns.
+- Stage 2 (plugin-declared pages/help/drawings) and stage 3 (Lock, animation) still to do.
+
+## Live modulation in the visual synth editor, debug readout, Inserts CPU view (1.1.101)
+
+- Modulation is worked out on the UI side (SynthVisualEditor.cpp, `SynthVisualMod`): `buildMod` reads every
+  section on each `refreshSynthVisual`, finds envelopes (same name rules as the drawing), LFOs (section named
+  lfo/vib with a rate), and routes: Src N / Dest N / Amt N matrices, a filter section's Env/LFO amounts, an LFO's
+  own Dest enum. Times and rates come from the formatted value text ("120 ms", "2 Hz", "1/4"), else from the
+  edit curve. Destinations are matched by words with synonyms (pitch~tune, shape~timbre) and the number.
+- Notes: `Instrument::getNoteActivity(noteOns, held)` (InstrumentImpl counts note-ons; held = any voice with
+  note sources). `synthVisualTick` polls it every 40 ms, runs one envelope per envelope (last note) and the
+  LFOs, and refreshes the control only while something moves.
+- `strSynthVisual::lfoCycles/lfoShapeValue` are shared by the drawing and the sim so the dot sits on the curve.
+- Config: `mtConfig.common.synthEditorDebug` (readout: sim/ui/draw us, control bytes = its `ramSize`, fps)
+  and `insertsCpuView`.
+- CPU view: `core/libs/Audio/cpuMeter.*`. `AudioStream` has a `cpuTag` (insert ChannelId, 0xFF none, 0xFE
+  self-timed); `update_all` times each object only while `cpumeter::enabled` (set by the Inserts page when
+  the overview shows with the option on, cleared in `hideInsertsControls`). Slots are timed in
+  `insertfx::processChannel`/`runSlot`; synth parts inside `PolySynth::update` (it is self-timed). Untagged
+  objects (mixers, reverb, delay, output) are shown with Master.

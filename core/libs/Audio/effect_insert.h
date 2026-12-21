@@ -19,6 +19,7 @@ class AudioEffectInsert : public AudioStream
     void attach(insertfx::ChannelId id)
     {
         channelId = id;
+        setCpuTag(static_cast<uint8_t>(id)); // CE-CC 1.1.101: the Inserts page's CPU view
     }
 
     // A mono voice feeds its sound on input 0 only (the right input is dropped). It stays mono

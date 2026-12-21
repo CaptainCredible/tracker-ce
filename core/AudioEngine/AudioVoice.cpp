@@ -30,6 +30,21 @@ AUDIO_CORE_RAM void AudioStereoMirror::update()
     }
 }
 
+void AudioVoice::setCpuTag(uint8_t tag)
+{
+    for (int c = 0; c < VoiceChannels::kChannelsCount; c++)
+    {
+        memoryPlayer[c].setCpuTag(tag);
+        bitDepth[c].setCpuTag(tag);
+        filter[c].setCpuTag(tag);
+        amplifier[c].setCpuTag(tag);
+        panningAmplifier[c].setCpuTag(tag);
+        rms[c].setCpuTag(tag);
+    }
+    insert.setCpuTag(tag);
+    stereoMirror.setCpuTag(tag);
+}
+
 AudioVoice::AudioVoice()
 {
     stereoMirror.followInsert(&insert);

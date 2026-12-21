@@ -161,6 +161,9 @@ class AudioStream
     static bool renderMode;
     static void update_all(void);
     static void setUsbAudio(UsbAudio* usbAudio) { AudioStream::usbAudio = usbAudio; }
+    // CE-CC 1.1.101: the insert channel this object works for, for the Inserts page's CPU view
+    // (cpuMeter.h); left alone, it counts with the mixer and output
+    void setCpuTag(uint8_t tag) { cpuTag = tag; }
 
   protected:
     static UsbAudio* usbAudio;
@@ -185,6 +188,7 @@ class AudioStream
     virtual void update(void) = 0;
     static AudioStream* first_update; // for update_all
     AudioStream* next_update;         // for update_all
+    uint8_t cpuTag = 0xFF;            // CE-CC: cpumeter::kNoTag
     static audio_block_t* memory_pool;
     static uint32_t memory_pool_available_mask[];
     static uint16_t memory_pool_first_mask;

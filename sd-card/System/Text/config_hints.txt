@@ -124,5 +124,11 @@ next pattern boundary,
 or switches immediately
 when stopped.
 
+[synthEditor]
+What Edit Patch shows on a synth: Visual has a page per section with four settings and a drawing; Classic is the original list.
+
+[synthEditorDebug]
+On: the visual synth editor shows its own timing in the top right: sim (working out the modulation), ui (filling the screen), draw (building the picture), the picture's size and frames per second.
+
 [confirmFileDelete]
 Controls confirmation prompts in the File Manager: Confirm all (Copy, Move, Delete), Confirm delete (Delete only), or Never ask (skip confirmations; collisions and protected folders still guarded).

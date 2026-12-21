@@ -29,6 +29,7 @@ class SynthVoice
     void init(Synth* synth);
     PolySynth* getPolySynth();
     AudioAmplifier* getPanningAmplifier(int synthIdx, Channels channel);
+    void setCpuTags(); // CE-CC 1.1.101: the Inserts page's CPU view
 
   private:
     AudioAmplifier panningAmplifier[kSynthParts][Channels::kChannelsCount];

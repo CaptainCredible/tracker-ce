@@ -155,10 +155,10 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     <div>
       <h1>Tracker CE-CC for the Tracker Mini</h1>
       <p class="lede">Captain Credible's edition of Polyend's Tracker Community Edition. It adds sub-patterns, triplet grids, insert effects with LFOs and macros on every channel, the line in and two group buses, sidechain buses, punch-in effects you play live or from the pattern, animated effect screens, a smarter song page and direct MIDI control of the synths, and keeps your projects openable on stock CE.</p>
-      <a class="dl" href="downloads/TrackerMini_CE-CC_1.1.98b.zip" download>Download 1.1.98b <small>firmware + System folder, .zip</small></a>
+      <a class="dl" href="downloads/TrackerMini_CE-CC_1.1.107b.zip" download>Download 1.1.107b <small>firmware + System folder, .zip</small></a>
     </div>
     <div class="facts">
-      <div class="fact"><b>1.1.98b</b><span>firmware version</span></div>
+      <div class="fact"><b>1.1.107b</b><span>firmware version</span></div>
       <div class="fact"><b>Mini only</b><span>built for the Tracker Mini</span></div>
       <div class="fact"><b>CE compatible</b><span>projects open on stock CE</span></div>
     </div>
@@ -183,6 +183,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
     <li><kbd>Shift</kbd> + <b>centre</b> in the pattern editor jumps from a note to its instrument, and from a Q FX to its <a href="#subpatterns">sub-pattern</a>.</li>
     <li><a href="#slices"><b>Sample fades and crossfades</b></a>, slices fitted to the tempo, and <b>BPM Repitch</b> and <b>BPM Stretch</b> in the sample editor.</li>
     <li><a href="#freeze"><b>Freeze Inst and Freeze Track</b></a>: a selection rendered into a new instrument, as one shot or beat slices, in place of its notes.</li>
+    <li><a href="#synthedit"><b>A visual synth editor:</b></a> a page per section, four settings and a drawing.</li>
     <li><a href="#pluck"><b>Pluck String</b></a>, a plucked string synth.</li>
     <li><a href="#midi"><b>Direct MIDI control</b></a> of the three synths on channels 10–12.</li>
     <li><a href="#install"><b>Projects stay compatible</b></a> with stock CE.</li>
@@ -190,15 +191,15 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
 </div></section>
 
 <nav class="nav" aria-label="Sections"><div class="scroll">
-  <a href="#install">Install</a><a href="#subpatterns">Sub-patterns</a><a href="#triplets">Triplet grid</a><a href="#inserts">Insert effects</a><a href="#lfo">LFO</a><a href="#macros">Macros</a><a href="#groups">Groups</a><a href="#sidechain">Sidechain</a><a href="#punch">Punch-in effects</a><a href="#animations">Animations</a><a href="#linein">Line in</a><a href="#song">Song page</a><a href="#slices">Slices and tempo</a><a href="#freeze">Freeze</a><a href="#midi">Synth MIDI</a><a href="#fixes">Fixes</a><a href="#base">Tracker CE features</a><a href="#credits">Credits</a>
+  <a href="#install">Install</a><a href="#subpatterns">Sub-patterns</a><a href="#triplets">Triplet grid</a><a href="#inserts">Insert effects</a><a href="#lfo">LFO</a><a href="#macros">Macros</a><a href="#groups">Groups</a><a href="#sidechain">Sidechain</a><a href="#punch">Punch-in effects</a><a href="#animations">Animations</a><a href="#linein">Line in</a><a href="#song">Song page</a><a href="#slices">Slices and tempo</a><a href="#freeze">Freeze</a><a href="#midi">Synth MIDI</a><a href="#synthedit">Synth editor</a><a href="#fixes">Fixes</a><a href="#base">Tracker CE features</a><a href="#credits">Credits</a>
 </div></nav>
 
 <section id="install" class="band"><div class="wrap cols">
   <div>
     <h2>Install and compatibility</h2>
     <ol class="steps">
-      <li><a href="downloads/TrackerMini_CE-CC_1.1.98b.zip" download>Download the zip</a> and unzip it. It holds a <code>Firmware</code> and a <code>System</code> folder.</li>
-      <li>Copy <code>TrackerMini_CE-CC_1.1.98b.ptf</code> to the <code>/Firmware/</code> folder of the Mini's SD card. Keep only one <code>.ptf</code> file there.</li>
+      <li><a href="downloads/TrackerMini_CE-CC_1.1.107b.zip" download>Download the zip</a> and unzip it. It holds a <code>Firmware</code> and a <code>System</code> folder.</li>
+      <li>Copy <code>TrackerMini_CE-CC_1.1.107b.ptf</code> to the <code>/Firmware/</code> folder of the Mini's SD card. Keep only one <code>.ptf</code> file there.</li>
       <li>Copy what is inside the zip's <code>System</code> folder into <code>/System/</code> on the card, replacing files with the same names. Don't replace the whole folder: your own snapshots and files there would go. It holds the synth engines, effects and the help text for the new FX.</li>
       <li>Update the firmware the usual way for Tracker firmware. If a build ever fails to boot, the Tracker's recovery mode can flash a stable <code>.ptf</code> from the card.</li>
     </ol>
@@ -280,6 +281,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
       </ul>
       <h3>The overview grid</h3>
       <p>The left of the page shows every channel's slots at once, Master at the bottom and PFX2 at the top, so <kbd>+</kbd> moves up the grid. G1 and G2 sit between IN and PFX1. Each filled slot shows the effect's short name, coloured by family; a bypassed slot shows its name greyed out on an empty cell. Each row has its own input and output meters, and the orange strip on a slot's right edge shows a compressor's gain reduction.</p>
+      <p><b>CPU view.</b> Hold <kbd>Shift</kbd> and each slot shows its share of the audio time in place of its name, and the strip on the right shows the total. <kbd>Shift</kbd> + the last button (<b>CPU</b> / <b>Meters</b>) switches the rows' meters to their share of the audio time, with the number beside it (the bar is full at 25%), and back to levels; the choice is remembered. A track or synth row counts its source and its slots; Master also counts everything that isn't one channel's: the mixer, reverb, delay and output. The numbers update twice a second and are only measured while the view is on screen.</p>
       <p>The right of the page shows the selected effect's <a href="#animations">animation</a> above its parameter bars. An EQ shows its curve there instead.</p>
       <div class="fam">
         <span><i class="sw" style="background:#4FA8E8"></i>EQ</span>
@@ -669,6 +671,44 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   </table></div>
 </div></section>
 
+<section id="synthedit" class="band"><div class="wrap cols">
+  <div>
+    <h2>Visual synth editor</h2>
+    <p><b>Edit Patch</b> on a synth (or button <b>2</b> again after the Macros page) now opens a page per section of the synth: its settings down the left, four at a time, and a drawing of the page on the right. A help line at the bottom gives the selected setting's range and default.</p>
+    <ul class="plain">
+      <li>The <b>8 buttons</b> are the pages. Dots under a button show that its page has more than four settings; press the button again for the next four. Numbered settings, like a mod matrix's Src 1, Dest 1, Amt 1, get a screen for each number. A synth with more than eight pages shows <b>More</b> on the eighth button.</li>
+      <li><kbd>Left</kbd> and <kbd>Right</kbd> go to the previous and next page, <kbd>Up</kbd> and <kbd>Down</kbd> pick a setting, the encoder changes it.</li>
+      <li>Under each bar a tick shows the <b>default</b>. An <b>M</b> after the name means a macro moves the setting; the bracket under the bar shows how far, and a mark on the bar shows where the macros have it now.</li>
+      <li>A <b>gold dot</b> marks a setting that differs from the saved patch.</li>
+      <li>The drawing follows the page: an <b>envelope</b>, a <b>filter</b>'s response, an <b>LFO</b>'s shape, or, on any other page, the synth's <b>waveform</b>: its own sound as it plays (before its inserts), two cycles of the note, so an LFO or envelope on the shape shows; the last one stays when it goes quiet. A synced LFO (Sync on) runs at its Ratio. The part the selected setting changes is drawn in red.</li>
+    </ul>
+    <h3>Modulation, live</h3>
+    <p>The green marks show what the envelopes and LFOs are doing as notes play, from the pads, the centre button or the sequencer.</p>
+    <ul class="plain">
+      <li>On an <b>envelope</b> page a green dot runs along the drawing: up the attack, down the decay, waiting at the sustain while the note is held, then down the release.</li>
+      <li>On an <b>LFO</b> page a green dot rides the wave at the LFO's rate. A random (S&amp;H) LFO draws new steps each time the dot starts over; they're the editor's own, not the synth's.</li>
+      <li>On a drum page (PERC) the envelope only moves for that drum's notes.</li>
+      <li>On the <b>filter</b> page a green curve shows the response where the envelope and LFO have the cutoff now.</li>
+      <li>A setting that an envelope or LFO moves gets a green strip above its bar, showing how far it can go, and a green line where it is now. That includes a mod matrix's routes, like PHZ's Src, Dest and Amt: route LFO 1 to Osc1 Pitch and Tune 1's bar moves with it.</li>
+      <li>A page with more than one screen draws what the screen's settings are: ACD's Mod page shows its LFO on the LFO screen.</li>
+      <li>The editor works this out from the patch's settings, so it's a picture of the sound, not a measurement. It follows the last note played, and a route with a source it can't place (velocity, note, a mod wheel) shows nothing.</li>
+    </ul>
+  </div>
+  <div>
+    <h3 style="margin-top:0">Keys</h3>
+    <ul class="plain">
+      <li>The <b>centre</b> button previews a note. On a PERC drum page it plays that drum: Kick C5, Snare D5, closed hat E5, open hat F#5, Cymbal G#5, Perc A#5, Tom C6.</li>
+      <li><kbd>Delete</kbd> sets the default. <kbd>Shift</kbd> + <kbd>Delete</kbd> undoes your last changes, one setting at a time.</li>
+      <li><kbd>Insert</kbd> plays the <b>saved patch</b> (Compare); press it again, or change anything, to go back to your edit. On a sample slot, <kbd>Insert</kbd> loads a WAV and the encoder steps through the synth's samples.</li>
+      <li>Hold <kbd>Shift</kbd> and the buttons become <b>Save</b>, <b>Save As</b>, <b>Init</b>, <b>Randomize</b>, <b>Page Rnd</b>, <b>Macros</b> and <b>Back</b>. Page Rnd randomizes the settings of the page you're on, apart from level and tuning. Macros opens the classic editor on the macros; its Back comes back here.</li>
+      <li>Undo and Compare last while you stay in the editor. After Randomize, Compare plays the patch you had before it.</li>
+      <li><b>Config &gt; General &gt; Synth editor</b> set to <b>Classic</b> brings back the original Edit Patch screen.</li>
+      <li><b>Config &gt; General &gt; Synth editor debug</b> shows the editor's own timing in the bottom right: <b>sim</b> (working out the modulation), <b>ui</b> (filling the screen after a change), <b>draw</b> (building the picture), the picture's size in bytes and the frames per second.</li>
+    </ul>
+    <p>It works with every synth, including plugins from other firmwares: the pages come from each synth's own sections.</p>
+  </div>
+</div></section>
+
 <section id="pluck"><div class="wrap cols">
   <div>
     <h2>Pluck String synth</h2>
@@ -749,7 +789,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   </div>
 </div></section>
 
-<footer><div class="wrap">Tracker CE-CC 1.1.98b manual. The song screen above is a drawing, with example patterns; the animations are rendered from the firmware's own drawing code.</div></footer>
+<footer><div class="wrap">Tracker CE-CC 1.1.107b manual. The song screen above is a drawing, with example patterns; the animations are rendered from the firmware's own drawing code.</div></footer>
 
 <script>
 {
@@ -964,7 +1004,7 @@ footer{padding:28px max(5vw,16px);color:var(--dim);font-size:14px}
   const bw = 56, sp = 4, bh = 23, x0 = 5, y0 = 64;
   let out = `<rect width="800" height="480" fill="#0a0a0a"/>`;
   out += `<rect width="800" height="26" fill="#161718"/><text x="12" y="18" fill="#f2f2f2" font-size="15" font-family="Barlow,sans-serif" font-weight="600">Song</text>`;
-  out += `<text x="788" y="18" fill="#9a9da1" font-size="13" text-anchor="end" font-family="Barlow,sans-serif">CE-CC 1.1.98b</text>`;
+  out += `<text x="788" y="18" fill="#9a9da1" font-size="13" text-anchor="end" font-family="Barlow,sans-serif">CE-CC 1.1.107b</text>`;
   for (let t = 0; t < 8; t++) out += `<text x="${x0 + t * (bw + sp) + bw / 2}" y="52" fill="#9a9da1" font-size="13" text-anchor="middle" font-family="Barlow,sans-serif">Track ${t + 1}</text>`;
   playlist.forEach((p, r) => {
     const y = y0 + r * (bh + sp);

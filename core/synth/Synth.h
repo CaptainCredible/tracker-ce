@@ -96,6 +96,10 @@ class Synth
 
     // use AudioCS when modyfing the patch object
     polysynth::Patch& getPatch(int part);
+    // CE-CC: the part's waveform for the visual editor; false if there is none
+    bool renderGraph(int part, float* points, int count);
+    // CE-CC 1.1.101: notes started so far on the part (counts up) and whether one is held
+    bool getNoteActivity(int part, uint32_t& noteOns, bool& held, uint8_t& lastNote);
 
     void triggerTestNote(int part, int note, bool noteOn);
 

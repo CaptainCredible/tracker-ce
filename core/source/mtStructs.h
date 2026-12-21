@@ -1360,6 +1360,14 @@ struct strMtConfig
         // upstream 1.2 (CE): USB bus speed, 0 High-Speed, 1 Full-Speed (after the CE-CC fields here)
         uint8_t usbSpeedMode = 0;
 
+        // CE-CC 1.1.99: Edit Patch on a synth: 0 the visual editor, 1 the classic one
+        uint8_t synthEditorClassic = 0;
+
+        // CE-CC 1.1.101: the visual synth editor's timing readout (1 on), and the Inserts page's row
+        // meters showing CPU (1) instead of levels (Shift + the last button there)
+        uint8_t synthEditorDebug = 0;
+        uint8_t insertsCpuView = 0;
+
     } common;
 
     // /\ dodawac nowe wartosci do podstruktur powyżej na końcach każdej ze struktur

@@ -54,6 +54,8 @@ class InstrumentImpl final
     [[nodiscard]] int getVoiceCount() const override;
     void setVoiceCount(int voiceCount) override;
     void reset() override;
+    bool renderGraph(std::span<float> points) override;
+    bool getNoteActivity(uint32_t& noteOns, bool& held, uint8_t& lastNote) const override;
 
     void assignPatch(std::shared_ptr<Patch> patch) override;
     void connect(MidiSource& midiSource) override;
@@ -93,6 +95,8 @@ class InstrumentImpl final
     };
 
     boost::container::static_vector<Voice, kMaxInstrumentVoices> voices;
+    uint32_t noteOnCount = 0; // CE-CC: getNoteActivity
+    uint8_t lastNoteOn = 0;
     int voicesInstrumentTypeId = -1;
 
     std::array<std::array<sample_t, kAudioBufferSize>, 2> tempBuffer = {};

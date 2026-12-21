@@ -65,8 +65,15 @@ static inline int decodeSampleSlotId(int encodedId)
     return kSampleSlotIdOffset - encodedId;
 }
 
+void cInstrumentEditor::synthPatchSaveAs()
+{
+    functSynthSaveAs();
+}
+
 void cInstrumentEditor::cleanPatchEditorResources()
 {
+    cleanSynthVisualResources(); // CE-CC 1.1.99
+
     // The section grid and the parameter list are only hidden when the editor is left,
     // and a hidden control is still redrawn while it waits in the refresh queue. Both
     // skip their texts when these pointers are null.
@@ -138,6 +145,12 @@ void cInstrumentEditor::cleanPatchEditorResources()
 
 void cInstrumentEditor::setSynthPatchEditorScreenFunct()
 {
+    if (visualPatchEdit) // CE-CC 1.1.99
+    {
+        setSynthVisualScreenFunct();
+        return;
+    }
+
     ip->clearButtonsRange(interfaceButton0, interfaceButton7);
     ip->clearAllPots();
 
@@ -661,7 +674,7 @@ static void functSynthPatchEditShift(uint8_t state)
 
 void cInstrumentEditor::updateSynthPatchInitButtonLabel(bool shiftHeld)
 {
-    if (mode != mtInstEditModeSynthPatchEdit || keyboardManager.getState())
+    if (mode != mtInstEditModeSynthPatchEdit || visualPatchEdit || keyboardManager.getState())
     {
         return;
     }
@@ -709,6 +722,14 @@ static void functSynthInitCancel()
 static void functSynthBack()
 {
     sequencer.stopManualNotes();
+    if (IE->visualMacrosOpen) // CE-CC 1.1.99: back to the visual editor it was opened from
+    {
+        IE->visualMacrosOpen = false;
+        IE->visualPatchEdit = true;
+        IE->showSynthPatchEditorScreen();
+        IE->setSynthPatchEditorScreenFunct();
+        return;
+    }
     IE->cleanPatchEditorResources();
     IE->mode = mtInstEditModeSynth;
     IE->start(0);
@@ -1185,6 +1206,17 @@ void cInstrumentEditor::setSection(int sectionIdx)
 void cInstrumentEditor::showSynthPatchEditorScreen()
 {
     assert(mtProject.values.lastUsedInstrument >= SYNTH_INSTRUMENTS_START_IDX);
+
+    if (visualPatchEdit) // CE-CC 1.1.99
+    {
+        showSynthVisualScreen();
+        return;
+    }
+    if (synthVisualControl >= 0)
+    {
+        display.setControlHide(synthVisualControl);
+        display.refreshControl(synthVisualControl);
+    }
 
     showTitleBar();
 

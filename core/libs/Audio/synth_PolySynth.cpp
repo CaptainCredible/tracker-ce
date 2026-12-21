@@ -11,6 +11,9 @@
 #include "config.h"
 #include "synth_part_clip.h"
 #include "fx/insertChannels.h"
+#include "cpuMeter.h"
+#include "interruptsControl.h"
+#include <cr_section_macros.h>
 #include <span>
 //#include "Audio.h"
 //#include "dspinst.h'
@@ -52,6 +55,19 @@ AUDIO_CORE_RAM void PolySynth::update(void)
 
     for (int partIdx = 0; partIdx < kSynthParts; partIdx++)
     {
+        // CE-CC 1.1.101: the part's time (its inserts included), for the Inserts page's CPU view
+        struct PartMeter
+        {
+            uint8_t channel;
+            uint32_t start;
+            bool on;
+            ~PartMeter()
+            {
+                if (on)
+                    cpumeter::addChannel(channel, cpumeter::now() - start);
+            }
+        } partMeter{ static_cast<uint8_t>(insertfx::kSynth0 + partIdx), cpumeter::enabled ? cpumeter::now() : 0,
+                     cpumeter::enabled };
         auto& part = trackerSynth->parts[partIdx];
 
         if (part.loading.load(std::memory_order_acquire) || part.instrument->getVoiceCount() == 0)
@@ -145,6 +161,17 @@ AUDIO_CORE_RAM void PolySynth::update(void)
           { tempBufSendsCommonLeft, tempBufSendsCommonRight },
           std::span<polysynth::AudioBufferRef>(tempSendsBufArray),
           partIdx);
+
+        if (synthscope::part == partIdx) // CE-CC 1.1.104: the editor's scope
+        {
+            uint32_t at = synthscope::written;
+            for (int i = 0; i < polysynth::kAudioBufferSize; i++, at++)
+            {
+                const float v = std::clamp(tempBufSendsCommonLeft[i], -1.0f, 1.0f);
+                synthscope::ring[at % synthscope::kSize] = static_cast<int16_t>(v * 32767.0f);
+            }
+            synthscope::written = at;
+        }
 
         if (hasInserts)
         {
@@ -312,8 +339,31 @@ AUDIO_CORE_RAM void PolySynth::update(void)
     }
 }
 
+namespace synthscope
+{
+volatile int8_t part = -1;
+__NOINIT(EXTERNAL_RAM) int16_t ring[kSize]; // plain, so it may live there (no initialiser)
+volatile uint32_t written = 0;
+
+bool take(int16_t* out, int count)
+{
+    if (count > kSize)
+        return false;
+    DISABLE_AUDIO_INTERRUPTS();
+    const uint32_t end = written;
+    if (end >= static_cast<uint32_t>(count))
+    {
+        for (int i = 0; i < count; i++)
+            out[i] = ring[(end - count + i) % kSize];
+    }
+    ENABLE_AUDIO_INTERRUPTS();
+    return end >= static_cast<uint32_t>(count);
+}
+} // namespace synthscope
+
 void PolySynth::init(Synth* trackerSynth)
 {
+    setCpuTag(cpumeter::kSelfTimed); // CE-CC 1.1.101: it times its parts itself
     PolySynth::trackerSynth = trackerSynth;
     isBlocked = false;
 }

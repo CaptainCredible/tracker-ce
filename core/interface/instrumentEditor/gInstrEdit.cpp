@@ -339,6 +339,19 @@ void cInstrumentEditor::initDisplayControls()
     prop2.h = 394;
     blankSpaceCover[0] = display.createControl<cLabel>(&prop2);
     blankSpaceCover[1] = display.createControl<cLabel>(&prop2);
+
+#if GUI_HANDLE_SYNTH
+    // CE-CC 1.1.99: the visual patch editor (created last: if the control table is full, this
+    // is the one missing)
+    strControlProperties propVisual;
+    propVisual.x = 0;
+    propVisual.y = 29;
+    propVisual.w = 800;
+    propVisual.h = 394;
+    propVisual.colors = visualColors;
+    propVisual.data = nullptr;
+    synthVisualControl = display.createControl<cSynthVisual>(&propVisual);
+#endif
 }
 
 void cInstrumentEditor::showTitleBar()
@@ -366,8 +379,8 @@ void cInstrumentEditor::showTitleBar()
             break;
         case mtInstEditModeInstrSynth: label = "Instrument MIDI Mapping"; break;
 #if GUI_HANDLE_SYNTH
-        case mtInstEditModeSynth: label = "Synth Parameters 1/2"; break;
-        case mtInstEditModeSynthMacros: label = "Synth Macros 2/2"; break;
+        case mtInstEditModeSynth: label = "Synth Parameters 1/3"; break;
+        case mtInstEditModeSynthMacros: label = "Synth Macros 2/3"; break;
         case mtInstEditModeSynthPatchEdit:
         {
             int syntPartIdx = mtProject.values.lastUsedInstrument - SYNTH_INSTRUMENTS_START_IDX;

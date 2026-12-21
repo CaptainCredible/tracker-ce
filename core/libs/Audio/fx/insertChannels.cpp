@@ -1,4 +1,5 @@
 #include "insertChannels.h"
+#include "cpuMeter.h"
 #include "punch.h"
 #include "sidechain.h"
 
@@ -419,6 +420,14 @@ float gainReductionDb(ChannelId id, int slotIdx)
     return ch.state[slotIdx].gainReductionDb;
 }
 
+// CE-CC 1.1.101: a slot's time, for the Inserts page's CPU view
+static inline void meterSlot(const Channel& ch, int s, uint32_t start)
+{
+    const ptrdiff_t id = &ch - channels;
+    if (id >= 0 && id < kChannelCount)
+        cpumeter::acc.slot[id][s] += cpumeter::now() - start;
+}
+
 void processChannel(Channel& ch, float* l, float* r, uint32_t n)
 {
     if (!channelsReady)
@@ -478,6 +487,7 @@ void processChannel(Channel& ch, float* l, float* r, uint32_t n)
                 slot = &moved;
             }
         }
+        const uint32_t start = cpumeter::enabled ? cpumeter::now() : 0; // CE-CC 1.1.101
         if (slot->type == kReverb)
             runReverb(ch.state[s], *slot, l, r, n);
         else if (isPunchEngine(slot->type))
@@ -487,6 +497,8 @@ void processChannel(Channel& ch, float* l, float* r, uint32_t n)
             takeCombBank(ch.state[s], *slot);
             run(ch.state[s], *slot, l, r, n);
         }
+        if (cpumeter::enabled && slot->type != kOff)
+            meterSlot(ch, s, start);
     }
     ch.outPeak = std::max(ch.outPeak, peakOf(l, r, n));
 }
@@ -495,6 +507,7 @@ void runSlot(Channel& ch, int slotIdx, const Slot& slot, float* l, float* r, uin
 {
     if (!channelsReady || slotIdx < 0 || slotIdx >= kSlots)
         return;
+    const uint32_t start = cpumeter::enabled ? cpumeter::now() : 0; // CE-CC 1.1.101
     if (slot.type == kReverb)
         runReverb(ch.state[slotIdx], slot, l, r, n);
     else
@@ -502,6 +515,8 @@ void runSlot(Channel& ch, int slotIdx, const Slot& slot, float* l, float* r, uin
         takeCombBank(ch.state[slotIdx], slot);
         run(ch.state[slotIdx], slot, l, r, n);
     }
+    if (cpumeter::enabled && slot.type != kOff)
+        meterSlot(ch, slotIdx, start);
 }
 
 bool ready()

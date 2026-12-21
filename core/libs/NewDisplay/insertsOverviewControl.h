@@ -23,6 +23,14 @@ struct strInsertsOverview
     int8_t meter; // 0..100 down the strip on the right (gain reduction), -1: none
     uint8_t inLevel[kRows], outLevel[kRows]; // 0..100 of the row's meters
     uint8_t group[kRows]; // CE-CC 1.1.92: the group bus the row goes to (1 G1, 2 G2), 0 the mix or none
+    // CE-CC 1.1.101: the CPU view: each row's and slot's share of the audio time in tenths of a
+    // percent. cpuView: the rows' meters show it (Shift + CPU); cpuCells: the slots show it (Shift
+    // held). Either way the strip on the right is the total.
+    uint8_t cpuView;
+    uint8_t cpuCells;
+    uint16_t cpuRow[kRows];
+    uint16_t cpuCell[kRows][kCols];
+    uint16_t cpuTotal;
 };
 
 // colors: 0 background, 1 empty slot and empty meter, 2 channel name, 3 selected channel name and

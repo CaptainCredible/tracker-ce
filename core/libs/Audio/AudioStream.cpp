@@ -29,6 +29,7 @@
  */
 
 #include "AudioStream.h"
+#include "cpuMeter.h"
 #include "config.h"
 #include "mtAudioEngine.h"
 #include <mtAudioExport.h>
@@ -345,6 +346,25 @@ AUDIO_CORE_RAM void AudioStream::update_all(void)
         return;
 
     AudioStream* p;
+
+    // CE-CC 1.1.101: the Inserts page's CPU view times each object
+    if (cpumeter::enabled)
+    {
+        const uint32_t blockStart = cpumeter::now();
+        for (p = AudioStream::first_update; p; p = p->next_update)
+        {
+            if (p->active)
+            {
+                const uint32_t start = cpumeter::now();
+                p->update();
+                if (p->cpuTag != cpumeter::kSelfTimed)
+                    cpumeter::addChannel(p->cpuTag, cpumeter::now() - start);
+            }
+        }
+        cpumeter::acc.all += cpumeter::now() - blockStart;
+        cpumeter::acc.blocks++;
+        return;
+    }
 
     for (p = AudioStream::first_update; p; p = p->next_update)
     {

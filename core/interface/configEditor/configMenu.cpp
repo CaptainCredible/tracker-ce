@@ -177,6 +177,15 @@ cMenuItem melConfirmFileDelete(menuGeneral,
 const char* const lineInGateTexts[] = { "-32 dB", "-40 dB", "-50 dB", "-60 dB", "-70 dB", "Off" };
 const strItemTypeListTextWithAction setupLineInGate{ &mtConfig.common.lineInGate, std::size(lineInGateTexts), lineInGateTexts, setLineInGate };
 cMenuItem melLineInGate(menuGeneral, "Line in send gate", nullptr, menuTypeItemListTextWithAction, &setupLineInGate);
+// CE-CC 1.1.99: Edit Patch shows the visual synth editor, or the classic one
+const char* const synthEditorTexts[] = { "Visual", "Classic" };
+const strItemTypeListText setupSynthEditor{ &mtConfig.common.synthEditorClassic, std::size(synthEditorTexts), synthEditorTexts };
+cMenuItem melSynthEditor(menuGeneral, "Synth editor", synthEditorDesc, menuTypeItemListText, &setupSynthEditor);
+// CE-CC 1.1.101: the visual synth editor's timing readout (the Inserts page's CPU view is Shift + its
+// last button there)
+const char* const offOnTexts[] = { "Off", "On" };
+const strItemTypeListText setupSynthEditorDebug{ &mtConfig.common.synthEditorDebug, std::size(offOnTexts), offOnTexts };
+cMenuItem melSynthEditorDebug(menuGeneral, "Synth editor debug", synthEditorDebugDesc, menuTypeItemListText, &setupSynthEditorDebug);
 
 //==================================================================================================================================================================
 // Metroneome

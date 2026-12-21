@@ -96,6 +96,12 @@ class cMasterParams : public ModuleBase
     hControl sourceIconsControl = -1;  // CE-CC: Global Mixer 3/3's Source: minijack / mic, the one in use boxed
     uint32_t sourceIconColors[5];
     void insertsRefreshMeters(); // from update(): levels and gain reduction on the bars
+    bool insertsRefreshCpu(uint32_t now); // CE-CC 1.1.101: the CPU view's numbers (true: changed)
+    void insertsCpuMeasure();
+    void insertsShift(bool held);
+    void insertsShiftLabels(bool held);
+    void insertsToggleCpuView();
+    uint32_t lastCpuMs = 0;
     void hideInsertsControls();  // when leaving the page
 
     void rebuildLimiterSidechainList();

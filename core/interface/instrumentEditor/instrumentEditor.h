@@ -10,6 +10,9 @@
 #if GUI_HANDLE_SYNTH
 #include "Synth.h"
 #endif
+#include "synthVisualControl.h"
+
+struct SynthVisualState;
 #include <map>
 
 enum mtInstrumentEditorMode
@@ -537,6 +540,46 @@ class cInstrumentEditor : public ModuleBase
 
     void gridChangeSelection(int direction);
     void setSection(int sectionIdx);
+
+    //----------------------------------
+    // CE-CC 1.1.99: the visual patch editor (SynthVisualEditor.cpp). It is Edit Patch unless
+    // Config > General > Synth editor is Classic; it uses mtInstEditModeSynthPatchEdit too.
+    bool visualPatchEdit = false;  // Edit Patch is showing the visual editor
+    bool visualMacrosOpen = false; // the classic editor was opened from it (Shift+Macros)
+    hControl synthVisualControl = -1;
+    strSynthVisual* visualData = nullptr;
+    SynthVisualState* visualState = nullptr;
+    uint32_t visualColors[cSynthVisual::kColorsCount] = {};
+    uint8_t visualPage = 0;   // the layoutFlat section shown
+    uint8_t visualScreen = 0; // which four of its settings
+    uint8_t visualRow = 0;    // the selected one of those
+    bool visualShiftLabels = false;
+    strLabelData visualLabelData[8]; // the page buttons' screen dots
+
+    bool useVisualPatchEditor() const;
+    void showSynthVisualScreen();
+    void setSynthVisualScreenFunct();
+    void refreshSynthVisual();
+    void refreshSynthVisualLabels();
+    void cleanSynthVisualResources();
+    void resetSynthVisualLabels();
+    void synthVisualChangeValue(int16_t value);
+    void synthVisualSelectRow(int dir);
+    void synthVisualChangePage(int dir);
+    void synthVisualPageButton(uint8_t button);
+    void synthVisualShiftButton(uint8_t button);
+    void synthVisualDefault();
+    void synthVisualUndo();
+    void synthVisualCompare();
+    void synthVisualPageRandom();
+    void synthVisualOpenMacros();
+    void synthVisualTakeBaseline(); // the saved patch is what is playing now (load, save)
+    void synthVisualInsert();
+    void synthVisualTick();
+    bool synthVisualTakeWave();
+    uint32_t visualTickMs = 0;
+    int16_t visualCenterNote = -1; // the note the centre button is holding (a drum page's own)
+    void synthPatchSaveAs(); // the classic editor's Save As
 
 #endif
 };

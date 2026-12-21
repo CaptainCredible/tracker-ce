@@ -449,6 +449,8 @@ static void functSynthEditPatch()
     IE->commitPendingSynthModel();
     sequencer.stopManualNotes();
     IE->mode = mtInstEditModeSynthPatchEdit;
+    IE->visualPatchEdit = IE->useVisualPatchEditor(); // CE-CC 1.1.99
+    IE->visualMacrosOpen = false;
     IE->lightUpPadBoard();
     IE->showSynthPatchEditorScreen();
     IE->setSynthPatchEditorScreenFunct();

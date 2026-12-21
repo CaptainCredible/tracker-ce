@@ -513,6 +513,14 @@ void checkConfig()
         mtConfig.common.usbAudioMode = 0;
     if (mtConfig.common.usbSpeedMode >= 2)
         mtConfig.common.usbSpeedMode = 0;
+    if (mtConfig.common.synthEditorClassic >= 2)
+        mtConfig.common.synthEditorClassic = 0;
+    mtConfig.common.synthEditorDebug = 0;
+    mtConfig.common.insertsCpuView = 0;
+    if (mtConfig.common.synthEditorDebug >= 2)
+        mtConfig.common.synthEditorDebug = 0;
+    if (mtConfig.common.insertsCpuView >= 2)
+        mtConfig.common.insertsCpuView = 0;
 #ifdef PLATFORM_IMX
     // 28 channels need High-Speed
     if (mtConfig.common.usbSpeedMode == 1)
@@ -683,6 +691,7 @@ void resetConfig()
     mtConfig.common.lineInSource = 0;
     mtConfig.common.autoSliceSensitivity = kAutoSliceSensitivityDefault;
     mtConfig.common.usbSpeedMode = 0;
+    mtConfig.common.synthEditorClassic = 0;
 }
 
 // The LarkOS defaults: off, and when on, a worn but working deck.

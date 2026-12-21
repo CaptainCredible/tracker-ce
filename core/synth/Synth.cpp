@@ -886,6 +886,20 @@ polysynth::Patch& Synth::getPatch(int part)
     return *parts[part].patch;
 }
 
+bool Synth::renderGraph(int part, float* points, int count)
+{
+    if (part < 0 || part >= static_cast<int>(parts.size()) || parts[part].instrument == nullptr || count <= 0)
+        return false;
+    return parts[part].instrument->renderGraph(std::span<float>(points, static_cast<size_t>(count)));
+}
+
+bool Synth::getNoteActivity(int part, uint32_t& noteOns, bool& held, uint8_t& lastNote)
+{
+    if (part < 0 || part >= static_cast<int>(parts.size()) || parts[part].instrument == nullptr)
+        return false;
+    return parts[part].instrument->getNoteActivity(noteOns, held, lastNote);
+}
+
 std::string Synth::getPatchName(int part)
 {
     return parts[part].patchName;

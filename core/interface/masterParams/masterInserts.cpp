@@ -15,6 +15,8 @@
 #include "Platform.h"
 #include "eqCurveControl.h"
 #include "insertsOverviewControl.h"
+#include "mtConfig.h"
+#include "cpuMeter.h"
 #include "fx/insertChannels.h"
 #include "fx/insertFx.h"
 #include "fx/punch.h"
@@ -840,6 +842,13 @@ void cMasterParams::showInsertsScreen()
         }
         memset(overview.inLevel, 0, sizeof(overview.inLevel));
         memset(overview.outLevel, 0, sizeof(overview.outLevel));
+        // CE-CC 1.1.101: the CPU view, measured only while it shows
+        overview.cpuView = mtConfig.common.insertsCpuView != 0;
+        overview.cpuCells = 0;
+        memset(overview.cpuRow, 0, sizeof(overview.cpuRow));
+        memset(overview.cpuCell, 0, sizeof(overview.cpuCell));
+        overview.cpuTotal = 0;
+        insertsCpuMeasure();
         display.setControlColors(insertsOverviewControl, overviewColors);
         display.setControlShow(insertsOverviewControl);
     }
@@ -1113,8 +1122,11 @@ void cMasterParams::insertsRefreshMeters()
     if (insertsOverviewControl < 0)
         return;
 
-    // Every channel's levels: the audio side measures them all the time, so this only reads them.
     bool changed = false;
+    if (overview.cpuView || overview.cpuCells)
+        changed = insertsRefreshCpu(now);
+
+    // Every channel's levels: the audio side measures them all the time, so this only reads them.
     for (int row = 0; row < kPickerPositions; row++)
     {
         const uint8_t ch = channelAtPickerPos(kPickerPositions - 1 - row); // see overviewRowOfPickerPos
@@ -1125,7 +1137,7 @@ void cMasterParams::insertsRefreshMeters()
         outMeter[ch] = std::max(static_cast<float>(toBar(out)), outMeter[ch] * 0.85f);
         const uint8_t inLevel = static_cast<uint8_t>(inMeter[ch]);
         const uint8_t outLevel = static_cast<uint8_t>(outMeter[ch]);
-        if (inLevel != overview.inLevel[row] || outLevel != overview.outLevel[row])
+        if (!overview.cpuView && (inLevel != overview.inLevel[row] || outLevel != overview.outLevel[row]))
         {
             overview.inLevel[row] = inLevel;
             overview.outLevel[row] = outLevel;
@@ -1136,7 +1148,7 @@ void cMasterParams::insertsRefreshMeters()
     animPlayer::setWindowLevel(outMeter[insertsChannel] / 100.0f);
 
     const strInsertSlot slot = slotAt(insertsChannel, insertsSlot);
-    if (insertfx::isDynamics(static_cast<insertfx::Type>(slot.type)))
+    if (!overview.cpuView && insertfx::isDynamics(static_cast<insertfx::Type>(slot.type)))
     {
         const auto id = static_cast<insertfx::ChannelId>(insertsChannel);
         const float gr = insertfx::gainReductionDb(id, insertsSlot);
@@ -1153,8 +1165,96 @@ void cMasterParams::insertsRefreshMeters()
         display.refreshControl(insertsOverviewControl);
 }
 
+// CE-CC 1.1.101: the CPU view's numbers, twice a second: each row's share of the audio time (its
+// objects, its inserts included; Master also gets everything that works for no one channel: the
+// mixer, reverb, delay and output), each slot's, and the total
+// measuring on while the rows or the slots show it; the first numbers come quickly
+void cMasterParams::insertsCpuMeasure()
+{
+    const bool on = overview.cpuView || overview.cpuCells;
+    if (on && !cpumeter::enabled)
+    {
+        cpumeter::Totals discard;
+        cpumeter::take(discard);
+        lastCpuMs = platform->getTimer()->millis() - 300;
+    }
+    cpumeter::enabled = on;
+}
+
+// Shift held: the slots show their CPU share and button 8 switches the rows' meters between
+// levels and CPU (kept in the config)
+void cMasterParams::insertsShift(bool held)
+{
+    if (displayType != displayMode::inserts || insertsOverviewControl < 0)
+        return;
+    overview.cpuCells = held;
+    insertsCpuMeasure();
+    insertsShiftLabels(held);
+    display.refreshControl(insertsOverviewControl);
+    display.synchronizeRefresh();
+}
+
+void cMasterParams::insertsShiftLabels(bool held)
+{
+    if (!held)
+    {
+        showInsertsValues();
+        return;
+    }
+    const uint8_t b = kPlaces - 1;
+    display.setControlText(label[b], overview.cpuView ? "Meters" : "CPU");
+    display.setControlText2(label[b], overview.cpuView ? "show levels" : "show load");
+    display.refreshControl(label[b]);
+}
+
+void cMasterParams::insertsToggleCpuView()
+{
+    overview.cpuView = !overview.cpuView;
+    mtConfig.common.insertsCpuView = overview.cpuView;
+    saveConfigAsap();
+    insertsCpuMeasure();
+    memset(overview.inLevel, 0, sizeof(overview.inLevel));
+    memset(overview.outLevel, 0, sizeof(overview.outLevel));
+    overview.meter = -1;
+    insertsShiftLabels(ModuleBase::buttons->isButtonPressed(interfaceButtonShift));
+    display.refreshControl(insertsOverviewControl);
+    display.synchronizeRefresh();
+}
+
+bool cMasterParams::insertsRefreshCpu(uint32_t now)
+{
+    if (now - lastCpuMs < 500)
+        return false;
+    lastCpuMs = now;
+    cpumeter::Totals t;
+    cpumeter::take(t);
+    if (t.blocks == 0)
+        return false;
+    // one block's time in cycles, times the blocks: the whole
+    const uint64_t whole = static_cast<uint64_t>(t.blocks) * cpumeter::cyclesPerUs() * AUDIO_BLOCK_SAMPLES * 1000000ull / 44100ull;
+    const auto tenths = [whole](uint64_t cycles)
+    { return static_cast<uint16_t>(std::min<uint64_t>(9999, whole > 0 ? cycles * 1000 / whole : 0)); };
+    for (int row = 0; row < kPickerPositions; row++)
+    {
+        const uint8_t ch = channelAtPickerPos(kPickerPositions - 1 - row); // see overviewRowOfPickerPos
+        uint64_t slots = 0;
+        for (int s = 0; s < strInsertsOverview::kCols; s++)
+        {
+            overview.cpuCell[row][s] = tenths(t.slot[ch][s]);
+            slots += t.slot[ch][s];
+        }
+        uint64_t own = t.channel[ch];
+        if (ch == kMasterChannel)
+            own += t.channel[cpumeter::kRest];
+        overview.cpuRow[row] = tenths(std::max(own, slots));
+    }
+    overview.cpuTotal = tenths(t.all);
+    return true;
+}
+
 void cMasterParams::hideInsertsControls()
 {
+    cpumeter::enabled = false; // CE-CC 1.1.101: the CPU view measures only while it shows
     insertsPreview(false); // the centre button's release may never come here
     if (insertsOverviewControl >= 0)
     {
@@ -1638,12 +1738,25 @@ namespace
 void functInsertsButton(uint8_t button)
 {
     const uint8_t place = button - interfaceButton0;
+    // CE-CC 1.1.101: Shift + the last button: the rows' meters show levels or CPU
+    if (place == kPlaces - 1 && ModuleBase::buttons->isButtonPressed(interfaceButtonShift))
+    {
+        masterParams.insertsToggleCpuView();
+        return;
+    }
     if (place == kPlacePage)
     {
         masterParams.insertsNextPage(); // flips the page; the frame stays where it is
         return;
     }
     masterParams.insertsSelect(place);
+}
+
+// CE-CC 1.1.101: Shift held shows the CPU numbers in the slots and the CPU / Meters switch
+void functInsertsShift(uint8_t state)
+{
+    if (state == buttonPress || state == buttonRelease)
+        masterParams.insertsShift(state == buttonPress);
 }
 
 // CE-CC 1.1.59: Copy, and with Shift held, Paste
@@ -1663,6 +1776,7 @@ void setInsertsButtons()
         masterParams.ip->setButtonObj(b, buttonPress, functInsertsButton);
     }
     masterParams.ip->setButtonObj(interfaceButtonCopy, buttonPress, functInsertsCopyButton);
+    masterParams.ip->setButtonObj(interfaceButtonShift, functInsertsShift);
 }
 } // namespace
 

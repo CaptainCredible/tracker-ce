@@ -1,5 +1,7 @@
 #pragma once
 
+#include <span>
+
 #include <memory>
 
 #include "MidiEvent.h"
@@ -32,6 +34,18 @@ class Instrument : public PImpl<InstrumentImpl>
     [[nodiscard]] virtual int getVoiceCount() const = 0;
     virtual void setVoiceCount(int voiceCount) = 0;
     virtual void reset() = 0;
+
+    /**
+     * CE-CC: a snapshot of the first voice's waveform for the editor's drawing
+     * (InstrumentVoice::renderGraph). False when the instrument has no voice.
+     */
+    virtual bool renderGraph(std::span<float> /*points*/) { return false; }
+    /**
+     * CE-CC 1.1.101: for the editor's modulation display: how many notes have started (it counts
+     * up), whether a voice still holds a note, and the last note started. False when the instrument
+     * cannot tell.
+     */
+    virtual bool getNoteActivity(uint32_t& /*noteOns*/, bool& /*held*/, uint8_t& /*lastNote*/) const { return false; }
 
     virtual ~Instrument() = default;
 };

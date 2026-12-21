@@ -14,6 +14,7 @@
 #include "mtMasterEnhancer.h"
 #include "mtStructs.h"
 #include "fx/insertChannels.h"
+#include "cpuMeter.h"
 #include "fx/punch.h"
 #include "punchControl.h"
 #include "sampleRecorder/sampleRecorder.h"
@@ -204,7 +205,9 @@ void audioEngine::init(Platform* platform, [[maybe_unused]] Synth* synth)
     {
         instrumentPlayer[i].getAudioVoice()->getInsert()->attach(
           static_cast<insertfx::ChannelId>(insertfx::kTrack0 + i));
+        instrumentPlayer[i].getAudioVoice()->setCpuTag(static_cast<uint8_t>(insertfx::kTrack0 + i));
     }
+    cpumeter::setTimer(platform->getTimer()); // CE-CC 1.1.101: the Inserts page's CPU view
 
     codec = platform->getCodecAudio();
     radio = platform->getRadio();

@@ -2,6 +2,7 @@
 // drawing a whole frame of the 96 x 48 canvas. Tune them in the simulator (tools/animsim), which
 // rebuilds this file as you save it.
 
+#include <cr_section_macros.h>
 #include <cmath>
 #include <initializer_list>
 
@@ -74,7 +75,7 @@ float clamp01(float v)
 // sine of a phase in turns, from a table (cheap)
 float sn(float turns)
 {
-    static float table[256];
+    __BSS(SRAM_OC) static float table[256]; // CE-CC 1.1.106: out of DTCM
     static bool made = false;
     if (!made)
     {

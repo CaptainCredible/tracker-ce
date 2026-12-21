@@ -80,6 +80,11 @@ void cInstrumentEditor::update()
     moduleRefresh = 0;
 #if GUI_HANDLE_SYNTH
     updatePendingSynthModel();
+    if (mode == mtInstEditModeSynthPatchEdit && visualPatchEdit)
+    {
+        synthVisualTick(); // CE-CC 1.1.100: the live waveform, 1.1.101: the modulation
+        moduleRefresh = 1; // update() runs only while this is set: keep it coming
+    }
 #endif
 }
 
@@ -1076,7 +1081,11 @@ static void functSwitchMode()
     }
     else if (IE->mode == mtInstEditModeSynthMacros)
     {
-        IE->mode = mtInstEditModeSynth;
+        // CE-CC 1.1.100: on to Edit Patch, as its button does
+        IE->commitPendingSynthModel();
+        IE->mode = mtInstEditModeSynthPatchEdit;
+        IE->visualPatchEdit = IE->useVisualPatchEditor();
+        IE->visualMacrosOpen = false;
     }
     else if (IE->mode == mtInstEditModeSynthPatchEdit)
     {
@@ -2832,7 +2841,8 @@ void cInstrumentEditor::lightUpPadBoard()
     }
 #if GUI_HANDLE_SYNTH
 
-    if (mode == mtInstEditModeSynth || mode == mtInstEditModeSynthMacros)
+    if (mode == mtInstEditModeSynth || mode == mtInstEditModeSynthMacros ||
+        (mode == mtInstEditModeSynthPatchEdit && visualPatchEdit)) // CE-CC 1.1.99
     {
         if (isSynthInstrument(mtProject.values.lastUsedInstrument))
         {

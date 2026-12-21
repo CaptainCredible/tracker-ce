@@ -61,6 +61,8 @@ class AudioVoice
     envelopeGenerator* getEnvelopeGenerator(EnvelopeGeneratorType type);
     // The track's insert effects, between the filter and the amplifier. Sends tap its outputs.
     AudioEffectInsert* getInsert() { return &insert; }
+    // CE-CC 1.1.101: the Inserts page's CPU view counts this voice's work as the track's
+    void setCpuTag(uint8_t tag);
 
   private:
     AudioPlayMemory memoryPlayer[VoiceChannels::kChannelsCount];
