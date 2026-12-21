@@ -87,6 +87,7 @@ python3 tools/psyn_builder.py \
 * Pass `--supports-idle-sleep 1` (`PSYN_FLAG_SUPPORTS_IDLE_SLEEP = 0x0002`) when your voice accurately reports `isActive() == false` once silent; this enables zero-CPU idle sleep and adds the per-patch `Voice Sleep` (`On` / `Off`, default `On`) switch to the `Voice` layout.
 * Pass `--has-voice-tick-idle 1` (`PSYN_FLAG_HAS_VOICE_TICK_IDLE = 0x0004`) if your voice also implements `InstrumentVoice::tickIdle()` / `voice_tick_idle()` to advance free-running oscillator/LFO/modulation state lightly while `Voice Sleep` is `Off` and `!isActive()`.
 * Pass `--has-randomize-patch 1` (`PSYN_FLAG_HAS_RANDOMIZE_PATCH = 0x0008`) if your engine implements `VoiceClass::randomizePatch(Patch&, uint32_t)` / `randomize_patch(void* host_patch, uint32_t seed)` to support one-click patch randomization.
+* Pass `--has-live-state 1` (`PSYN_FLAG_HAS_LIVE_STATE = 0x0010`, CE-CC) if your voice overrides `getLiveValues(std::span<LiveValue>)` and/or has `static const char* paramHelp(int paramId)` (C: `voice_get_live` / `param_help`). The CE-CC visual synth editor then draws your voice's real envelope levels, LFO phases and modulated parameter values instead of working them out from the patch, and shows your help line for each parameter. `getLiveValues` is called from the UI thread while the voice may be rendering: read only. Firmware that doesn't know the flag ignores it. See `engines/pluck.cpp` for a small example.
 
 ---
 

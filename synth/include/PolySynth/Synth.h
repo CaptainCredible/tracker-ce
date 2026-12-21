@@ -118,6 +118,9 @@ class Synth
 
     virtual bool randomizePatch(int instrumentTypeId, Patch& patch, uint32_t seed) = 0;
 
+    /** CE-CC: a parameter's help line from a plugin, or nullptr. */
+    virtual const char* paramHelp(int /*instrumentTypeId*/, int /*paramId*/) { return nullptr; }
+
 #ifdef __cpp_lib_span // workaround c++17 in PlatformImx
     /**
      * Setup the synth using instruments and mixer.

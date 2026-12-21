@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PolySynth/Core.h"
+#include "PolySynth/LiveValue.h"
 #include "PolySynth/MidiEvent.h"
 #include "PolySynth/Patch.h"
 
@@ -60,6 +61,11 @@ class InstrumentVoice
     virtual bool hasTickIdle() const { return false; }
 
     virtual void renderGraph(std::span<float> points) { std::ranges::fill(points, 0); };
+
+    // CE-CC: what the voice is doing now, for the editor. Called from the UI thread: read only.
+    using LiveValue = polysynth::LiveValue;
+    /** How many it wrote, or -1 when the voice does not tell. */
+    virtual int getLiveValues(std::span<LiveValue> /*out*/) { return -1; }
 
     /**
      * Does the voice produce sound of any note, including after releasing it.

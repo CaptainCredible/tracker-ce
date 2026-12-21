@@ -333,4 +333,9 @@ bool SynthImpl::randomizePatch(int instrumentTypeId, Patch& patch, uint32_t seed
 {
     return PsynLoader::randomizePatch(instrumentTypeId, patch, seed);
 }
+
+const char* SynthImpl::paramHelp(int instrumentTypeId, int paramId)
+{
+    return PsynLoader::paramHelp(instrumentTypeId, paramId);
+}
 }

@@ -191,6 +191,7 @@ struct PluginRecord
     bool supportsIdleSleep = false;
     bool hasVoiceTickIdle = false;
     bool hasRandomizePatch = false;
+    bool hasLiveState = false; // CE-CC: voice_get_live, param_help
     bool metadataPrimedOnce = false;
     bool hasContentHash = false;
     int index = -1;
@@ -1598,6 +1599,22 @@ class PsynVoiceWrapper : public InstrumentVoice
         api->voice_render_graph(pluginVoice_, points.data(), static_cast<int>(points.size()));
     }
 
+    // CE-CC: the plugin's live state, when it tells (PSYN_FLAG_HAS_LIVE_STATE)
+    int getLiveValues(std::span<LiveValue> out) override
+    {
+        static_assert(sizeof(LiveValue) == sizeof(PsynLiveValue), "LiveValue must match PsynLiveValue");
+        const auto* rec = pluginRecord();
+        const PsynPluginApi* api = getActiveApi();
+        if (rec == nullptr || !rec->hasLiveState || api == nullptr || api->voice_get_live == nullptr)
+        {
+            return -1;
+        }
+        ScopedPluginContext pluginScope(pluginRecord());
+        const int n = api->voice_get_live(pluginVoice_, reinterpret_cast<PsynLiveValue*>(out.data()),
+                                          static_cast<int>(out.size()));
+        return std::clamp(n, 0, static_cast<int>(out.size()));
+    }
+
     bool isActive() override
     {
         const PsynPluginApi* api = getActiveApi();
@@ -1988,6 +2005,7 @@ void applyHeaderFields(PluginRecord& rec, const PsynHeader& hdr)
                             isKnownStockIdleSleepSynth(hdr.code_name);
     rec.hasVoiceTickIdle = ((hdr.flags & PSYN_FLAG_HAS_VOICE_TICK_IDLE) != 0);
     rec.hasRandomizePatch = ((hdr.flags & PSYN_FLAG_HAS_RANDOMIZE_PATCH) != 0);
+    rec.hasLiveState = ((hdr.flags & PSYN_FLAG_HAS_LIVE_STATE) != 0);
     rec.header = hdr;
     rec.pluginParamCount = -1;
     rec.voiceSleepParamId = -1;
@@ -2150,6 +2168,7 @@ void PsynLoader::scanAndRegister(FileSystem& synthsFs,
                                 isKnownStockIdleSleepSynth(hdr.code_name);
         rec.hasVoiceTickIdle = ((hdr.flags & PSYN_FLAG_HAS_VOICE_TICK_IDLE) != 0);
         rec.hasRandomizePatch = ((hdr.flags & PSYN_FLAG_HAS_RANDOMIZE_PATCH) != 0);
+        rec.hasLiveState = ((hdr.flags & PSYN_FLAG_HAS_LIVE_STATE) != 0);
         rec.index = pluginIdx;
         rec.typeId = assignedId;
         std::strncpy(rec.filename, fname.c_str(), sizeof(rec.filename) - 1);
@@ -2391,6 +2410,26 @@ bool PsynLoader::supportsRandomizePatch(int typeId)
         }
     }
     return false;
+}
+
+// CE-CC: a parameter's help line from the plugin, or nullptr
+const char* PsynLoader::paramHelp(int typeId, int paramId)
+{
+    for (size_t i = 0; i < s_pluginCount; ++i)
+    {
+        auto& rec = s_plugins[i];
+        if (rec.valid && rec.typeId == typeId)
+        {
+            const PsynPluginApi* api = rec.pluginApi;
+            if (!rec.hasLiveState || api == nullptr || api->param_help == nullptr)
+            {
+                return nullptr;
+            }
+            ScopedPluginContext pluginScope(&rec);
+            return api->param_help(paramId);
+        }
+    }
+    return nullptr;
 }
 
 bool PsynLoader::randomizePatch(int typeId, Patch& patch, uint32_t seed)

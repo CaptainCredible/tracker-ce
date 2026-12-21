@@ -54,6 +54,7 @@ class SynthImpl
 
     bool supportsRandomizePatch(int instrumentTypeId) override;
     bool randomizePatch(int instrumentTypeId, Patch& patch, uint32_t seed) override;
+    const char* paramHelp(int instrumentTypeId, int paramId) override;
 
     void setup(std::span<std::shared_ptr<polysynth::Instrument>> newInstruments,
                std::span<std::shared_ptr<polysynth::Instrument>> newEffects,

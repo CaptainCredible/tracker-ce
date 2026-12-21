@@ -71,6 +71,9 @@ class PsynLoader
      * Caller should wrap in audio critical section + Patch::startBatchUpdate()/finishBatchUpdate().
      */
     static bool randomizePatch(int typeId, Patch& patch, uint32_t seed);
+
+    /** CE-CC: a parameter's help line from the plugin (PSYN_FLAG_HAS_LIVE_STATE), or nullptr. */
+    static const char* paramHelp(int typeId, int paramId);
 };
 
 } // namespace polysynth

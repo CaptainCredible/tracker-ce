@@ -312,11 +312,38 @@ void cSynthVisual::drawEnvelope(int16_t x, int16_t y, int16_t w, int16_t h)
     px[5] = static_cast<int16_t>(cx);
     py[5] = bottom;
 
+    // CE-CC 1.1.110: the parts' curves (envRise, envFall), a few points each
+    const bool linear = visual->envLinear;
+    const auto levelAt = [&](int part, float u) -> float
+    {
+        switch (part)
+        {
+            case 0: return strSynthVisual::envRise(u, linear);
+            case 2: return sustain + (1.0f - sustain) * strSynthVisual::envFall(u, linear);
+            case 4: return sustain * strSynthVisual::envFall(u, linear);
+            case 1: return 1.0f;
+            default: return sustain;
+        }
+    };
+    const auto partVertices = [&](int part, bool first)
+    {
+        const bool curved = !linear && (part == 0 || part == 2 || part == 4) && px[part + 1] - px[part] > 3;
+        const int steps = curved ? 12 : 1;
+        for (int i = first ? 0 : 1; i <= steps; i++)
+        {
+            const float u = static_cast<float>(i) / steps;
+            const int16_t vx = static_cast<int16_t>(px[part] + u * (px[part + 1] - px[part]));
+            // the ends stay on the corners, so a part with no decay or release still joins up
+            const int16_t vy = i == 0 ? py[part] : i == steps ? py[part + 1] : levelY(levelAt(part, u));
+            API_VERTEX2F(vx, vy);
+        }
+    };
+
     API_COLOR(colors[7]);
     API_LINE_WIDTH(40);
     API_BEGIN(LINE_STRIP);
-    for (int i = 0; i < 6; i++)
-        API_VERTEX2F(px[i], py[i]);
+    for (int part = 0; part < 5; part++)
+        partVertices(part, part == 0);
     API_END();
 
     // the selected setting's part, in the selection colour
@@ -334,7 +361,9 @@ void cSynthVisual::drawEnvelope(int16_t x, int16_t y, int16_t w, int16_t h)
     {
         API_COLOR(colors[4]);
         API_LINE_WIDTH(48);
-        line(px[seg0], py[seg0], px[seg0 + 1], py[seg0 + 1]);
+        API_BEGIN(LINE_STRIP);
+        partVertices(seg0, true);
+        API_END();
     }
 
     API_COLOR(colors[0]);

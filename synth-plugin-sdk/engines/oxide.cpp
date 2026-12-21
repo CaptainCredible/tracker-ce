@@ -332,10 +332,12 @@ class OxideSynthVoice : public sdk::CustomSynthVoice<OxideSynthVoice, OxideParam
         if (ampEnvStage != AdsrStage::kIdle)
         {
             ampEnvStage = AdsrStage::kRelease;
+            ampRelFrom = ampEnv; // CE-CC: for getLiveValues
         }
         if (filterEnvStage != AdsrStage::kIdle)
         {
             filterEnvStage = AdsrStage::kRelease;
+            filterRelFrom = filterEnv;
         }
     }
 
@@ -583,6 +585,7 @@ class OxideSynthVoice : public sdk::CustomSynthVoice<OxideSynthVoice, OxideParam
                   (sagEnv * railSagOctaves);
                 const float effCutoff =
                   std::clamp(filterCutoffHz * fastPow2(cutoffOctaveMod), 30.0f, 16500.0f);
+                liveCutoffHz = effCutoff; // CE-CC: the editor's live cutoff
 
                 const float g = fastTanPi(effCutoff * invSr);
                 skG = g / (1.0f + g);
@@ -798,6 +801,92 @@ class OxideSynthVoice : public sdk::CustomSynthVoice<OxideSynthVoice, OxideParam
             const size_t srcIdx =
               (i * lastGraphSamples.size()) / std::max<size_t>(1, points.size());
             points[i] = std::clamp(lastGraphSamples[srcIdx], -1.0f, 1.0f);
+        }
+    }
+
+    // CE-CC: what the voice does now, for the editor (PSYN_FLAG_HAS_LIVE_STATE)
+    // AdsrStage (idle, attack, decay, sustain, release) as psyn's PSYN_ENV_*
+    static uint8_t liveStage(int st)
+    {
+        static constexpr uint8_t kMap[5] = { 0, 1, 3, 4, 5 };
+        return st >= 0 && st < 5 ? kMap[st] : 0;
+    }
+
+    // How far through its stage an envelope is, by time: each stage closes on its target as
+    // exp(-5 t / T) (timeToExpCoeff), so t / T = -ln(distance left / distance at the start) / 5.
+    static float envPhase(int st, float level, float sustain, float relFrom)
+    {
+        auto byTime = [](float left)
+        { return left >= 1.0f ? 0.0f : left <= 0.0f ? 1.0f : std::min(1.0f, -std::log(left) * 0.2f); };
+        switch (st)
+        {
+            // the attack aims at 1.02 and stops at 1, which it reaches at t / T = ln(51) / 5
+            case 1: return std::min(1.0f, byTime(1.0f - level / 1.02f) * (5.0f / 3.9318256f));
+            case 2: return sustain < 0.999f ? byTime((level - sustain) / (1.0f - sustain)) : 1.0f;
+            case 3: return 0.5f;
+            case 4: return relFrom > 0.0001f ? byTime(level / relFrom) : 1.0f;
+            default: return 0.0f;
+        }
+    }
+
+    int getLiveValues(std::span<LiveValue> out) override
+    {
+        int n = 0;
+        auto put = [&](OxideParamId id, uint8_t kind, uint8_t stage, float value, float phase)
+        {
+            if (n < static_cast<int>(out.size()))
+            {
+                out[n++] = LiveValue{ .paramId = static_cast<int16_t>(*id), .kind = kind, .stage = stage, .value = value,
+                                      .phase = phase };
+            }
+        };
+        const bool on = ampEnvStage != AdsrStage::kIdle;
+        const int amp = static_cast<int>(ampEnvStage);
+        const int filt = static_cast<int>(filterEnvStage);
+        put(OxideParamId::kAmpAttack, 1, liveStage(amp), ampEnv, envPhase(amp, ampEnv, ampSustainLevel, ampRelFrom));
+        put(OxideParamId::kFilterAttack, 1, liveStage(filt), filterEnv,
+            envPhase(filt, filterEnv, filterSustainLevel, filterRelFrom));
+        put(OxideParamId::kFilterCutoff, 0, 0, on ? liveCutoffHz : filterCutoffHz, 0.0f);
+        put(OxideParamId::kDriftLfo, 2, 0, fastSine(driftPhase), driftPhase);
+        put(OxideParamId::kFlutterRate, 2, 0, fastSine(flutterPhase), flutterPhase);
+        return n;
+    }
+
+    // CE-CC: the editor's help line for each setting
+    static const char* paramHelp(int id)
+    {
+        switch (static_cast<OxideParamId>(id))
+        {
+            case OxideParamId::kSampleTune: return "The tape sample's pitch in semitones";
+            case OxideParamId::kStartOffset: return "Where in the sample each note starts";
+            case OxideParamId::kWowDepth: return "Slow tape speed wobble: pitch drifts up and down";
+            case OxideParamId::kFlutterRate: return "Speed of the fast tape flutter";
+            case OxideParamId::kSubRing: return "Left of the middle a sub octave, right of it ring mod";
+            case OxideParamId::kPreNoise: return "Tape hiss added before the shaper";
+            case OxideParamId::kTapeBiasSlew: return "Tape bias: slows sharp edges for a rounder tone";
+            case OxideParamId::kPreampGain: return "Drive into the preamp: more is louder and dirtier";
+            case OxideParamId::kVelToDrive: return "How much a hard note drives the preamp harder";
+            case OxideParamId::kTapeDust: return "Crackle and pops from dust on the tape";
+            case OxideParamId::kBitSrCrush: return "Lower bits and sample rate for a lo-fi grit";
+            case OxideParamId::kDriftLfo: return "A slow drift of pitch, cutoff and pan";
+            case OxideParamId::kFilterCutoff: return "Filter cutoff; the curve shows the envelope moving it";
+            case OxideParamId::kFilterResonance: return "Filter peak at the cutoff";
+            case OxideParamId::kRailSag: return "Loud notes pull the cutoff down, as a weak power rail";
+            case OxideParamId::kFilterEnvAmount: return "How far the filter envelope opens the cutoff";
+            case OxideParamId::kLpBpMorph: return "Low pass to band pass";
+            case OxideParamId::kFilterKeyTrack: return "Higher notes open the filter more";
+            case OxideParamId::kAmpAttack: return "Time to full level";
+            case OxideParamId::kAmpDecay: return "Time to fall to the sustain level";
+            case OxideParamId::kAmpSustain: return "Level while the note is held";
+            case OxideParamId::kAmpRelease: return "Time to fade out after the note ends";
+            case OxideParamId::kFilterAttack: return "Time for the filter envelope to rise";
+            case OxideParamId::kFilterDecay: return "Time to fall to the filter sustain level";
+            case OxideParamId::kFilterSustain: return "Filter envelope level while the note is held";
+            case OxideParamId::kFilterRelease: return "Time for the filter to close after the note ends";
+            case OxideParamId::kPlayMode: return "When it glides: always, on overlapping notes, or legato";
+            case OxideParamId::kGlideTime: return "How long it takes to slide to a new note";
+            case OxideParamId::kVolume: return "Output level";
+            default: return nullptr;
         }
     }
 
@@ -1601,6 +1690,9 @@ class OxideSynthVoice : public sdk::CustomSynthVoice<OxideSynthVoice, OxideParam
     float ampEnv = 0.0f;
     AdsrStage filterEnvStage = AdsrStage::kIdle;
     float filterEnv = 0.0f;
+    float liveCutoffHz = 2400.0f; // CE-CC: the cutoff as last worked out, for getLiveValues
+    float ampRelFrom = 1.0f;      // CE-CC: the levels the releases started at
+    float filterRelFrom = 1.0f;
 
     // Sample transport, sub-osc & fallback oscillator state (split int+float for VFPv5-sp-d16)
     uint32_t sampleFrameIdx = 0u;

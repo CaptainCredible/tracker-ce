@@ -62,6 +62,11 @@ struct SynthVisualMod
         float t;      // seconds into the stage
         float level;
         float from; // the level the release started at
+        // CE-CC 1.1.109: the engine tells this one (applyLive): the editor's own run stands still
+        bool live;
+        bool linear; // CE-CC 1.1.110: the engine says its envelope is straight lines (PSYN_ENV_LINEAR)
+        int8_t liveStage; // the engine's last stage, as stage
+        float liveLevel;
     };
     struct Lfo
     {
@@ -94,6 +99,19 @@ struct SynthVisualMod
     // what the screen shows: the rows' settings, the page's envelope, LFO and filter cutoff
     int16_t rowParam[strSynthVisual::kRows] = { -1, -1, -1, -1 };
     int pageEnv = -1, pageLfo = -1, pageCutoff = -1;
+
+    // CE-CC 1.1.108: what the engine itself says it does (plugins with PSYN_FLAG_HAS_LIVE_STATE):
+    // it takes over from the working out above where it tells
+    static constexpr int kLive = 24;
+    polysynth::LiveValue live[kLive];
+    int liveCount = -1; // -1: the engine does not tell
+    struct LiveParam
+    {
+        int16_t param;
+        float now01; // along the setting's bar
+    };
+    LiveParam liveParam[kLive];
+    int liveParams = 0;
 
     // the notes
     uint32_t noteOns = 0;
@@ -902,6 +920,10 @@ void buildMod(SynthVisualMod& m, const polysynth::Patch& patch)
                     e.t = oldEnv[o].t;
                     e.level = oldEnv[o].level;
                     e.from = oldEnv[o].from;
+                    e.live = oldEnv[o].live;
+                    e.linear = oldEnv[o].linear;
+                    e.liveStage = oldEnv[o].liveStage;
+                    e.liveLevel = oldEnv[o].liveLevel;
                 }
             }
         }
@@ -1150,6 +1172,8 @@ void runMod(SynthVisualMod& m, float dt, bool noteOn, bool held, uint8_t lastNot
     for (int i = 0; i < m.envs; i++)
     {
         auto& e = m.env[i];
+        if (e.live)
+            continue; // the engine's own report sets it (applyLive)
         // a drum's envelope starts only on its own notes
         if (noteOn && (e.drum == 0 || drumOfNote(lastNote) == e.drum))
         {
@@ -1178,7 +1202,7 @@ void runMod(SynthVisualMod& m, float dt, bool noteOn, bool held, uint8_t lastNot
                 }
                 else
                 {
-                    e.level = e.t / e.attack;
+                    e.level = strSynthVisual::envRise(e.t / e.attack, e.linear);
                 }
                 break;
             case 1:
@@ -1200,7 +1224,7 @@ void runMod(SynthVisualMod& m, float dt, bool noteOn, bool held, uint8_t lastNot
                 }
                 else
                 {
-                    e.level = 1.0f + (target - 1.0f) * (e.t / e.decay);
+                    e.level = target + (1.0f - target) * strSynthVisual::envFall(e.t / e.decay, e.linear);
                 }
                 break;
             }
@@ -1213,7 +1237,7 @@ void runMod(SynthVisualMod& m, float dt, bool noteOn, bool held, uint8_t lastNot
                 }
                 else
                 {
-                    e.level = e.from * (1.0f - e.t / e.release);
+                    e.level = e.from * strSynthVisual::envFall(e.t / e.release, e.linear);
                 }
                 break;
         }
@@ -1257,6 +1281,114 @@ bool routeActive(const SynthVisualMod& m, int param)
     return false;
 }
 
+// CE-CC 1.1.108: the engine's own report over the worked out envelopes, LFOs and settings
+void applyLive(SynthVisualMod& m, const polysynth::Patch& patch)
+{
+    m.liveParams = 0;
+    bool told[SynthVisualMod::kEnvs] = {};
+    struct Untold // an envelope the engine stopped telling goes back to the editor's own run
+    {
+        SynthVisualMod& m;
+        bool* told;
+        ~Untold()
+        {
+            for (int k = 0; k < m.envs; k++)
+                m.env[k].live = told[k];
+        }
+    } untold{ m, told };
+    if (m.liveCount <= 0)
+        return;
+    const auto& meta = patch.getMetadata();
+    const int params = static_cast<int>(meta.params.size());
+    for (int i = 0; i < m.liveCount; i++)
+    {
+        const auto& lv = m.live[i];
+        if (lv.paramId < 0 || lv.paramId >= params)
+            continue;
+        if (lv.kind == 0)
+        {
+            m.liveParam[m.liveParams++] = { lv.paramId, editMapped(meta.params[lv.paramId], lv.value) };
+        }
+        else if (lv.kind == 1)
+        {
+            for (int k = 0; k < m.envs; k++)
+            {
+                auto& e = m.env[k];
+                bool mine = false;
+                for (int part = 0; part < 6; part++)
+                    mine = mine || e.partId[part] == lv.paramId;
+                if (!mine)
+                    continue;
+                // PSYN_ENV_*: 0 idle, 1 attack, 2 hold, 3 decay, 4 sustain, 5 release; + 0x80 straight lines
+                const int psynStage = lv.stage & 0x7F;
+                const int8_t stage = static_cast<int8_t>(psynStage <= 5 ? psynStage - 1 : -1);
+                e.linear = (lv.stage & 0x80) != 0;
+                const float level = std::clamp(lv.value, 0.0f, 1.0f);
+                // the release starts from where the engine's level was, by the engine's stages only
+                if (stage == 4 && (!e.live || e.liveStage != 4))
+                    e.from = std::max(e.live ? e.liveLevel : level, level);
+                told[k] = true;
+                e.live = true;
+                e.liveStage = stage;
+                e.liveLevel = level;
+                e.stage = stage;
+                e.level = level;
+                float frac = lv.phase;
+                if (frac < 0.0f) // from the level
+                {
+                    const float sus = e.sustain >= 0.0f ? e.sustain : 0.0f;
+                    // the part's share left, then back through the drawn curve (envFall: exp(-5 u))
+                    const float left = stage == 0   ? 1.0f - level
+                                       : stage == 2 ? (sus < 0.999f ? (level - sus) / (1.0f - sus) : 0.0f)
+                                       : stage == 4 ? (e.from > 0.0001f ? level / e.from : 0.0f)
+                                                    : 0.5f;
+                    if (stage == 1 || stage == 3)
+                        frac = 0.5f;
+                    else if (e.linear)
+                        frac = 1.0f - left;
+                    else if (stage == 0)
+                        frac = -logf(std::max(1e-4f, 1.0f - level / 1.02f)) / 3.9318256f;
+                    else
+                        frac = -logf(std::max(1e-4f, left * (1.0f - 0.006737947f) + 0.006737947f)) / 5.0f;
+                }
+                frac = std::clamp(frac, 0.0f, 1.0f);
+                const float len = stage == 0 ? e.attack : stage == 1 ? e.hold : stage == 2 ? e.decay : stage == 4 ? e.release : 0.0f;
+                e.t = frac * len;
+                break;
+            }
+        }
+        else if (lv.kind == 2)
+        {
+            for (int k = 0; k < m.lfos; k++)
+            {
+                auto& l = m.lfo[k];
+                if (l.rateId != lv.paramId && l.depthId != lv.paramId)
+                    continue;
+                const float ph = lv.phase - floorf(lv.phase);
+                if (ph < l.phase - 0.5f)
+                    l.cycle++;
+                l.phase = ph;
+                l.value = std::clamp(lv.value, -1.0f, 1.0f);
+                break;
+            }
+        }
+    }
+}
+
+// a setting's value now as the engine tells it, along its bar
+bool liveOf(const SynthVisualMod& m, int param, float& now01)
+{
+    for (int i = 0; i < m.liveParams; i++)
+    {
+        if (m.liveParam[i].param == param)
+        {
+            now01 = m.liveParam[i].now01;
+            return true;
+        }
+    }
+    return false;
+}
+
 // the model's now into the screen's data; true when something on it moves
 bool fillLive(strSynthVisual& v, const SynthVisualMod& m)
 {
@@ -1269,7 +1401,23 @@ bool fillLive(strSynthVisual& v, const SynthVisualMod& m)
         if (param < 0 || !row.used || row.textOnly)
             continue;
         float lo, hi, now;
-        if (modOf(m, param, row.value01, lo, hi, now))
+        const bool routed = modOf(m, param, row.value01, lo, hi, now);
+        float live01;
+        if (liveOf(m, param, live01))
+        {
+            // the engine's own value; the reach is the routes' when they are known, else from the
+            // setting to where it is now
+            const bool moved = fabsf(live01 - row.value01) > 0.002f;
+            if (routed || moved)
+            {
+                row.modulated = true;
+                row.modLo01 = routed ? std::min(lo, live01) : std::min(row.value01, live01);
+                row.modHi01 = routed ? std::max(hi, live01) : std::max(row.value01, live01);
+                row.mod01 = live01;
+                moving = moving || moved;
+            }
+        }
+        else if (routed)
         {
             row.modulated = true;
             row.modLo01 = lo;
@@ -1280,6 +1428,7 @@ bool fillLive(strSynthVisual& v, const SynthVisualMod& m)
     }
 
     v.envStage = -1;
+    v.envLinear = m.pageEnv >= 0 && m.pageEnv < m.envs && m.env[m.pageEnv].linear;
     if (v.widget == strSynthVisual::kWidgetEnvelope && m.pageEnv >= 0 && m.pageEnv < m.envs)
     {
         const auto& e = m.env[m.pageEnv];
@@ -1304,7 +1453,16 @@ bool fillLive(strSynthVisual& v, const SynthVisualMod& m)
     }
 
     v.filterMod01 = -1.0f;
-    if (v.widget == strSynthVisual::kWidgetFilter && m.pageCutoff >= 0)
+    float liveCut01;
+    if (v.widget == strSynthVisual::kWidgetFilter && m.pageCutoff >= 0 && liveOf(m, m.pageCutoff, liveCut01))
+    {
+        if (fabsf(liveCut01 - v.filterCutoff01) > 0.002f)
+        {
+            v.filterMod01 = liveCut01;
+            moving = true;
+        }
+    }
+    else if (v.widget == strSynthVisual::kWidgetFilter && m.pageCutoff >= 0)
     {
         float lo, hi, now;
         if (modOf(m, m.pageCutoff, v.filterCutoff01, lo, hi, now))
@@ -1766,6 +1924,7 @@ void cInstrumentEditor::refreshSynthVisual()
         if (mod.lfo[i].section == visualPage)
             mod.pageLfo = i;
     mod.pageCutoff = v.widget == strSynthVisual::kWidgetFilter ? cutoff : -1;
+    applyLive(mod, patch); // the model was built again: the engine's last report over it
     fillLive(v, mod);
 
     // the help line
@@ -1785,10 +1944,15 @@ void cInstrumentEditor::refreshSynthVisual()
         else
         {
             const auto& p = meta.params[it.id];
+            const char* plugHelp = getSynth()->getParamHelp(partIdx(), it.id); // CE-CC 1.1.108
             char lo[kMaxSynthListStringLen], hi[kMaxSynthListStringLen], def[kMaxSynthListStringLen];
             formatValue(patch, p, static_cast<float>(p.minValue), lo, sizeof(lo));
             formatValue(patch, p, static_cast<float>(p.maxValue), hi, sizeof(hi));
-            if (p.defaultValue.has_value())
+            if (plugHelp != nullptr && plugHelp[0] != 0)
+            {
+                snprintf(v.help, sizeof(v.help), "%s: %s", p.displayName.c_str(), plugHelp);
+            }
+            else if (p.defaultValue.has_value())
             {
                 formatValue(patch, p, *p.defaultValue, def, sizeof(def));
                 snprintf(v.help, sizeof(v.help), "%s: %s to %s, default %s", p.displayName.c_str(), lo, hi, def);
@@ -1898,6 +2062,8 @@ void cInstrumentEditor::synthVisualTick()
         if (noteOn)
             m.lastNote = lastNote;
         runMod(m, dt, noteOn, held, lastNote);
+        m.liveCount = getSynth()->getLiveValues(partIdx(), m.live, SynthVisualMod::kLive);
+        applyLive(m, patchRef());
         const bool moving = fillLive(v, m);
         refresh = moving || m.animated;
         m.animated = moving;

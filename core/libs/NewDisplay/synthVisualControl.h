@@ -62,6 +62,20 @@ struct strSynthVisual
 
     // the LFO drawing's cycles for a rate (0..1 along its edit curve), and a shape's value (-1..1) at a
     // phase (0..1) of a cycle; the editor's modulation uses the same so its dot sits on the curve
+    // CE-CC 1.1.110: an envelope's parts as drawn, u 0..1 along the part. Exponential unless the
+    // synth says its envelope is straight: the attack aims past the top (as an analog one does) and
+    // bends over, decay and release fall fast then slow (as OXIDE's: exp(-5 u)).
+    static float envRise(float u, bool linear)
+    {
+        u = u < 0.0f ? 0.0f : (u > 1.0f ? 1.0f : u);
+        return linear ? u : fminf(1.0f, 1.02f * (1.0f - expf(-3.9318256f * u)));
+    }
+    static float envFall(float u, bool linear) // 1 at the start of the part, 0 at its end
+    {
+        u = u < 0.0f ? 0.0f : (u > 1.0f ? 1.0f : u);
+        return linear ? 1.0f - u : (expf(-5.0f * u) - 0.006737947f) / (1.0f - 0.006737947f);
+    }
+
     static int lfoCycles(float rate01)
     {
         rate01 = rate01 < 0.0f ? 0.0f : (rate01 > 1.0f ? 1.0f : rate01);
@@ -114,6 +128,7 @@ struct strSynthVisual
     int8_t envStage;    // -1 none; else 0 attack, 1 hold, 2 decay, 3 sustain, 4 release
     float envStageFrac; // 0..1 through it
     float envLevel;     // 0..1
+    bool envLinear;     // CE-CC 1.1.110: the page's envelope is straight lines (CHIP), else curves
     float lfoPos01;     // -1 none; else where the LFO is along the drawing
     float lfoValue;     // -1..1
     uint32_t lfoCycleBase; // the LFO's cycle the drawing starts with (a random LFO's values follow it)

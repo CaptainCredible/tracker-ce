@@ -4,6 +4,7 @@
 
 #include <memory>
 
+#include "LiveValue.h"
 #include "MidiEvent.h"
 #include "PImpl.h"
 
@@ -46,6 +47,11 @@ class Instrument : public PImpl<InstrumentImpl>
      * cannot tell.
      */
     virtual bool getNoteActivity(uint32_t& /*noteOns*/, bool& /*held*/, uint8_t& /*lastNote*/) const { return false; }
+    /**
+     * CE-CC: what the voice that started last is doing now (LiveValue), as many as fit. -1 when
+     * the engine does not tell (a plugin without PSYN_FLAG_HAS_LIVE_STATE).
+     */
+    virtual int getLiveValues(std::span<LiveValue> /*out*/) { return -1; }
 
     virtual ~Instrument() = default;
 };

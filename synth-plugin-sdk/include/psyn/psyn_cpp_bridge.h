@@ -24,6 +24,8 @@
 #include <new>
 #include <string>
 #include <string_view>
+#include <concepts>
+#include <span>
 #include <type_traits>
 
 /* Provide a lightweight fmt::format before SynthVoiceSDK.h or synths_utils.h includes <fmt/format.h> */
@@ -983,6 +985,40 @@ class PluginAdapter
         }
     }
 
+    // CE-CC: live state (PSYN_FLAG_HAS_LIVE_STATE). A voice class that overrides getLiveValues
+    // reports it; one with a static paramHelp(int) gives the help lines.
+    static_assert(sizeof(polysynth::InstrumentVoice::LiveValue) == sizeof(PsynLiveValue),
+                  "LiveValue must match PsynLiveValue");
+
+    static int voiceGetLive(void* v, PsynLiveValue* out, int max)
+    {
+        if (out == nullptr || max <= 0)
+        {
+            return 0;
+        }
+        auto* holder = static_cast<VoiceHolder<VoiceClass>*>(v);
+        const int n = holder->voice.getLiveValues(std::span<polysynth::InstrumentVoice::LiveValue>(
+          reinterpret_cast<polysynth::InstrumentVoice::LiveValue*>(out), static_cast<size_t>(max)));
+        return n < 0 ? 0 : (n > max ? max : n);
+    }
+
+    static constexpr bool kHasParamHelp = requires(int id) {
+        { VoiceClass::paramHelp(id) } -> std::convertible_to<const char*>;
+    };
+
+    static const char* paramHelp(int paramId)
+    {
+        if constexpr (kHasParamHelp)
+        {
+            return VoiceClass::paramHelp(paramId);
+        }
+        else
+        {
+            (void)paramId;
+            return nullptr;
+        }
+    }
+
     static const PsynPluginApi* getApi()
     {
         static constexpr bool kOverridesPostProcess =
@@ -992,6 +1028,10 @@ class PluginAdapter
         static constexpr bool kOverridesTickIdle =
           !std::is_same_v<decltype(&VoiceClass::tickIdle),
                           decltype(&polysynth::InstrumentVoice::tickIdle)>;
+
+        static constexpr bool kOverridesLive =
+          !std::is_same_v<decltype(&VoiceClass::getLiveValues),
+                          decltype(&polysynth::InstrumentVoice::getLiveValues)>;
 
         static const PsynPluginApi kApi = {
             .create_metadata = &createMetadata,
@@ -1013,6 +1053,8 @@ class PluginAdapter
             .voice_reset = &voiceReset,
             .voice_tick_idle = kOverridesTickIdle ? &voiceTickIdle : nullptr,
             .randomize_patch = kHasRandomizePatch ? &randomizePatch : nullptr,
+            .voice_get_live = kOverridesLive ? &voiceGetLive : nullptr,
+            .param_help = kHasParamHelp ? &paramHelp : nullptr,
         };
         return &kApi;
     }

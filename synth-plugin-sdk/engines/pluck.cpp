@@ -351,6 +351,55 @@ class PluckVoice : public sdk::CustomSynthVoice<PluckVoice, PluckParamId>
         }
     }
 
+    // CE-CC: what the voice does now, for the editor (PSYN_FLAG_HAS_LIVE_STATE): Bright after
+    // velocity, the pitch as it glides and wobbles, and the vibrato.
+    int getLiveValues(std::span<LiveValue> out) override
+    {
+        int n = 0;
+        auto put = [&](PluckParamId id, uint8_t kind, float value, float phase)
+        {
+            if (n < static_cast<int>(out.size()))
+            {
+                out[n++] = LiveValue{ .paramId = static_cast<int16_t>(*id), .kind = kind, .stage = 0, .value = value,
+                                      .phase = phase };
+            }
+        };
+        const float vib = vibDepth > 0.0f ? sdk::fastSine(vibPhase) * vibDepth : 0.0f;
+        put(PluckParamId::kBright, 0, active ? brightEff : bright, 0.0f);
+        put(PluckParamId::kTune, 0, tuneSemi + (active ? currentNote - targetNote : 0.0f), 0.0f);
+        put(PluckParamId::kFine, 0, fineCents + 100.0f * (vib + pitchBendSemitones), 0.0f);
+        put(PluckParamId::kVibRate, 2, sdk::fastSine(vibPhase), vibPhase);
+        return n;
+    }
+
+    // CE-CC: the editor's help line for each setting
+    static const char* paramHelp(int id)
+    {
+        switch (static_cast<PluckParamId>(id))
+        {
+            case PluckParamId::kExciter: return "What starts the string: pick, soft finger, mallet or bow";
+            case PluckParamId::kBright: return "How sharp the pluck is: more high harmonics at the start";
+            case PluckParamId::kPosition: return "Where along the string it is plucked: near the end is thin";
+            case PluckParamId::kDecay: return "How long the string rings while the note is held";
+            case PluckParamId::kDamping: return "How fast the high harmonics die away: a duller ring";
+            case PluckParamId::kStretch: return "Inharmonic partials, as on a stiff piano string";
+            case PluckParamId::kDouble: return "A second string, tuned by Detune, for a chorus of two";
+            case PluckParamId::kDetune: return "The second string's tuning against the first, in cents";
+            case PluckParamId::kBody: return "How much of the wooden body's resonance comes through";
+            case PluckParamId::kBodySize: return "The body's size: small is boxy, large is deep";
+            case PluckParamId::kVelBright: return "How much a soft note plucks darker than a hard one";
+            case PluckParamId::kRelease: return "How fast the string is stopped after the note ends";
+            case PluckParamId::kTune: return "Pitch in semitones; the bar moves as it glides";
+            case PluckParamId::kFine: return "Pitch in cents; the bar shows vibrato and bend";
+            case PluckParamId::kVibRate: return "Vibrato speed";
+            case PluckParamId::kVibDepth: return "Vibrato depth, up to a semitone";
+            case PluckParamId::kPlayMode: return "When it glides: always, on overlapping notes, or legato";
+            case PluckParamId::kGlideTime: return "How long it takes to slide to a new note";
+            case PluckParamId::kVolume: return "Output level";
+            default: return nullptr;
+        }
+    }
+
     static void randomizePatch(Patch& patch, uint32_t seed)
     {
         psyn::Rng rng(seed);

@@ -44,23 +44,36 @@ InstrumentImpl::~InstrumentImpl()
 }
 
 // CE-CC: the editor's waveform drawing
-bool InstrumentImpl::renderGraph(std::span<float> points)
+// the voice that started last among those still sounding, else the first
+InstrumentImpl::Voice* InstrumentImpl::lastStartedVoice()
 {
-    // the voice that started last among those still sounding, else the first
     Voice* pick = nullptr;
     for (auto& v : voices)
     {
         if (v.voice && v.voice->isActive() && (pick == nullptr || v.ticksSinceNoteOn < pick->ticksSinceNoteOn))
             pick = &v;
     }
-    if (pick == nullptr)
-    {
-        if (voices.empty() || !voices[0].voice)
-            return false;
+    if (pick == nullptr && !voices.empty() && voices[0].voice)
         pick = &voices[0];
-    }
+    return pick;
+}
+
+bool InstrumentImpl::renderGraph(std::span<float> points)
+{
+    Voice* pick = lastStartedVoice();
+    if (pick == nullptr)
+        return false;
     pick->voice->renderGraph(points);
     return true;
+}
+
+// CE-CC: the editor's live modulation, from the engine itself when it tells
+int InstrumentImpl::getLiveValues(std::span<LiveValue> out)
+{
+    Voice* pick = lastStartedVoice();
+    if (pick == nullptr)
+        return -1;
+    return pick->voice->getLiveValues(out);
 }
 
 // CE-CC: the editor's modulation display

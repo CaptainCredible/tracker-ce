@@ -521,6 +521,76 @@ class ChiptuneSynthVoice : public sdk::CustomSynthVoice<ChiptuneSynthVoice, Chip
         }
     }
 
+    // CE-CC: what the voice does now, for the editor (PSYN_FLAG_HAS_LIVE_STATE)
+    int getLiveValues(std::span<LiveValue> out) override
+    {
+        int n = 0;
+        auto put = [&](ChipParamId id, uint8_t kind, uint8_t stage, float value, float phase)
+        {
+            if (n < static_cast<int>(out.size()))
+            {
+                out[n++] = LiveValue{ .paramId = static_cast<int16_t>(*id), .kind = kind, .stage = stage, .value = value,
+                                      .phase = phase };
+            }
+        };
+        uint8_t stage = 0;
+        switch (envStage)
+        {
+            case EnvStage::kAttack: stage = 1; break;
+            case EnvStage::kDecay: stage = 3; break;
+            case EnvStage::kSustain: stage = 4; break;
+            case EnvStage::kRelease: stage = 5; break;
+            default: break;
+        }
+        const bool on = envStage != EnvStage::kIdle;
+        const float pwmLfo = (pwmPhase < 0.5f) ? (pwmPhase * 4.0f - 1.0f) : (3.0f - pwmPhase * 4.0f);
+        put(ChipParamId::kAmpAttack, 1, static_cast<uint8_t>(stage | 0x80), envLevel, -1.0f); // straight lines
+        const float cutoff = (on && std::abs(filterEnvAmount) > 0.0001f)
+                               ? std::clamp(filterCutoffHz * fastPow2(filterEnvAmount * 4.0f * envLevel), 40.0f, 18000.0f)
+                               : filterCutoffHz;
+        put(ChipParamId::kFilterCutoff, 0, 0, cutoff, 0.0f);
+        // the duty the PWM gives, in Duty / Shape's own units (duty = 0.125 + 0.75 * shape)
+        const float duty = std::clamp(0.125f + 0.75f * shape + 0.38f * pwmDepth * pwmLfo, 0.06f, 0.94f);
+        put(ChipParamId::kShape, 0, 0, (duty - 0.125f) / 0.75f, 0.0f);
+        put(ChipParamId::kPwmRate, 2, 0, pwmLfo, pwmPhase);
+        put(ChipParamId::kVibRate, 2, 0, fastSine(vibPhase), vibPhase);
+        return n;
+    }
+
+    // CE-CC: the editor's help line for each setting
+    static const char* paramHelp(int id)
+    {
+        switch (static_cast<ChipParamId>(id))
+        {
+            case ChipParamId::kModel: return "Which chip it sounds like: its waves and its grit";
+            case ChipParamId::kTune: return "Pitch in semitones";
+            case ChipParamId::kFine: return "Pitch in cents";
+            case ChipParamId::kShape: return "Pulse width or wave shape; the bar shows the PWM";
+            case ChipParamId::kPwmRate: return "Speed of the pulse width sweep";
+            case ChipParamId::kPwmDepth: return "How far the pulse width sweeps";
+            case ChipParamId::kSubMix: return "A sub oscillator under the main one";
+            case ChipParamId::kArpChord: return "The chord the arpeggio steps through, Off for none";
+            case ChipParamId::kArpSpeed: return "Arpeggio steps per second";
+            case ChipParamId::kPitchSweep: return "Pitch slide at the start of each note, in semitones";
+            case ChipParamId::kSweepTime: return "How long the start slide takes";
+            case ChipParamId::kVibRate: return "Vibrato speed";
+            case ChipParamId::kVibDepth: return "Vibrato depth";
+            case ChipParamId::kAmpAttack: return "Time to full level";
+            case ChipParamId::kAmpDecay: return "Time to fall to the sustain level";
+            case ChipParamId::kAmpSustain: return "Level while the note is held";
+            case ChipParamId::kAmpRelease: return "Time to fade out after the note ends";
+            case ChipParamId::kFilterCutoff: return "Filter cutoff; the envelope moves it by Env Amt";
+            case ChipParamId::kFilterResonance: return "Filter peak at the cutoff";
+            case ChipParamId::kFilterEnvAmount: return "How far the envelope moves the cutoff, up or down";
+            case ChipParamId::kBitcrush: return "Fewer bits: a rougher, older sound";
+            case ChipParamId::kDecimate: return "Lower sample rate: aliasing and grit";
+            case ChipParamId::kPlayMode: return "When it glides: always, on overlapping notes, or legato";
+            case ChipParamId::kGlideTime: return "How long it takes to slide to a new note";
+            case ChipParamId::kVolume: return "Output level";
+            default: return nullptr;
+        }
+    }
+
     static void randomizePatch(Patch& patch, uint32_t seed)
     {
         psyn::Rng rng(seed);

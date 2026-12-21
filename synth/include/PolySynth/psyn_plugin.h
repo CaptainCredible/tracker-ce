@@ -25,6 +25,7 @@ extern "C" {
 #define PSYN_FLAG_SUPPORTS_IDLE_SLEEP 0x0002u /* Set in PsynHeader::flags if engine supports Voice Sleep */
 #define PSYN_FLAG_HAS_VOICE_TICK_IDLE 0x0004u /* Set in PsynHeader::flags if PsynPluginApi appends voice_tick_idle */
 #define PSYN_FLAG_HAS_RANDOMIZE_PATCH 0x0008u /* Set in PsynHeader::flags if PsynPluginApi appends randomize_patch */
+#define PSYN_FLAG_HAS_LIVE_STATE 0x0010u      /* CE-CC: PsynPluginApi appends voice_get_live and param_help */
 
 /**
  * Binary header at byte offset 0 of every .psyn file on SD card (/Synths/<NAME>.psyn).
@@ -92,6 +93,38 @@ typedef struct PsynVoiceContext
     float tempo;
     float pitchbend_range_semitones;
 } PsynVoiceContext;
+
+/**
+ * CE-CC: what a voice is doing now, for an editor to draw (voice_get_live).
+ *
+ *   PSYN_LIVE_PARAM  param_id's value now, after its modulation, in the parameter's own units
+ *                    (the units of its minValue / maxValue). stage and phase unused.
+ *   PSYN_LIVE_ENV    an envelope: param_id is any one of its settings (its attack, say).
+ *                    stage is a PSYN_ENV_* value, value its level 0..1, phase the progress through
+ *                    the stage 0..1, or -1 to let the host work it out from the level.
+ *   PSYN_LIVE_LFO    an LFO: param_id is its rate (or depth) setting. value is its output -1..1,
+ *                    phase its position in the cycle 0..1. stage unused.
+ */
+#define PSYN_LIVE_PARAM 0u
+#define PSYN_LIVE_ENV 1u
+#define PSYN_LIVE_LFO 2u
+
+#define PSYN_ENV_IDLE 0u
+#define PSYN_ENV_ATTACK 1u
+#define PSYN_ENV_HOLD 2u
+#define PSYN_ENV_DECAY 3u
+#define PSYN_ENV_SUSTAIN 4u
+#define PSYN_ENV_RELEASE 5u
+#define PSYN_ENV_LINEAR 0x80u /* or'd into stage: the envelope moves in straight lines, not curves */
+
+typedef struct PsynLiveValue
+{
+    int16_t param_id;
+    uint8_t kind;  /* PSYN_LIVE_* */
+    uint8_t stage; /* PSYN_ENV_* for an envelope */
+    float value;
+    float phase;
+} PsynLiveValue;
 
 typedef struct PsynSampleData
 {
@@ -263,6 +296,18 @@ typedef struct PsynPluginApi
      * Randomizes synth patch parameters in-place via host->patch_set_param_value() while preserving
      * musical tuning, audibility, and user macro assignments. */
     void (*randomize_patch)(void* host_patch, uint32_t seed);
+
+    /* CE-CC optional extension (only present when PSYN_FLAG_HAS_LIVE_STATE is set in PsynHeader::flags):
+     *
+     * voice_get_live writes up to max PsynLiveValue entries about what the voice is doing now and
+     * returns how many. The host calls it from its UI thread, about 25 times a second, while the
+     * voice may be rendering: it must only read the voice's state, never change it. Either entry
+     * may be NULL.
+     *
+     * param_help returns one line of help for a parameter (at most about 60 characters), or NULL
+     * for none. The text must stay valid while the plugin is loaded (a string literal). */
+    int (*voice_get_live)(void* voice, PsynLiveValue* out, int max);
+    const char* (*param_help)(int param_id);
 } PsynPluginApi;
 
 typedef const PsynPluginApi* (*PsynEntryFn)(const PsynHostApi* host);

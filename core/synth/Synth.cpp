@@ -900,6 +900,21 @@ bool Synth::getNoteActivity(int part, uint32_t& noteOns, bool& held, uint8_t& la
     return parts[part].instrument->getNoteActivity(noteOns, held, lastNote);
 }
 
+int Synth::getLiveValues(int part, polysynth::LiveValue* out, int max)
+{
+    if (part < 0 || part >= static_cast<int>(parts.size()) || parts[part].instrument == nullptr || out == nullptr ||
+        max <= 0)
+        return -1;
+    return parts[part].instrument->getLiveValues(std::span<polysynth::LiveValue>(out, static_cast<size_t>(max)));
+}
+
+const char* Synth::getParamHelp(int part, int paramId)
+{
+    if (part < 0 || part >= kSynthParts || !synth || !parts[part].patch)
+        return nullptr;
+    return synth->paramHelp(*parts[part].instrumentTypeId, paramId);
+}
+
 std::string Synth::getPatchName(int part)
 {
     return parts[part].patchName;
