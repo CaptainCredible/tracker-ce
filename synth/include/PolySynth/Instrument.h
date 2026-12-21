@@ -46,7 +46,10 @@ class Instrument : public PImpl<InstrumentImpl>
      * up), whether a voice still holds a note, and the last note started. False when the instrument
      * cannot tell.
      */
-    virtual bool getNoteActivity(uint32_t& /*noteOns*/, bool& /*held*/, uint8_t& /*lastNote*/) const { return false; }
+    virtual bool getNoteActivity(uint32_t& /*noteOns*/, bool& /*held*/, uint8_t& /*lastNote*/, uint8_t& /*lastVelocity*/) const
+    {
+        return false;
+    }
     /**
      * CE-CC: what the voice that started last is doing now (LiveValue), as many as fit. -1 when
      * the engine does not tell (a plugin without PSYN_FLAG_HAS_LIVE_STATE).

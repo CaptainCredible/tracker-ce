@@ -55,7 +55,7 @@ class InstrumentImpl final
     void setVoiceCount(int voiceCount) override;
     void reset() override;
     bool renderGraph(std::span<float> points) override;
-    bool getNoteActivity(uint32_t& noteOns, bool& held, uint8_t& lastNote) const override;
+    bool getNoteActivity(uint32_t& noteOns, bool& held, uint8_t& lastNote, uint8_t& lastVelocity) const override;
     int getLiveValues(std::span<LiveValue> out) override;
     int drawEditor(int section, int selectedParam, int w, int h, std::span<DrawCmd> out) override;
 
@@ -99,6 +99,7 @@ class InstrumentImpl final
     boost::container::static_vector<Voice, kMaxInstrumentVoices> voices;
     Voice* lastStartedVoice(); // CE-CC: the editor's voice
     uint32_t noteOnCount = 0; // CE-CC: getNoteActivity
+    uint8_t lastVelocityOn = 100;
     uint8_t lastNoteOn = 0;
     int voicesInstrumentTypeId = -1;
 

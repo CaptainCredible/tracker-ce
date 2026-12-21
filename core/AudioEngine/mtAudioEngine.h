@@ -160,7 +160,8 @@ class audioEngine
     void startTestSignal(float amp, float freq);
     void stopTestSignal();
     // CE-CC: C4 sine reference for tuning samples (Shift + Tune on the instrument page)
-    void startTuningTone();
+    void startTuningTone(float level);
+    void setTuningToneLevel(float level); // CE-CC 1.1.115
     void stopTuningTone();
     void endAllFx(bool synthOnly = false);
     void cutAllVolumeEnvelopes();

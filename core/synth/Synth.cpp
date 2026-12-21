@@ -893,11 +893,11 @@ bool Synth::renderGraph(int part, float* points, int count)
     return parts[part].instrument->renderGraph(std::span<float>(points, static_cast<size_t>(count)));
 }
 
-bool Synth::getNoteActivity(int part, uint32_t& noteOns, bool& held, uint8_t& lastNote)
+bool Synth::getNoteActivity(int part, uint32_t& noteOns, bool& held, uint8_t& lastNote, uint8_t& lastVelocity)
 {
     if (part < 0 || part >= static_cast<int>(parts.size()) || parts[part].instrument == nullptr)
         return false;
-    return parts[part].instrument->getNoteActivity(noteOns, held, lastNote);
+    return parts[part].instrument->getNoteActivity(noteOns, held, lastNote, lastVelocity);
 }
 
 int Synth::getLiveValues(int part, polysynth::LiveValue* out, int max)

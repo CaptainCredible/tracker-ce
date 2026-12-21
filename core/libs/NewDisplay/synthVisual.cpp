@@ -58,6 +58,20 @@ void rect(int16_t x0, int16_t y0, int16_t x1, int16_t y1)
     API_END();
 }
 
+// CE-CC 1.1.113: a colour part way to another (0..1)
+uint32_t mixColor(uint32_t a, uint32_t b, float t)
+{
+    t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+    uint32_t out = 0;
+    for (int shift = 0; shift <= 16; shift += 8)
+    {
+        const float ca = static_cast<float>((a >> shift) & 0xFF);
+        const float cb = static_cast<float>((b >> shift) & 0xFF);
+        out |= static_cast<uint32_t>(ca + (cb - ca) * t + 0.5f) << shift;
+    }
+    return out;
+}
+
 void line(int16_t x0, int16_t y0, int16_t x1, int16_t y1)
 {
     API_BEGIN(LINES);
@@ -105,8 +119,19 @@ void cSynthVisual::update()
                      "Compare: saved", 0);
     }
 
-    drawRows();
-    drawWidget(kWidgetX, kWidgetY, kWidgetW, kWidgetH);
+    if (visual->listMode)
+    {
+        drawList();
+        if (visual->pickCount > 0)
+            drawPick(kWidgetX, kWidgetY, kWidgetW, kWidgetH);
+        else
+            drawWidget(kWidgetX, kWidgetY, kWidgetW, kWidgetH);
+    }
+    else
+    {
+        drawRows();
+        drawWidget(kWidgetX, kWidgetY, kWidgetW, kWidgetH);
+    }
 
     API_COLOR(colors[1]);
     API_CMD_TEXT(400, kHelpY, fonts[kFontSmall].handle, OPT_CENTER, visual->help, 0);
@@ -139,6 +164,90 @@ void cSynthVisual::drawRows()
     }
 }
 
+// CE-CC 1.1.115: list mode (strSynthVisual::listMode)
+namespace
+{
+constexpr int16_t kListY = 70;
+constexpr int16_t kLineH = 24;
+
+// a line's selection: bright where the encoder and arrows are, dim on the other side
+void lineFrame(const uint32_t* colors, int16_t x0, int16_t x1, int16_t y, bool active)
+{
+    API_COLOR(active ? colors[4] : colors[3]);
+    API_LINE_WIDTH(16);
+    API_BEGIN(LINE_STRIP);
+    API_VERTEX2F(x0, y - kLineH / 2 + 1);
+    API_VERTEX2F(x1, y - kLineH / 2 + 1);
+    API_VERTEX2F(x1, y + kLineH / 2 - 2);
+    API_VERTEX2F(x0, y + kLineH / 2 - 2);
+    API_VERTEX2F(x0, y - kLineH / 2 + 1);
+    API_END();
+}
+} // namespace
+
+void cSynthVisual::drawList()
+{
+    const int16_t x0 = kRowX - 8, x1 = kRowX + kRowW + 6;
+    const int16_t barX0 = 270, barX1 = kRowX + kRowW;
+    for (int i = 0; i < visual->listCount && i < strSynthVisual::kListLines; i++)
+    {
+        const auto& ln = visual->list[i];
+        const int16_t y = kListY + i * kLineH;
+        if (i == visual->listSel)
+            lineFrame(colors, x0, x1, y, !visual->focusRight);
+        API_COLOR(colors[1]);
+        API_CMD_TEXT(kRowX, y, fonts[kFontSmall].handle, OPT_CENTERY, ln.name, 0);
+        API_COLOR(ln.dim ? colors[1] : colors[0]);
+        if (ln.kind == 0)
+        {
+            API_CMD_TEXT(kRowX + kRowW, y, fonts[kFontName].handle, OPT_CENTERY | OPT_RIGHTX, ln.value, 0);
+            continue;
+        }
+        API_CMD_TEXT(barX0 - 10, y, fonts[kFontName].handle, OPT_CENTERY | OPT_RIGHTX, ln.value, 0);
+        const auto xOf = [&](float v01) { return static_cast<int16_t>(barX0 + clamp01(v01) * (barX1 - barX0)); };
+        API_COLOR(colors[3]);
+        rect(barX0, y - 4, barX1, y + 4);
+        API_COLOR(ln.dim ? colors[1] : colors[2]);
+        if (ln.kind == 2)
+        {
+            const int16_t mid = xOf(0.5f), v = xOf(ln.bar01);
+            rect(v < mid ? v : mid, y - 4, v < mid ? mid : v, y + 4);
+            API_COLOR(colors[1]);
+            API_LINE_WIDTH(16);
+            line(mid, y - 7, mid, y + 7);
+        }
+        else
+        {
+            rect(barX0, y - 4, xOf(ln.bar01), y + 4);
+        }
+    }
+}
+
+void cSynthVisual::drawPick(int16_t x, int16_t, int16_t w, int16_t)
+{
+    const int16_t top = kListY;
+    for (int i = 0; i < visual->pickCount && i < strSynthVisual::kPickLines; i++)
+    {
+        const int16_t ly = top + i * kLineH;
+        const bool sel = i == visual->pickSel;
+        if (sel)
+            lineFrame(colors, x - 4, x + w - 14, ly, visual->focusRight);
+        API_COLOR(sel ? colors[0] : colors[1]);
+        API_CMD_TEXT(x + 6, ly, fonts[sel ? kFontName : kFontSmall].handle, OPT_CENTERY, visual->pick[i], 0);
+    }
+    // where the window is in the whole list
+    if (visual->pickTotal > visual->pickCount && visual->pickTotal > 0)
+    {
+        const int16_t sx = x + w - 4, sy0 = top - kLineH / 2, sy1 = top + strSynthVisual::kPickLines * kLineH - kLineH / 2;
+        const float a = static_cast<float>(visual->pickFirst) / visual->pickTotal;
+        const float b = static_cast<float>(visual->pickFirst + visual->pickCount) / visual->pickTotal;
+        API_COLOR(colors[3]);
+        rect(sx - 2, sy0, sx + 2, sy1);
+        API_COLOR(colors[1]);
+        rect(sx - 2, static_cast<int16_t>(sy0 + a * (sy1 - sy0)), sx + 2, static_cast<int16_t>(sy0 + b * (sy1 - sy0)));
+    }
+}
+
 void cSynthVisual::drawRow(const strSynthVisual::Row& row, int16_t y, bool selected)
 {
     if (selected)
@@ -166,11 +275,30 @@ void cSynthVisual::drawRow(const strSynthVisual::Row& row, int16_t y, bool selec
     const int16_t nameX = kRowX + 6;
     API_COLOR(colors[0]);
     API_CMD_TEXT(nameX, y + 11, fonts[kFontName].handle, OPT_CENTERY, row.name, 0);
+    int16_t markX = nameX + getTextWidth(&fonts[kFontName], row.name, strlen(row.name)) + 8;
     if (row.hasMacro)
     {
-        const int16_t mX = nameX + getTextWidth(&fonts[kFontName], row.name, strlen(row.name)) + 8;
         API_COLOR(colors[9]);
-        API_CMD_TEXT(mX, y + 11, fonts[kFontName].handle, OPT_CENTERY, "M", 0);
+        API_CMD_TEXT(markX, y + 11, fonts[kFontName].handle, OPT_CENTERY, "M", 0);
+        markX += getTextWidth(&fonts[kFontName], "M", 1) + 8;
+    }
+    if (row.locked) // CE-CC 1.1.113: a padlock
+    {
+        API_COLOR(colors[0]);
+        API_LINE_WIDTH(16);
+        API_BEGIN(RECTS);
+        API_VERTEX2F(markX, y + 10);
+        API_VERTEX2F(markX + 10, y + 18);
+        API_END();
+        API_LINE_WIDTH(20);
+        API_BEGIN(LINE_STRIP);
+        API_VERTEX2F(markX + 2, y + 10);
+        API_VERTEX2F(markX + 2, y + 6);
+        API_VERTEX2F(markX + 3, y + 4);
+        API_VERTEX2F(markX + 7, y + 4);
+        API_VERTEX2F(markX + 8, y + 6);
+        API_VERTEX2F(markX + 8, y + 10);
+        API_END();
     }
 
     if (row.textOnly)
@@ -341,7 +469,7 @@ void cSynthVisual::drawEnvelope(int16_t x, int16_t y, int16_t w, int16_t h)
         }
     };
 
-    API_COLOR(colors[7]);
+    API_COLOR(drawingColor());
     API_LINE_WIDTH(40);
     API_BEGIN(LINE_STRIP);
     for (int part = 0; part < 5; part++)
@@ -392,6 +520,13 @@ void cSynthVisual::drawEnvelope(int16_t x, int16_t y, int16_t w, int16_t h)
 }
 
 // CE-CC 1.1.111: a plugin's own drawing (psyn voice_draw), in the editor's colours
+// CE-CC 1.1.113: the drawing's colour, brighter (towards the text colour) the harder the last
+// note was played, while it sounds
+uint32_t cSynthVisual::drawingColor() const
+{
+    return mixColor(colors[7], colors[0], visual->glow * 0.6f);
+}
+
 void cSynthVisual::drawCustom(int16_t x, int16_t y, int16_t w, int16_t h)
 {
     static_assert(strSynthVisual::kDrawW == kWidgetW && strSynthVisual::kDrawH == kWidgetH, "the plugin's box");
@@ -403,7 +538,7 @@ void cSynthVisual::drawCustom(int16_t x, int16_t y, int16_t w, int16_t h)
     for (int i = 0; i < count; i++)
     {
         const auto& c = visual->draw[i];
-        API_COLOR(colors[kColorOf[c.color & 7]]);
+        API_COLOR((c.color & 7) == 0 ? drawingColor() : colors[kColorOf[c.color & 7]]);
         const uint16_t width = c.width == 0 ? 16 : c.width;
         switch (c.op)
         {
@@ -496,7 +631,7 @@ void cSynthVisual::drawFilter(int16_t x, int16_t y, int16_t w, int16_t h)
         API_END();
     };
 
-    API_COLOR(colors[7]);
+    API_COLOR(drawingColor());
     API_LINE_WIDTH(40);
     curve(cutoff);
 
@@ -521,7 +656,7 @@ void cSynthVisual::drawLfo(int16_t x, int16_t y, int16_t w, int16_t h)
     API_LINE_WIDTH(16);
     line(x, mid, x + w, mid);
 
-    API_COLOR(colors[7]);
+    API_COLOR(drawingColor());
     API_LINE_WIDTH(40);
     API_BEGIN(LINE_STRIP);
     for (int i = 0; i < kPoints; i++)
@@ -558,7 +693,7 @@ void cSynthVisual::drawWave(int16_t x, int16_t y, int16_t w, int16_t h)
     API_LINE_WIDTH(16);
     line(x, mid, x + w, mid);
 
-    API_COLOR(colors[7]);
+    API_COLOR(drawingColor());
     API_LINE_WIDTH(32);
     API_BEGIN(LINE_STRIP);
     for (int i = 0; i < strSynthVisual::kGraphPoints; i++)

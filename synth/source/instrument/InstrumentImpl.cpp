@@ -85,8 +85,9 @@ int InstrumentImpl::drawEditor(int section, int selectedParam, int w, int h, std
 }
 
 // CE-CC: the editor's modulation display
-bool InstrumentImpl::getNoteActivity(uint32_t& noteOns, bool& held, uint8_t& lastNote) const
+bool InstrumentImpl::getNoteActivity(uint32_t& noteOns, bool& held, uint8_t& lastNote, uint8_t& lastVelocity) const
 {
+    lastVelocity = lastVelocityOn;
     noteOns = noteOnCount;
     lastNote = lastNoteOn;
     held = false;
@@ -620,6 +621,7 @@ void InstrumentImpl::handleNoteOn(const MidiEvent& event, int sourceId)
     voice.ticksSinceNoteOn = 0;
     noteOnCount++;
     lastNoteOn = event.data.note.note;
+    lastVelocityOn = event.data.note.velocity;
 
     for (auto& voice : voices)
     {

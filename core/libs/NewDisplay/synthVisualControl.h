@@ -68,6 +68,7 @@ struct strSynthVisual
         bool hasDefault;
         bool hasMacro;
         bool changed;     // differs from the saved patch
+        bool locked;      // CE-CC 1.1.113: Randomize and Page Rnd leave it (Copy)
         // CE-CC 1.1.101: moved by an envelope or LFO (the editor works it out): its reach and now
         bool modulated;
         float modLo01;
@@ -149,9 +150,37 @@ struct strSynthVisual
     uint32_t lfoCycleBase; // the LFO's cycle the drawing starts with (a random LFO's values follow it)
     float filterMod01;  // -1 none; else the cutoff now
 
+    // CE-CC 1.1.113: how hard the last note was played, while it sounds (0..1): the drawing
+    // brightens with it
+    float glow;
+
     // CE-CC 1.1.111: a custom drawing (the editor's buffer, in external RAM)
     const DrawCmd* draw;
     uint16_t drawCount;
+
+    // CE-CC 1.1.115: list mode (the macros page, laid out as the classic editor's): a list of
+    // lines on the left and, for a line that picks from a list, that list on the right (else the
+    // drawing); Left / Right move between them
+    struct ListLine
+    {
+        char name[kTextLen];
+        char value[kTextLen];
+        float bar01;   // kind 1, 2
+        uint8_t kind;  // 0 text, 1 bar, 2 bar from the middle
+        bool dim;      // nothing set
+    };
+    static constexpr int kListLines = 13;
+    static constexpr int kPickLines = 12;
+    bool listMode;
+    ListLine list[kListLines];
+    uint8_t listCount;
+    uint8_t listSel;
+    bool focusRight;
+    char pick[kPickLines][kTextLen]; // the window of the right list
+    uint8_t pickCount;               // lines in the window; 0 shows the drawing
+    int8_t pickSel;                  // the chosen one within the window, -1 none
+    uint16_t pickFirst;              // the window's first line, of
+    uint16_t pickTotal;
 
     // the timing readout (Config > General > Synth editor debug)
     bool showDebug;
@@ -181,6 +210,8 @@ class cSynthVisual : public cDisplayControl
     strSynthVisual* visual = nullptr;
 
     void drawRows();
+    void drawList();
+    void drawPick(int16_t x, int16_t y, int16_t w, int16_t h);
     void drawRow(const strSynthVisual::Row& row, int16_t y, bool selected);
     void drawWidget(int16_t x, int16_t y, int16_t w, int16_t h);
     void drawEnvelope(int16_t x, int16_t y, int16_t w, int16_t h);
@@ -188,6 +219,7 @@ class cSynthVisual : public cDisplayControl
     void drawLfo(int16_t x, int16_t y, int16_t w, int16_t h);
     void drawWave(int16_t x, int16_t y, int16_t w, int16_t h);
     void drawCustom(int16_t x, int16_t y, int16_t w, int16_t h);
+    uint32_t drawingColor() const;
     void drawBars(int16_t x, int16_t y, int16_t w, int16_t h);
 };
 

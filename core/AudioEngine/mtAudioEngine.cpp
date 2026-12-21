@@ -81,18 +81,26 @@ void audioEngine::stopTestSignal()
     testWaveform.amplitude(0.0);
 }
 
-void audioEngine::startTuningTone()
+void audioEngine::startTuningTone(float level)
 {
     // C4 = note 48 in Tracker names (A4 = 440 Hz is note 57). The waveform counts on the
     // nominal engine rate, as the sample pitch table does, so both agree.
+    // CE-CC 1.1.115: a ping each second that dies away, not a steady tone over everything
     testWaveform.begin(WAVEFORM_SINE);
     testWaveform.frequency(261.6256f);
-    testWaveform.amplitude(0.25f);
+    testWaveform.ping(1.0f, 0.3f);
+    testWaveform.amplitude(level);
+}
+
+void audioEngine::setTuningToneLevel(float level)
+{
+    testWaveform.amplitude(level);
 }
 
 void audioEngine::stopTuningTone()
 {
     testWaveform.amplitude(0.0f);
+    testWaveform.ping(0.0f, 0.0f);
     testWaveform.begin(WAVEFORM_SQUARE);
 }
 // blokowanie odswiezana delaya

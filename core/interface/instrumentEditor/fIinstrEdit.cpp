@@ -576,8 +576,41 @@ void cInstrumentEditor::changeParamValue(int value, ValueChangeSource source)
 
 //==============================================================================================================
 
-// CE-CC: Shift + Tune toggles a C4 sine to tune a sample against
+// CE-CC: Shift + Tune toggles a C4 sine to tune a sample against; 1.1.115: it pings once a
+// second, and Shift + Finetune steps its level. While Shift is held the two buttons say so.
 static bool tuningToneOn = false;
+static uint8_t tuningToneLevel = 1;
+static constexpr float kTuningToneLevels[4] = { 0.063f, 0.125f, 0.25f, 0.5f };
+static const char* const kTuningToneLevelNames[4] = { "-24 dB", "-18 dB", "-12 dB", "-6 dB" };
+static bool tuningShiftLabels = false;
+
+static void showTuningShiftLabels(bool shift)
+{
+    if (IE->mode != mtInstEditModeParams || IE->isEffectsWindow || IE->keyboardManager.getState())
+    {
+        tuningShiftLabels = false;
+        return;
+    }
+    if (shift == tuningShiftLabels && !shift)
+        return;
+    tuningShiftLabels = shift;
+    if (shift)
+    {
+        display.setControlText(IE->label[2], tuningToneOn ? "Stop" : "Activate");
+        display.setControlText2(IE->label[2], "C4 ref");
+        display.setControlText(IE->label[3], "Ref level");
+        display.setControlText2(IE->label[3], kTuningToneLevelNames[tuningToneLevel]);
+        display.refreshControl(IE->label[2]);
+        display.refreshControl(IE->label[3]);
+    }
+    else
+    {
+        display.setControlText(IE->label[2], "Tune");
+        display.setControlText(IE->label[3], "Finetune");
+        IE->showParamsTune();
+        IE->showParamsFineTune();
+    }
+}
 
 static void stopTuningTone()
 {
@@ -603,10 +636,24 @@ static void functSelectParams(uint8_t button, uint8_t state)
         else
         {
             tuningToneOn = true;
-            engine.startTuningTone();
+            engine.startTuningTone(kTuningToneLevels[tuningToneLevel]);
             mtPopups.show(0, "Tune", "C4 reference on");
         }
+        showTuningShiftLabels(true);
+        return;
     }
+    if (IE->mode == mtInstEditModeParams && button == 3 && state == buttonPress &&
+        IE->buttons->isButtonPressed(interfaceButtonShift))
+    {
+        tuningToneLevel = static_cast<uint8_t>((tuningToneLevel + 1) % 4);
+        if (tuningToneOn)
+            engine.setTuningToneLevel(kTuningToneLevels[tuningToneLevel]);
+        showTuningShiftLabels(true);
+        return;
+    }
+    if (IE->mode == mtInstEditModeParams && (button == 2 || button == 3) && state != buttonPress &&
+        IE->buttons->isButtonPressed(interfaceButtonShift))
+        return;
 
     if (IE->mode == mtInstEditModeEnv)
     {
@@ -989,6 +1036,8 @@ static void functPlayAction()
 }
 static void functShift(uint8_t state)
 {
+    if (state == buttonPress || state == buttonRelease)
+        showTuningShiftLabels(state == buttonPress);
     if (state == buttonPress)
     {
         if (mtPopups.isNoteKeyboardPopupActive())

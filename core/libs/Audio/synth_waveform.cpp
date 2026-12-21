@@ -55,6 +55,38 @@ AUDIO_CORE_FLASH void AudioSynthWaveform::update(void)
         switch (tone_type)
         {
             case WAVEFORM_SINE:
+                if (ping_period > 0) // CE-CC 1.1.115: the C4 reference's ping
+                {
+                    constexpr uint32_t kRise = 220; // 5 ms
+                    for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
+                    {
+                        index = tone_phase >> 23;
+                        val1 = AudioWaveformSine[index];
+                        val2 = AudioWaveformSine[index + 1];
+                        scale = (tone_phase >> 7) & 0xFFFF;
+                        val2 *= scale;
+                        val1 *= 0xFFFF - scale;
+                        val3 = (val1 + val2) >> 16;
+                        float g;
+                        if (ping_count < kRise)
+                        {
+                            g = static_cast<float>(ping_count) * (1.0f / kRise);
+                            ping_env = 1.0f;
+                        }
+                        else
+                        {
+                            g = ping_env;
+                            ping_env *= ping_decay;
+                        }
+                        if (++ping_count >= ping_period)
+                            ping_count = 0;
+                        *bp++ = (short)(static_cast<float>((val3 * tone_amp) >> 15) * g);
+                        tone_phase += tone_incr;
+                        if (tone_phase & 0x80000000)
+                            tone_phase &= 0x7fffffff;
+                    }
+                    break;
+                }
                 for (int i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
                 {
                     // Calculate interpolated sin

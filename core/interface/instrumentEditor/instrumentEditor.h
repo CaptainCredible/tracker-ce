@@ -554,6 +554,10 @@ class cInstrumentEditor : public ModuleBase
     uint8_t visualScreen = 0; // which four of its settings
     uint8_t visualRow = 0;    // the selected one of those
     bool visualShiftLabels = false;
+    bool visualMacroMode = false; // CE-CC 1.1.114: the pages are the macros
+    uint8_t visualMacro = 0;      // the macro shown
+    uint8_t visualMacroRow = 0;   // its line
+    uint8_t visualMacroFocus = 0; // CE-CC 1.1.115: 1 the right list (the line's choices)
     strLabelData visualLabelData[8]; // the page buttons' screen dots
 
     bool useVisualPatchEditor() const;
@@ -572,6 +576,19 @@ class cInstrumentEditor : public ModuleBase
     void synthVisualUndo();
     void synthVisualCompare();
     void synthVisualPageRandom();
+    void synthVisualToggleLock();            // CE-CC 1.1.113
+    void synthVisualRandomizeKeepingLocks(); // CE-CC 1.1.113
+    // CE-CC 1.1.114: the macros page (Shift + Macros)
+    void refreshSynthVisualMacros();
+    bool synthVisualMacroDrawing();
+    void synthVisualMacroSelect(int dir);
+    void synthVisualMacroFocus(int dir);
+    void synthVisualMacroPickStep(int steps);
+    void synthVisualMacroChange(int16_t value);
+    void synthVisualMacroBipolar(bool on);
+    void synthVisualMacroInsert();
+    void synthVisualMacroDelete();
+    void synthVisualMacroNameDone(bool keep);
     void synthVisualOpenMacros();
     void synthVisualTakeBaseline(); // the saved patch is what is playing now (load, save)
     void synthVisualInsert();

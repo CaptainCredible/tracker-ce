@@ -28,6 +28,7 @@
 #define synth_waveform_h_
 
 #include "AudioStream.h"
+#include <math.h>
 
 // waveforms.c
 extern "C"
@@ -105,6 +106,20 @@ class AudioSynthWaveform : public AudioStream
         // set new magnitude
         tone_amp = n * 32767.0;
     }
+    // CE-CC 1.1.115: a ping instead of a steady tone (the C4 reference): every `periodSec` the
+    // sine rises in 5 ms and falls away with `tauSec`; 0 turns it off
+    void ping(float periodSec, float tauSec)
+    {
+        if (periodSec <= 0.0f)
+        {
+            ping_period = 0;
+            return;
+        }
+        ping_count = 0;
+        ping_env = 1.0f;
+        ping_decay = expf(-1.0f / (tauSec * AUDIO_SAMPLE_RATE_EXACT));
+        ping_period = static_cast<uint32_t>(periodSec * AUDIO_SAMPLE_RATE_EXACT);
+    }
     void offset(float n)
     {
         if (n < -1.0)
@@ -148,6 +163,11 @@ class AudioSynthWaveform : public AudioStream
     short tone_type;
     int16_t tone_offset;
     const int16_t* arbdata;
+    // CE-CC 1.1.115: the ping (ping())
+    uint32_t ping_period = 0;
+    uint32_t ping_count = 0;
+    float ping_env = 1.0f;
+    float ping_decay = 1.0f;
 };
 
 #endif

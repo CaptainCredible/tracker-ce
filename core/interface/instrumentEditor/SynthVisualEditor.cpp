@@ -5,9 +5,10 @@
 // press it again for the next). The four settings of the screen go down the left with their
 // values, default ticks and macro reach; the right shows a drawing picked from the page: an
 // envelope, a filter's response, an LFO, the synth's waveform (voice_render_graph) or bars.
-// Shift turns the buttons into Save, Save As, Init, Randomize, Page Rnd, Macros and Back.
+// Shift turns the buttons into Save, Save As, Init, Randomize, Page Rnd, Macros, Lock and Back.
 // Delete sets the default, Shift+Delete undoes, Insert compares with the saved patch (or loads
-// a WAV on a sample slot). Config > General > Synth editor > Classic brings back the old screen.
+// a WAV on a sample slot). Lock keeps a setting out of Randomize and Page Rnd. Macros turns the
+// pages into the patch's macros (CE-CC 1.1.114): their name, value, bipolar and targets. Config > General > Synth editor > Classic brings back the old screen.
 
 #include "instrumentEditor/instrumentEditor.h"
 
@@ -119,6 +120,7 @@ struct SynthVisualMod
     bool activityKnown = false;
     uint8_t lastNote = 60; // for the scope's period
     uint32_t lastMs = 0;
+    float glow = 0.0f;     // CE-CC 1.1.113: the last note's velocity (0..1) while it sounds
     uint32_t drawMs = 0;   // CE-CC 1.1.111: the plugin's custom drawing, last asked for
     uint32_t drawHash = 0; // and what it drew
     bool animated = false; // the last frame moved something
@@ -156,6 +158,27 @@ struct SynthVisualState
     int undoNext = 0;
     int lastParam = -1;     // turns of one setting in a row are one undo step
     uint32_t lastMs = 0;
+
+    // CE-CC 1.1.113: settings Randomize and Page Rnd leave alone, by id (kept while the editor is open)
+    static constexpr int kLockBits = 512;
+    uint32_t locked[kLockBits / 32] = {};
+    bool isLocked(int id) const { return id >= 0 && id < kLockBits && (locked[id >> 5] >> (id & 31)) & 1u; }
+    void setLocked(int id, bool on)
+    {
+        if (id < 0 || id >= kLockBits)
+            return;
+        if (on)
+            locked[id >> 5] |= 1u << (id & 31);
+        else
+            locked[id >> 5] &= ~(1u << (id & 31));
+    }
+    bool anyLocked() const
+    {
+        for (uint32_t w : locked)
+            if (w != 0)
+                return true;
+        return false;
+    }
 };
 
 namespace
@@ -176,6 +199,13 @@ struct Item
 int partIdx()
 {
     return mtProject.values.lastUsedInstrument - SYNTH_INSTRUMENTS_START_IDX;
+}
+
+// CE-CC 1.1.115: the instrument can change under the editor (the Instrument popup sets it as
+// it scrolls, before the editor is left): while it is not a synth nothing here may touch a patch
+bool onSynth()
+{
+    return isSynthInstrument(mtProject.values.lastUsedInstrument);
 }
 
 polysynth::Patch& patchRef()
@@ -1619,6 +1649,8 @@ void cInstrumentEditor::showSynthVisualScreen()
         visualState = new SynthVisualState{};
         synthVisualTakeBaseline();
     }
+    // CE-CC 1.1.114: back from a keyboard, browser or popup: the Shift labels go with the key
+    visualShiftLabels = buttons->isButtonPressed(interfaceButtonShift);
 
     showTitleBar();
 
@@ -1707,20 +1739,29 @@ void cInstrumentEditor::setSynthVisualScreenFunct()
 
 void cInstrumentEditor::refreshSynthVisualLabels()
 {
+    if (!onSynth())
+        return;
     const Theme& t = display.getTheme();
 
     if (visualShiftLabels)
     {
-        static const char* const kShift[8] = { "Save", "Save As", "Init", "Randomize", "Page Rnd", "Macros", "", "Back" };
-        static const char* const kShift2[8] = { "", "", "Patch", "Patch", "", "", "", "" };
+        // CE-CC 1.1.114: Lock for the selected setting; in macro mode the 6th goes back to the settings
+        const int sel = visualState != nullptr && !visualMacroMode ? visualState->mod.rowParam[visualRow < kRows ? visualRow : 0] : -1;
+        const bool canLock = sel >= 0;
+        const bool isLocked = canLock && visualState->isLocked(sel);
+        const char* const kShift[8] = { "Save",     "Save As", "Init", "Randomize", "Page Rnd", visualMacroMode ? "Params" : "Macros",
+                                        isLocked ? "Unlock" : "Lock", "Back" };
+        const char* const kShift2[8] = { "", "", "Patch", "Patch", "", "", "setting", "" };
         const bool canRandomize = getSynth()->supportsRandomizePatch(partIdx());
+        const bool anyLocked = canLock; // the 7th is live when a setting is selected
         for (uint8_t i = 0; i < 8; i++)
         {
             display.setRemoveControlStyle(label[i], controlStyleSpecialFx2);
             display.setControlValue(label[i], 1);
             display.setControlText(label[i], kShift[i]);
             display.setControlText2(label[i], kShift2[i]);
-            display.setControlColors(label[i], (i == 3 && !canRandomize) || i == 6 ? t.inactiveButtonLabelsColors
+            display.setControlColors(label[i], (i == 3 && !canRandomize) || (i == 6 && !anyLocked) || (i == 4 && visualMacroMode)
+                                                 ? t.inactiveButtonLabelsColors
                                                                                   : t.activeButtonLabelsColors);
             display.refreshControl(label[i]);
         }
@@ -1728,6 +1769,23 @@ void cInstrumentEditor::refreshSynthVisualLabels()
     }
 
     const auto& meta = patchRef().getMetadata();
+    if (visualMacroMode) // CE-CC 1.1.114: the buttons are the macros
+    {
+        for (uint8_t i = 0; i < 8; i++)
+        {
+            display.setControlValue(label[i], 1);
+            display.setControlText2(label[i], "");
+            display.setRemoveControlStyle(label[i], controlStyleSpecialFx2);
+            const bool exists = i < meta.macros.size();
+            polystrncpy(s_pageLabels[i], exists ? meta.macros[i].displayName.c_str() : "", sizeof(s_pageLabels[i]));
+            if (exists && s_pageLabels[i][0] == 0)
+                snprintf(s_pageLabels[i], sizeof(s_pageLabels[i]), "Macro %d", i + 1);
+            display.setControlText(label[i], s_pageLabels[i]);
+            display.setControlColors(label[i], i == visualMacro ? t.activeButtonLabelsColors : t.inactiveButtonLabelsColors);
+            display.refreshControl(label[i]);
+        }
+        return;
+    }
     const int sections = sectionCount(meta);
     const int first = groupStart(sections, visualPage);
     const bool more = sections > 8;
@@ -1772,8 +1830,14 @@ void cInstrumentEditor::refreshSynthVisualLabels()
 
 void cInstrumentEditor::refreshSynthVisual()
 {
-    if (visualData == nullptr || visualState == nullptr)
+    if (visualData == nullptr || visualState == nullptr || !onSynth())
         return;
+    if (visualMacroMode)
+    {
+        refreshSynthVisualMacros();
+        return;
+    }
+    visualData->listMode = false;
 
     const uint32_t startUs = nowUs();
     auto& patch = patchRef();
@@ -1816,7 +1880,10 @@ void cInstrumentEditor::refreshSynthVisual()
         const Item& it = items[firstItem + r];
         row.used = true;
         if (!it.slot)
+        {
             mod.rowParam[r] = static_cast<int16_t>(it.id);
+            row.locked = visualState->isLocked(it.id);
+        }
         if (it.slot)
         {
             row.textOnly = true;
@@ -2076,7 +2143,12 @@ void cInstrumentEditor::refreshSynthVisual()
             char lo[kMaxSynthListStringLen], hi[kMaxSynthListStringLen], def[kMaxSynthListStringLen];
             formatValue(patch, p, static_cast<float>(p.minValue), lo, sizeof(lo));
             formatValue(patch, p, static_cast<float>(p.maxValue), hi, sizeof(hi));
-            if (plugHelp != nullptr && plugHelp[0] != 0)
+            if (visualState->isLocked(it.id))
+            {
+                snprintf(v.help, sizeof(v.help), "%s is locked: Randomize and Page Rnd leave it (Shift: Unlock).",
+                         p.displayName.c_str());
+            }
+            else if (plugHelp != nullptr && plugHelp[0] != 0)
             {
                 snprintf(v.help, sizeof(v.help), "%s: %s", p.displayName.c_str(), plugHelp);
             }
@@ -2191,7 +2263,7 @@ bool cInstrumentEditor::synthVisualTakeWave()
 // redraws as it plays about 16 times a second
 void cInstrumentEditor::synthVisualTick()
 {
-    if (visualData == nullptr || visualState == nullptr || synthVisualControl < 0)
+    if (visualData == nullptr || visualState == nullptr || synthVisualControl < 0 || !onSynth())
         return;
     const uint32_t now = nowMs();
     auto& m = visualState->mod;
@@ -2207,7 +2279,8 @@ void cInstrumentEditor::synthVisualTick()
         bool held = false;
         bool noteOn = false;
         uint8_t lastNote = 0;
-        if (getSynth()->getNoteActivity(partIdx(), noteOns, held, lastNote))
+        uint8_t lastVelocity = 100;
+        if (getSynth()->getNoteActivity(partIdx(), noteOns, held, lastNote, lastVelocity))
         {
             noteOn = m.activityKnown && noteOns != m.noteOns;
             m.noteOns = noteOns;
@@ -2216,10 +2289,18 @@ void cInstrumentEditor::synthVisualTick()
         m.held = held;
         if (noteOn)
             m.lastNote = lastNote;
+        // CE-CC 1.1.113: the drawing brightens with the note's velocity, held while it is, then fades
+        const float glowWas = m.glow;
+        if (noteOn)
+            m.glow = std::clamp(lastVelocity / 127.0f, 0.0f, 1.0f);
+        else if (!held)
+            m.glow = m.glow < 0.01f ? 0.0f : m.glow * expf(-dt / 0.35f);
+        v.glow = m.glow;
+        const bool glowMoved = fabsf(m.glow - glowWas) > 0.003f;
         runMod(m, dt, noteOn, held, lastNote);
         m.liveCount = getSynth()->getLiveValues(partIdx(), m.live, SynthVisualMod::kLive);
         applyLive(m, patchRef());
-        const bool moving = fillLive(v, m);
+        const bool moving = fillLive(v, m) || glowMoved;
         refresh = moving || m.animated;
         m.animated = moving;
         m.simUs = nowUs() - startUs;
@@ -2237,7 +2318,7 @@ void cInstrumentEditor::synthVisualTick()
     if (v.widget == strSynthVisual::kWidgetCustom && now - m.drawMs >= 40)
     {
         m.drawMs = now;
-        if (synthVisualTakeDrawing())
+        if (visualMacroMode ? synthVisualMacroDrawing() : synthVisualTakeDrawing())
             refresh = true;
     }
 
@@ -2269,6 +2350,11 @@ void cInstrumentEditor::synthVisualChangeValue(int16_t value)
 {
     if (visualState == nullptr || value == 0)
         return;
+    if (visualMacroMode)
+    {
+        synthVisualMacroChange(value);
+        return;
+    }
     if (visualState->compare)
         synthVisualCompare();
 
@@ -2330,6 +2416,11 @@ void cInstrumentEditor::synthVisualChangeValue(int16_t value)
 
 void cInstrumentEditor::synthVisualSelectRow(int dir)
 {
+    if (visualMacroMode)
+    {
+        synthVisualMacroSelect(dir);
+        return;
+    }
     const auto& meta = patchRef().getMetadata();
     PageItems pg;
     buildPage(meta, visualPage, pg);
@@ -2352,6 +2443,11 @@ void cInstrumentEditor::synthVisualSelectRow(int dir)
 
 void cInstrumentEditor::synthVisualChangePage(int dir)
 {
+    if (visualMacroMode) // CE-CC 1.1.115: between the lines and the list they pick from
+    {
+        synthVisualMacroFocus(dir);
+        return;
+    }
     const int sections = sectionCount(patchRef().getMetadata());
     if (sections == 0)
         return;
@@ -2365,6 +2461,19 @@ void cInstrumentEditor::synthVisualChangePage(int dir)
 
 void cInstrumentEditor::synthVisualPageButton(uint8_t button)
 {
+    if (visualMacroMode)
+    {
+        if (button < patchRef().getMetadata().macros.size())
+        {
+            visualMacro = button;
+            visualMacroRow = 0;
+            visualMacroFocus = 0;
+            refreshSynthVisualLabels();
+            refreshSynthVisual();
+            display.synchronizeRefresh();
+        }
+        return;
+    }
     const auto& meta = patchRef().getMetadata();
     const int sections = sectionCount(meta);
     const int first = groupStart(sections, visualPage);
@@ -2403,6 +2512,11 @@ void cInstrumentEditor::synthVisualDefault()
 {
     if (visualState == nullptr)
         return;
+    if (visualMacroMode)
+    {
+        synthVisualMacroDelete();
+        return;
+    }
     if (visualState->compare)
         synthVisualCompare();
     auto& patch = patchRef();
@@ -2439,6 +2553,8 @@ void cInstrumentEditor::synthVisualDefault()
 
 void cInstrumentEditor::synthVisualUndo()
 {
+    if (visualMacroMode)
+        return;
     if (visualState == nullptr)
         return;
     if (visualState->compare)
@@ -2495,8 +2611,8 @@ void cInstrumentEditor::synthVisualPageRandom()
         const auto& p = meta.params[id];
         char name[kMaxSynthListStringLen];
         lower(p.displayName.c_str(), name, sizeof(name));
-        // keep the patch playable: not its level, tuning or what changes the layout
-        if (p.invalidatesOtherMetadata || has(name, "vol") || has(name, "level") || has(name, "gain") ||
+        // keep the patch playable: not its level, tuning or what changes the layout; not a locked one
+        if (visualState->isLocked(id) || p.invalidatesOtherMetadata || has(name, "vol") || has(name, "level") || has(name, "gain") ||
             has(name, "tune") || has(name, "fine") || has(name, "poly"))
             continue;
         pushUndo(*visualState, id, patch, false);
@@ -2525,27 +2641,74 @@ void cInstrumentEditor::synthVisualPageRandom()
     display.synchronizeRefresh();
 }
 
+// CE-CC 1.1.113: Copy locks the selected setting against Randomize and Page Rnd, or unlocks it
+void cInstrumentEditor::synthVisualToggleLock()
+{
+    if (visualState == nullptr || visualData == nullptr)
+        return;
+    const int id = visualState->mod.rowParam[visualRow < kRows ? visualRow : 0];
+    if (id < 0)
+        return;
+    const bool on = !visualState->isLocked(id);
+    visualState->setLocked(id, on);
+    mtPopups.show(0, on ? "Locked: Randomize leaves it" : "Unlocked");
+    if (visualShiftLabels)
+        refreshSynthVisualLabels();
+    refreshSynthVisual();
+    display.synchronizeRefresh();
+}
+
+// CE-CC 1.1.113: Randomize, then the locked settings back as they were
+void cInstrumentEditor::synthVisualRandomizeKeepingLocks()
+{
+    struct Kept
+    {
+        int16_t id;
+        polysynth::Patch::optional_paramvalue_t value;
+    };
+    std::vector<Kept> kept;
+    if (visualState != nullptr && visualState->anyLocked())
+    {
+        auto& patch = patchRef();
+        const int params = std::min<int>(static_cast<int>(patch.getMetadata().params.size()), SynthVisualState::kLockBits);
+        for (int id = 0; id < params; id++)
+            if (visualState->isLocked(id))
+                kept.push_back({ static_cast<int16_t>(id), patch.getParamValue(id) });
+    }
+    randomizeCurrentPatch();
+    if (!kept.empty())
+    {
+        auto& patch = patchRef(); // Randomize may have given the part a new patch
+        for (const auto& k : kept)
+            setParam(patch, k.id, k.value);
+        getSynth()->setPatchDirty(partIdx());
+    }
+}
+
+// CE-CC 1.1.114: Shift + Macros turns the pages into the macros, and back
 void cInstrumentEditor::synthVisualOpenMacros()
 {
     if (visualState != nullptr && visualState->compare)
         synthVisualCompare();
-    sequencer.stopManualNotes();
-    // the classic editor, on the first macro; its Back comes back here
-    if (synthVisualControl >= 0)
-    {
-        display.setControlHide(synthVisualControl);
-        display.refreshControl(synthVisualControl);
-    }
-    visualPatchEdit = false;
-    visualMacrosOpen = true;
-    resetSynthVisualLabels();
-    showSynthPatchEditorScreen();
-    setSynthPatchEditorScreenFunct();
-    setSection(firstMacroIdx);
+    visualMacroMode = !visualMacroMode;
+    visualMacroRow = 0;
+    visualMacroFocus = 0;
+    if (visualMacroMode && visualMacro >= patchRef().getMetadata().macros.size())
+        visualMacro = 0;
+    if (visualState != nullptr)
+        visualState->mod.drawHash = 0;
+    refreshSynthVisualLabels();
+    refreshSynthVisual();
+    display.synchronizeRefresh();
 }
 
 void cInstrumentEditor::synthVisualInsert()
 {
+    if (visualMacroMode)
+    {
+        synthVisualMacroInsert();
+        return;
+    }
     const auto& meta = patchRef().getMetadata();
     PageItems pg;
     buildPage(meta, visualPage, pg);
@@ -2600,7 +2763,7 @@ void cInstrumentEditor::synthVisualShiftButton(uint8_t button)
                 return;
             if (visualState != nullptr && visualState->compare)
                 synthVisualCompare();
-            randomizeCurrentPatch(); // the saved patch stays the one Compare plays
+            synthVisualRandomizeKeepingLocks(); // the saved patch stays the one Compare plays
             display.setControlHide(noteLabel);
             display.refreshControl(noteLabel);
             showTitleBar();
@@ -2608,8 +2771,15 @@ void cInstrumentEditor::synthVisualShiftButton(uint8_t button)
             refreshSynthVisual();
             display.synchronizeRefresh();
             break;
-        case 4: synthVisualPageRandom(); break;
-        case 5: synthVisualOpenMacros(); break;
+        case 4:
+            if (!visualMacroMode)
+                synthVisualPageRandom();
+            break;
+        case 5: synthVisualOpenMacros(); break; // or back to the settings
+        case 6:
+            if (!visualMacroMode)
+                synthVisualToggleLock();
+            break;
         case 7:
             sequencer.stopManualNotes();
             cleanPatchEditorResources();
@@ -2669,26 +2839,53 @@ static void functVisualButtons(uint8_t button)
 
 static void functVisualEncoder(int16_t value)
 {
+    if (VE->keyboardManager.getState()) // CE-CC 1.1.114: naming a macro
+    {
+#ifdef TRACKER_MINI
+        VE->keyboardManager.confirmKey();
+#endif
+        return;
+    }
     VE->synthVisualChangeValue(value);
 }
 
 static void functVisualUp()
 {
+    if (VE->keyboardManager.getState())
+    {
+        VE->keyboardManager.makeMove('w');
+        return;
+    }
     VE->synthVisualSelectRow(-1);
 }
 
 static void functVisualDown()
 {
+    if (VE->keyboardManager.getState())
+    {
+        VE->keyboardManager.makeMove('s');
+        return;
+    }
     VE->synthVisualSelectRow(1);
 }
 
 static void functVisualLeft()
 {
+    if (VE->keyboardManager.getState())
+    {
+        VE->keyboardManager.makeMove('a');
+        return;
+    }
     VE->synthVisualChangePage(-1);
 }
 
 static void functVisualRight()
 {
+    if (VE->keyboardManager.getState())
+    {
+        VE->keyboardManager.makeMove('d');
+        return;
+    }
     VE->synthVisualChangePage(1);
 }
 
@@ -2707,6 +2904,12 @@ static void functVisualInsert()
 
 static void functVisualMiniMiddle(uint8_t state)
 {
+    if (VE->keyboardManager.getState())
+    {
+        if (state == buttonPress)
+            VE->keyboardManager.confirmKey();
+        return;
+    }
     if (mtPopups.getStepPopupState() != enumStepPopups::stepPopupNone)
         return;
     // CE-CC 1.1.100: a page named with its note (PERC's "Snare (D4)") plays that note
@@ -2777,5 +2980,555 @@ static void functVisualInitCancel()
     VE->showSynthPatchEditorScreen();
     VE->setSynthPatchEditorScreenFunct();
 }
+
+//==============================================================================================
+// CE-CC 1.1.114/115: the macros, in the editor's own page (Shift + Macros), laid out as the
+// classic editor's: the buttons are the macros; on the left a user macro's name, value and
+// bipolar, then each target's setting and amount (Velocity and Pressure: only the targets); on
+// the right the list a line picks from (the settings, or Off / On), else a drawing of what the
+// macro reaches. Left / Right move between the two, the encoder sets the line's value.
+
+namespace
+{
+enum MacroLineKind : uint8_t
+{
+    kMacroName,
+    kMacroValue,
+    kMacroBipolar,
+    kMacroTarget,
+    kMacroAmount,
+};
+struct MacroLine
+{
+    uint8_t kind;
+    int8_t mod; // the modifier, for a target and its amount
+};
+constexpr int kMacroMods = cInstrumentEditor::kMaxMacroParamMods;
+constexpr int kMacroLinesMax = 3 + kMacroMods * 2;
+static_assert(kMacroLinesMax <= strSynthVisual::kListLines);
+
+bool userMacro(const VisualMeta& meta, int macro)
+{
+    return macro >= 0 && macro < kSynthMacrosCount && macro < static_cast<int>(meta.macros.size()) &&
+           !meta.macros[macro].system;
+}
+
+int modParam(const VisualMeta::Macro& mc, int mod)
+{
+    return mod >= 0 && mod < static_cast<int>(mc.modifiers.size()) && mc.modifiers[mod].paramId ? *mc.modifiers[mod].paramId
+                                                                                                   : -1;
+}
+
+// as the classic editor: every modifier the macro has, and one unassigned after them
+int macroLines(const VisualMeta& meta, int macro, MacroLine* out)
+{
+    if (macro < 0 || macro >= static_cast<int>(meta.macros.size()))
+        return 0;
+    int n = 0;
+    const auto& mc = meta.macros[macro];
+    if (userMacro(meta, macro))
+    {
+        out[n++] = { kMacroName, -1 };
+        out[n++] = { kMacroValue, -1 };
+        out[n++] = { kMacroBipolar, -1 };
+    }
+    for (int i = 0; i < kMacroMods; i++)
+    {
+        out[n++] = { kMacroTarget, static_cast<int8_t>(i) };
+        out[n++] = { kMacroAmount, static_cast<int8_t>(i) };
+        if (i >= static_cast<int>(mc.modifiers.size()))
+            break;
+    }
+    return n;
+}
+
+bool linePicks(uint8_t kind)
+{
+    return kind == kMacroTarget || kind == kMacroBipolar;
+}
+
+const char* macroName(const VisualMeta& meta, int macro, char* buf, int len)
+{
+    if (macro >= 0 && macro < static_cast<int>(meta.macros.size()) && !meta.macros[macro].displayName.empty())
+        polystrncpy(buf, meta.macros[macro].displayName.c_str(), len);
+    else
+        snprintf(buf, len, "Macro %d", macro + 1);
+    return buf;
+}
+
+// a setting's position along its bar after `amount` of its range (as the macro moves it)
+float reach01(const VisualMeta::Param& p, float value, float amount)
+{
+    const float range = static_cast<float>(p.maxValue) - static_cast<float>(p.minValue);
+    return editMapped(p, std::clamp(value + amount * range, static_cast<float>(p.minValue), static_cast<float>(p.maxValue)));
+}
+
+void macroNameButtons(uint8_t button);
+} // namespace
+
+void cInstrumentEditor::refreshSynthVisualMacros()
+{
+    auto& patch = patchRef();
+    const auto& meta = patch.getMetadata();
+    strSynthVisual& v = *visualData;
+    auto& mod = visualState->mod;
+    const int part = partIdx();
+
+    MacroLine lines[kMacroLinesMax];
+    const int n = macroLines(meta, visualMacro, lines);
+    if (visualMacroRow >= n)
+        visualMacroRow = static_cast<uint8_t>(n > 0 ? n - 1 : 0);
+    const MacroLine sel = n > 0 ? lines[visualMacroRow] : MacroLine{ 0xFF, -1 };
+    if (!linePicks(sel.kind))
+        visualMacroFocus = 0;
+
+    char name[kMaxSynthListStringLen];
+    macroName(meta, visualMacro, name, sizeof(name));
+    polystrncpy(v.pageName, name, sizeof(v.pageName));
+    v.compare = false;
+    v.listMode = true;
+    v.focusRight = visualMacroFocus != 0;
+    v.listSel = static_cast<uint8_t>(visualMacroRow);
+    v.listCount = static_cast<uint8_t>(n);
+    for (int r = 0; r < kRows; r++)
+    {
+        v.rows[r] = {};
+        v.envPartOfRow[r] = strSynthVisual::kEnvNone;
+        mod.rowParam[r] = -1;
+    }
+    mod.pageEnv = mod.pageLfo = mod.pageCutoff = -1;
+
+    const auto* mc = visualMacro < meta.macros.size() ? &meta.macros[visualMacro] : nullptr;
+    const auto& settings = mtProject.values.synthPart[part];
+    const float k = VisualMeta::Macro::ParamModifier::kMaxAmount;
+    for (int i = 0; i < n && mc != nullptr; i++)
+    {
+        auto& ln = v.list[i];
+        ln = {};
+        const MacroLine& ml = lines[i];
+        switch (ml.kind)
+        {
+            case kMacroName:
+                polystrncpy(ln.name, "Macro name", sizeof(ln.name));
+                polystrncpy(ln.value, name, sizeof(ln.value));
+                break;
+            case kMacroValue:
+            {
+                const int val = visualMacro < kSynthMacrosCount ? settings.macroValue[visualMacro] : 0;
+                const int max = getMacroMax(part, visualMacro);
+                polystrncpy(ln.name, "Value", sizeof(ln.name));
+                ln.kind = mc->bipolar ? 2 : 1;
+                if (mc->bipolar)
+                    snprintf(ln.value, sizeof(ln.value), "%+d", val - kCCMidValue);
+                else
+                    snprintf(ln.value, sizeof(ln.value), "%d", val);
+                ln.bar01 = max > 0 ? std::clamp(static_cast<float>(val) / max, 0.0f, 1.0f) : 0.0f;
+                break;
+            }
+            case kMacroBipolar:
+                polystrncpy(ln.name, "Bipolar", sizeof(ln.name));
+                polystrncpy(ln.value, mc->bipolar ? "On" : "Off", sizeof(ln.value));
+                break;
+            case kMacroTarget:
+            {
+                const int id = modParam(*mc, ml.mod);
+                snprintf(ln.name, sizeof(ln.name), "Parameter %d", ml.mod + 1);
+                if (id >= 0)
+                    polystrncpy(ln.value, getSynth()->getParamFullName(part, id).c_str(), sizeof(ln.value));
+                else
+                    polystrncpy(ln.value, "Unassigned", sizeof(ln.value));
+                ln.dim = id < 0;
+                break;
+            }
+            default: // amount
+            {
+                const bool used = modParam(*mc, ml.mod) >= 0;
+                const float amount = ml.mod < static_cast<int>(mc->modifiers.size()) ? mc->modifiers[ml.mod].amount : 0.0f;
+                snprintf(ln.name, sizeof(ln.name), "Amount %d", ml.mod + 1);
+                snprintf(ln.value, sizeof(ln.value), "%+.2f", amount);
+                ln.kind = 2;
+                ln.bar01 = std::clamp((amount / k + 1.0f) * 0.5f, 0.0f, 1.0f);
+                ln.dim = !used;
+                break;
+            }
+        }
+    }
+
+    // the right: the list the line picks from, else the drawing
+    v.pickCount = 0;
+    v.pickSel = -1;
+    v.pickFirst = 0;
+    v.pickTotal = 0;
+    if (mc != nullptr && sel.kind == kMacroTarget)
+    {
+        const int total = static_cast<int>(meta.params.size()) + 1;
+        const int chosen = std::clamp(modParam(*mc, sel.mod) + 1, 0, total - 1);
+        const int window = std::min(total, static_cast<int>(strSynthVisual::kPickLines));
+        const int first = std::clamp(chosen - window / 2 + 1, 0, total - window);
+        for (int i = 0; i < window; i++)
+        {
+            const int idx = first + i;
+            if (idx == 0)
+                polystrncpy(v.pick[i], "Unassigned", sizeof(v.pick[i]));
+            else
+                polystrncpy(v.pick[i], getSynth()->getParamFullName(part, idx - 1).c_str(), sizeof(v.pick[i]));
+        }
+        v.pickCount = static_cast<uint8_t>(window);
+        v.pickSel = static_cast<int8_t>(chosen - first);
+        v.pickFirst = static_cast<uint16_t>(first);
+        v.pickTotal = static_cast<uint16_t>(total);
+        polystrncpy(v.widgetName, "Parameter", sizeof(v.widgetName));
+    }
+    else if (mc != nullptr && sel.kind == kMacroBipolar)
+    {
+        polystrncpy(v.pick[0], "Off", sizeof(v.pick[0]));
+        polystrncpy(v.pick[1], "On", sizeof(v.pick[1]));
+        v.pickCount = 2;
+        v.pickSel = mc->bipolar ? 1 : 0;
+        v.pickTotal = 2;
+        polystrncpy(v.widgetName, "Bipolar", sizeof(v.widgetName));
+    }
+    else
+    {
+        polystrncpy(v.widgetName, "Reach", sizeof(v.widgetName));
+    }
+    v.widget = strSynthVisual::kWidgetCustom;
+    mod.drawHash = 0;
+    synthVisualMacroDrawing();
+
+    // the help line
+    switch (sel.kind)
+    {
+        case kMacroName: polystrncpy(v.help, "Insert renames the macro.", sizeof(v.help)); break;
+        case kMacroValue:
+            polystrncpy(v.help, "Where the macro is now, as on the Macros screen. Delete: its default.", sizeof(v.help));
+            break;
+        case kMacroBipolar:
+            polystrncpy(v.help, "On: the macro moves its settings both ways from the middle.", sizeof(v.help));
+            break;
+        case kMacroTarget:
+            polystrncpy(v.help,
+                        visualMacroFocus ? "Up / Down pick the setting, Left goes back. Delete: unassign."
+                                         : "The encoder or Right (then Up / Down) picks the setting. Delete: unassign.",
+                        sizeof(v.help));
+            break;
+        case kMacroAmount:
+            polystrncpy(v.help, "How far the macro moves the setting, either way. Delete: none.", sizeof(v.help));
+            break;
+        default: polystrncpy(v.help, "This macro has nothing to set.", sizeof(v.help)); break;
+    }
+
+    v.showDebug = mtConfig.common.synthEditorDebug != 0;
+    if (synthVisualControl >= 0)
+        display.refreshControl(synthVisualControl);
+}
+
+// the drawing: a lane per target, its setting's bar with where it sits, how far this macro takes
+// it (the bracket) and where it is now with every macro; the macro's own value on top
+bool cInstrumentEditor::synthVisualMacroDrawing()
+{
+    if (visualData == nullptr || visualState == nullptr || !onSynth())
+        return false;
+    strSynthVisual& v = *visualData;
+    auto& patch = patchRef();
+    const auto& meta = patch.getMetadata();
+    const int part = partIdx();
+    int count = 0;
+    auto put = [&](uint8_t op, uint8_t color, uint8_t width, int x0, int y0, int x1 = 0, int y1 = 0)
+    {
+        if (count < strSynthVisual::kDrawMax)
+            visualDrawBuf[count++] = { op, color, width, 0, static_cast<int16_t>(x0), static_cast<int16_t>(y0),
+                                       static_cast<int16_t>(x1), static_cast<int16_t>(y1) };
+    };
+    constexpr uint8_t kLine = 1, kRect = 2, kPoint = 4;
+    constexpr uint8_t kGrid = 1, kSelected = 2, kMod = 3, kDim = 4, kMacro = 7;
+    const int w = strSynthVisual::kDrawW;
+    const int left = 12, right = w - 12;
+    const auto xOf = [&](float t) { return left + static_cast<int>(std::clamp(t, 0.0f, 1.0f) * (right - left)); };
+
+    if (visualMacro < meta.macros.size())
+    {
+        const auto& mc = meta.macros[visualMacro];
+        // the macro's value
+        int top = 20;
+        if (visualMacro < kSynthMacrosCount && !mc.system)
+        {
+            const int max = getMacroMax(part, visualMacro);
+            const float t = max > 0 ? static_cast<float>(mtProject.values.synthPart[part].macroValue[visualMacro]) / max : 0.0f;
+            put(kRect, kGrid, 0, left, top, right, top + 10);
+            if (mc.bipolar)
+                put(kRect, kMacro, 0, std::min(xOf(0.5f), xOf(t)), top, std::max(xOf(0.5f), xOf(t)), top + 10);
+            else
+                put(kRect, kMacro, 0, left, top, xOf(t), top + 10);
+            top += 34;
+        }
+        // the targets
+        MacroLine lines[kMacroLinesMax];
+        const int n = macroLines(meta, visualMacro, lines);
+        const int selMod = n > 0 && visualMacroRow < n ? lines[visualMacroRow].mod : -1;
+        const float span = mc.bipolar ? 1.0f : 0.0f; // a bipolar macro goes below its setting too
+        int lane = 0;
+        for (int i = 0; i < static_cast<int>(mc.modifiers.size()) && i < kMacroMods; i++)
+        {
+            const int id = modParam(mc, i);
+            if (id < 0 || id >= static_cast<int>(meta.params.size()))
+                continue;
+            const auto& p = meta.params[id];
+            const float value = paramValue(patch, p, id);
+            const float base = editMapped(p, value);
+            const float hi = reach01(p, value, mc.modifiers[i].amount);
+            const float lo = reach01(p, value, -mc.modifiers[i].amount * span);
+            const float now = editMapped(p, patch.getParamFinalValue(id).value_or(value));
+            const int y = top + 14 + lane * 46;
+            const bool sel = i == selMod;
+            put(kLine, kGrid, 48, left, y, right, y);
+            put(kLine, sel ? kSelected : kMacro, sel ? 64 : 40, xOf(std::min(lo, hi)), y - 9, xOf(std::max(lo, hi)), y - 9);
+            put(kLine, kMacro, 16, xOf(hi), y - 14, xOf(hi), y - 4);
+            put(kPoint, kDim, 0, xOf(base), y, 4);
+            put(kPoint, sel ? kSelected : kMod, 0, xOf(now), y, 6);
+            lane++;
+        }
+        if (lane == 0)
+            put(kLine, kDim, 16, left, top + 14, right, top + 14);
+    }
+
+    v.draw = visualDrawBuf;
+    v.drawCount = static_cast<uint16_t>(count);
+    uint32_t h = 2166136261u;
+    const auto* bytes = reinterpret_cast<const uint8_t*>(visualDrawBuf);
+    for (size_t i = 0; i < count * sizeof(strSynthVisual::DrawCmd); i++)
+        h = (h ^ bytes[i]) * 16777619u;
+    h ^= static_cast<uint32_t>(count);
+    const bool changed = h != visualState->mod.drawHash;
+    visualState->mod.drawHash = h;
+    return changed;
+}
+
+// Up / Down: the left line, or on the right the list's choice
+void cInstrumentEditor::synthVisualMacroSelect(int dir)
+{
+    if (visualMacroFocus)
+    {
+        synthVisualMacroPickStep(dir);
+        return;
+    }
+    MacroLine lines[kMacroLinesMax];
+    const int n = macroLines(patchRef().getMetadata(), visualMacro, lines);
+    if (n == 0)
+        return;
+    visualMacroRow = static_cast<uint8_t>(std::clamp(visualMacroRow + dir, 0, n - 1));
+    refreshSynthVisual();
+    display.synchronizeRefresh();
+}
+
+// Left / Right: between the lines and the list they pick from
+void cInstrumentEditor::synthVisualMacroFocus(int dir)
+{
+    MacroLine lines[kMacroLinesMax];
+    const int n = macroLines(patchRef().getMetadata(), visualMacro, lines);
+    const bool picks = n > 0 && visualMacroRow < n && linePicks(lines[visualMacroRow].kind);
+    const uint8_t focus = dir > 0 && picks ? 1 : 0;
+    if (focus == visualMacroFocus)
+        return;
+    visualMacroFocus = focus;
+    refreshSynthVisual();
+    display.synchronizeRefresh();
+}
+
+// the right list's choice, `steps` along: a target's setting, or bipolar
+void cInstrumentEditor::synthVisualMacroPickStep(int steps)
+{
+    auto& patch = patchRef();
+    const auto& meta = patch.getMetadata();
+    const int part = partIdx();
+    MacroLine lines[kMacroLinesMax];
+    const int n = macroLines(meta, visualMacro, lines);
+    if (n == 0 || visualMacroRow >= n || visualMacro >= meta.macros.size())
+        return;
+    const MacroLine ml = lines[visualMacroRow];
+    if (ml.kind == kMacroBipolar)
+    {
+        synthVisualMacroBipolar(steps > 0);
+        return;
+    }
+    if (ml.kind != kMacroTarget)
+        return;
+    const int total = static_cast<int>(meta.params.size()) + 1;
+    const int cur = std::clamp(modParam(meta.macros[visualMacro], ml.mod) + 1, 0, total - 1);
+    const int next = std::clamp(cur + steps, 0, total - 1);
+    if (next == cur)
+        return;
+    DISABLE_AUDIO_INTERRUPTS();
+    patch.setMacroModifier(visualMacro, ml.mod, next > 0 ? tiny_optional<int>(next - 1) : std::nullopt);
+    ENABLE_AUDIO_INTERRUPTS();
+    getSynth()->setPatchDirty(part);
+    refreshSynthVisual();
+    display.synchronizeRefresh();
+}
+
+// the encoder: the line's value
+void cInstrumentEditor::synthVisualMacroChange(int16_t value)
+{
+    auto& patch = patchRef();
+    const auto& meta = patch.getMetadata();
+    const int part = partIdx();
+    MacroLine lines[kMacroLinesMax];
+    const int n = macroLines(meta, visualMacro, lines);
+    if (n == 0 || visualMacroRow >= n || visualMacro >= meta.macros.size())
+        return;
+    const MacroLine ml = lines[visualMacroRow];
+    if (linePicks(ml.kind))
+    {
+        synthVisualMacroPickStep(value);
+        return;
+    }
+    if (ml.kind == kMacroValue && visualMacro < kSynthMacrosCount)
+    {
+        changeSynthMacro(visualMacro, value);
+    }
+    else if (ml.kind == kMacroAmount && modParam(meta.macros[visualMacro], ml.mod) >= 0)
+    {
+        const float k = VisualMeta::Macro::ParamModifier::kMaxAmount;
+        const float amount = std::clamp((meta.macros[visualMacro].modifiers[ml.mod].amount * 100.0f + value) / 100.0f, -k, k);
+        DISABLE_AUDIO_INTERRUPTS();
+        patch.setMacroModifierAmount(visualMacro, ml.mod, amount);
+        ENABLE_AUDIO_INTERRUPTS();
+        getSynth()->setPatchDirty(part);
+    }
+    else
+    {
+        return;
+    }
+    refreshSynthVisual();
+    display.synchronizeRefresh();
+}
+
+void cInstrumentEditor::synthVisualMacroBipolar(bool on)
+{
+    auto& patch = patchRef();
+    const int part = partIdx();
+    if (patch.getMetadata().macros[visualMacro].bipolar == on)
+        return;
+    DISABLE_AUDIO_INTERRUPTS();
+    patch.setMacroBipolar(visualMacro, on);
+    getSynth()->initSynthPartMacroValue(part, visualMacro, mtProject.values.synthPart[part]);
+    engine.refreshSynthInstrumentParams(mtProject.values.synthPart[part], part);
+    ENABLE_AUDIO_INTERRUPTS();
+    getSynth()->setPatchDirty(part);
+    refreshSynthVisual();
+    display.synchronizeRefresh();
+}
+
+// Insert: rename on the name, switch bipolar, on a target over to its list and back
+void cInstrumentEditor::synthVisualMacroInsert()
+{
+    auto& patch = patchRef();
+    const auto& meta = patch.getMetadata();
+    MacroLine lines[kMacroLinesMax];
+    const int n = macroLines(meta, visualMacro, lines);
+    if (n == 0 || visualMacroRow >= n || visualMacro >= meta.macros.size())
+        return;
+    const MacroLine ml = lines[visualMacroRow];
+    const auto& mc = meta.macros[visualMacro];
+
+    if (ml.kind == kMacroName)
+    {
+        // the keyboard, then back here (macroNameButtons)
+        keyboardManager.fillName(mc.displayName.c_str());
+        keyboardManager.activateKeyboard(VisualMeta::Macro::kMaxDisplayNameLen);
+        sequencer.stopManualNotes();
+        if (synthVisualControl >= 0)
+        {
+            display.setControlHide(synthVisualControl);
+            display.refreshControl(synthVisualControl);
+        }
+        display.setControlHide(bgLabel);
+        titleBar->setTitle("Edit Macro Name");
+        ip->clearButtonsRange(interfaceButton0, interfaceButton7);
+        for (uint8_t i = interfaceButton0; i <= interfaceButton7; i++)
+            ip->setButtonObj(i, buttonPress, macroNameButtons);
+        showSaveAsKeyboard();
+        return;
+    }
+    if (ml.kind == kMacroBipolar)
+    {
+        synthVisualMacroBipolar(!mc.bipolar);
+        return;
+    }
+    if (ml.kind == kMacroTarget)
+        synthVisualMacroFocus(visualMacroFocus ? -1 : 1);
+}
+
+// Delete: a line back to nothing (unassigned, no amount, the default value, bipolar off)
+void cInstrumentEditor::synthVisualMacroDelete()
+{
+    auto& patch = patchRef();
+    const auto& meta = patch.getMetadata();
+    const int part = partIdx();
+    MacroLine lines[kMacroLinesMax];
+    const int n = macroLines(meta, visualMacro, lines);
+    if (n == 0 || visualMacroRow >= n || visualMacro >= meta.macros.size())
+        return;
+    const MacroLine ml = lines[visualMacroRow];
+    const auto& mc = meta.macros[visualMacro];
+    if (ml.kind == kMacroTarget && modParam(mc, ml.mod) >= 0)
+    {
+        DISABLE_AUDIO_INTERRUPTS();
+        patch.setMacroModifier(visualMacro, ml.mod, std::nullopt);
+        ENABLE_AUDIO_INTERRUPTS();
+        getSynth()->setPatchDirty(part);
+    }
+    else if (ml.kind == kMacroAmount && modParam(mc, ml.mod) >= 0)
+    {
+        DISABLE_AUDIO_INTERRUPTS();
+        patch.setMacroModifierAmount(visualMacro, ml.mod, 0.0f);
+        ENABLE_AUDIO_INTERRUPTS();
+        getSynth()->setPatchDirty(part);
+    }
+    else if (ml.kind == kMacroValue && visualMacro < kSynthMacrosCount)
+        setDefaultSynthMacroValue(visualMacro);
+    else if (ml.kind == kMacroBipolar)
+    {
+        synthVisualMacroBipolar(false);
+        return;
+    }
+    else
+        return;
+    refreshSynthVisual();
+    display.synchronizeRefresh();
+}
+
+// back from the name keyboard
+void cInstrumentEditor::synthVisualMacroNameDone(bool keep)
+{
+    if (keep && visualMacro < patchRef().getMetadata().macros.size())
+    {
+        const int part = partIdx();
+        DISABLE_AUDIO_INTERRUPTS();
+        patchRef().setMacroDisplayName(visualMacro, keyboardManager.getName());
+        ENABLE_AUDIO_INTERRUPTS();
+        getSynth()->setPatchDirty(part);
+    }
+    keyboardManager.deactivateKeyboard();
+    showSynthVisualScreen();
+    setSynthVisualScreenFunct();
+}
+
+namespace
+{
+void macroNameButtons(uint8_t button)
+{
+    if (!VE->keyboardManager.getState())
+        return;
+    switch (button)
+    {
+        case interfaceButton0: VE->keyboardManager.confirmKey(); break;
+        case interfaceButton1: VE->keyboardManager.setRandomName(); break;
+        case interfaceButton6: VE->synthVisualMacroNameDone(false); break;
+        case interfaceButton7: VE->synthVisualMacroNameDone(true); break;
+        default: break;
+    }
+}
+} // namespace
 
 #endif // GUI_HANDLE_SYNTH
